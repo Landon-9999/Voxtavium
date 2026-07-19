@@ -1,5 +1,7 @@
 package net.irisshaders.iris.shadows;
 
+import net.irisshaders.iris.helpers.MapCompat;
+
 import com.google.common.collect.ImmutableSet;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -129,7 +131,7 @@ public class ShadowRenderTargets {
 		}
 
 
-		PackShadowDirectives.SamplingSettings settings = shadowDirectives.getColorSamplingSettings().computeIfAbsent(index, i -> new PackShadowDirectives.SamplingSettings());
+		PackShadowDirectives.SamplingSettings settings = MapCompat.getOrCreate(shadowDirectives.getColorSamplingSettings(), index, PackShadowDirectives.SamplingSettings::new);
 		targets[index] = RenderTarget.builder().setDimensions(resolution, resolution)
 			.setInternalFormat(settings.getFormat())
 			.setName("shadowcolor" + index)

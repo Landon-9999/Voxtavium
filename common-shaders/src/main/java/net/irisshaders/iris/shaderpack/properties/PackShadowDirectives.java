@@ -1,5 +1,7 @@
 package net.irisshaders.iris.shaderpack.properties;
 
+import static net.irisshaders.iris.helpers.MapCompat.getOrCreate;
+
 import com.google.common.collect.ImmutableList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -172,10 +174,10 @@ public class PackShadowDirectives {
 		// Find any per-sampler overrides for the shadow depth mipmap setting
 		for (int i = 0; i < samplers.size(); i++) {
 			String name = "shadowcolor" + i + "Mipmap";
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setMipmap);
+			directives.acceptConstBooleanDirective(name, getOrCreate(samplers, i, SamplingSettings::new)::setMipmap);
 
 			name = "shadowColor" + i + "Mipmap";
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setMipmap);
+			directives.acceptConstBooleanDirective(name, getOrCreate(samplers, i, SamplingSettings::new)::setMipmap);
 		}
 	}
 
@@ -199,15 +201,15 @@ public class PackShadowDirectives {
 		for (int i = 0; i < samplers.size(); i++) {
 			String name = "shadowcolor" + i + "Nearest";
 
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setNearest);
+			directives.acceptConstBooleanDirective(name, getOrCreate(samplers, i, SamplingSettings::new)::setNearest);
 
 			name = "shadowColor" + i + "Nearest";
 
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setNearest);
+			directives.acceptConstBooleanDirective(name, getOrCreate(samplers, i, SamplingSettings::new)::setNearest);
 
 			name = "shadowColor" + i + "MinMagNearest";
 
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setNearest);
+			directives.acceptConstBooleanDirective(name, getOrCreate(samplers, i, SamplingSettings::new)::setNearest);
 		}
 	}
 
@@ -334,7 +336,7 @@ public class PackShadowDirectives {
 				Optional<InternalTextureFormat> internalFormat = InternalTextureFormat.fromString(format);
 
 				if (internalFormat.isPresent()) {
-					settings.computeIfAbsent(finalI, sa -> new SamplingSettings()).setFormat(internalFormat.get());
+					getOrCreate(settings, finalI, SamplingSettings::new).setFormat(internalFormat.get());
 				} else {
 					IRIS_LOGGER.warn("Unrecognized internal texture format " + format + " specified for " + bufferName + "Format, ignoring.");
 				}
@@ -342,14 +344,14 @@ public class PackShadowDirectives {
 
 			// TODO: Only for composite and deferred
 			directives.acceptConstBooleanDirective(bufferName + "Clear",
-				shouldClear -> settings.computeIfAbsent(finalI, sa -> new SamplingSettings()).setClear(shouldClear));
+				shouldClear -> getOrCreate(settings, finalI, SamplingSettings::new).setClear(shouldClear));
 
 			// TODO: Only for composite, deferred, and final
 
 			// Note: This is still relevant even if shouldClear is false,
 			// since this will be the initial color of the buffer.
 			directives.acceptConstVec4Directive(bufferName + "ClearColor",
-				clearColor -> settings.computeIfAbsent(finalI, sa -> new SamplingSettings()).setClearColor(clearColor));
+				clearColor -> getOrCreate(settings, finalI, SamplingSettings::new).setClearColor(clearColor));
 		}
 	}
 

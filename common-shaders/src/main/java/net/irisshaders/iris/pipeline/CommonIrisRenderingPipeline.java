@@ -341,6 +341,8 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     }
 
     public void bindDefault() {
+        setIsMainBound(false);
+
         if (isBeforeTranslucent) {
             defaultFB.bind();
         } else {
@@ -625,15 +627,33 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         IrisSamplers.addCustomImages(samplerHolder, customImages);
 
         if (IrisSamplers.hasShadowSamplers(samplerHolder)) {
-            IrisSamplers.addShadowSamplers(samplerHolder, shadowTargetsSupplier.get(), null, separateHardwareSamplers);
+            addWorldShadowSamplers(samplerHolder);
         }
 
         if (isShadowPass || IrisImages.hasShadowImages(images)) {
-            IrisImages.addShadowColorImages(images, shadowTargetsSupplier.get(), null);
+            addWorldShadowImages(images);
         }
     }
 
     protected abstract void renderHorizon();
+
+    private boolean hasUsableShadowRenderer() {
+        return shadowRenderTargets != null && shadowRenderer != null;
+    }
+
+    private void addWorldShadowSamplers(SamplerHolder samplers) {
+        if (hasUsableShadowRenderer()) {
+            IrisSamplers.addShadowSamplers(samplers, shadowRenderTargets, null, separateHardwareSamplers);
+        } else {
+            IrisSamplers.addDisabledShadowSamplers(samplers, (MCAbstractTexture) whitePixel);
+        }
+    }
+
+    private void addWorldShadowImages(ImageHolder images) {
+        if (hasUsableShadowRenderer()) {
+            IrisImages.addShadowColorImages(images, shadowRenderTargets, null);
+        }
+    }
 
     /**
      * Updates information about the main FB
@@ -898,9 +918,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             IrisSamplers.addCustomImages(customTextureSamplerInterceptor, customImages);
 
             if (IrisSamplers.hasShadowSamplers(customTextureSamplerInterceptor)) {
-                // we compiled the non-Sodium version of this program first... so if this is somehow null, something
-                // very odd is going on.
-                IrisSamplers.addShadowSamplers(customTextureSamplerInterceptor, Objects.requireNonNull(shadowRenderTargets), null, separateHardwareSamplers);
+                addWorldShadowSamplers(customTextureSamplerInterceptor);
             }
 
             return builder.build();
@@ -913,9 +931,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             IrisImages.addCustomImages(builder, customImages);
 
             if (IrisImages.hasShadowImages(builder)) {
-                // we compiled the non-Sodium version of this program first... so if this is somehow null, something
-                // very odd is going on.
-                IrisImages.addShadowColorImages(builder, Objects.requireNonNull(shadowRenderTargets), null);
+                addWorldShadowImages(builder);
             }
 
             return builder.build();
@@ -1058,13 +1074,13 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 this,
                 programSet,
                 createTerrainSamplers,
-                shadowRenderTargets == null ? null : createShadowTerrainSamplers,
+                hasUsableShadowRenderer() ? createShadowTerrainSamplers : null,
                 createTerrainImages,
                 createShadowTerrainImages,
                 renderTargets,
                 flippedAfterPrepare,
                 flippedAfterTranslucent,
-                shadowRenderTargets != null ? shadowRenderTargets.createShadowFramebuffer(
+                hasUsableShadowRenderer() ? shadowRenderTargets.createShadowFramebuffer(
                         ImmutableSet.of(),
                         programSet.getShadow().filter(source -> !source.getDirectives().hasUnknownDrawBuffers())
                                 .map(source -> source.getDirectives().getDrawBuffers()).orElse(new int[] { 0, 1 })) : null,
@@ -1334,10 +1350,8 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 IrisSamplers.addNoiseSampler(customTextureSamplerInterceptor, customTextureManager.getNoiseTexture());
 
                 if (IrisSamplers.hasShadowSamplers(customTextureSamplerInterceptor)) {
-                    if (shadowRenderTargets != null) {
-                        IrisSamplers.addShadowSamplers(customTextureSamplerInterceptor, shadowRenderTargets, null, separateHardwareSamplers);
-                        IrisImages.addShadowColorImages(builder, shadowRenderTargets, null);
-                    }
+                    addWorldShadowSamplers(customTextureSamplerInterceptor);
+                    addWorldShadowImages(builder);
                 }
 
                 programs[i] = builder.buildCompute();
@@ -1408,10 +1422,8 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 IrisSamplers.addNoiseSampler(customTextureSamplerInterceptor, customTextureManager.getNoiseTexture());
 
                 if (IrisSamplers.hasShadowSamplers(customTextureSamplerInterceptor)) {
-                    if (shadowRenderTargets != null) {
-                        IrisSamplers.addShadowSamplers(customTextureSamplerInterceptor, shadowRenderTargets, null, separateHardwareSamplers);
-                        IrisImages.addShadowColorImages(builder, shadowRenderTargets, null);
-                    }
+                    addWorldShadowSamplers(customTextureSamplerInterceptor);
+                    addWorldShadowImages(builder);
                 }
 
                 programs[i] = builder.buildCompute();

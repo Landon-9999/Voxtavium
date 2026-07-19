@@ -634,7 +634,7 @@ public class IrisRenderSystem {
 			int activeTexture = GL_STATE_MANAGER.getActiveTexture();
 			GL_STATE_MANAGER.glActiveTexture(GL30C.GL_TEXTURE0 + unit);
 			bindTextureForSetup(target, texture);
-			GL_STATE_MANAGER.glActiveTexture(activeTexture);
+			GL_STATE_MANAGER.glActiveTexture(GL30C.GL_TEXTURE0 + activeTexture);
 		}
 
 		@Override

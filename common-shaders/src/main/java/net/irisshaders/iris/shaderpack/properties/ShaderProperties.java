@@ -1,6 +1,5 @@
 package net.irisshaders.iris.shaderpack.properties;
 
-import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
@@ -22,6 +21,7 @@ import net.irisshaders.iris.gl.texture.TextureDefinition;
 import net.irisshaders.iris.gl.texture.TextureScaleOverride;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.helpers.OptionalBoolean;
+import net.irisshaders.iris.helpers.BooleanConsumer;
 import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.helpers.Tri;
 import net.irisshaders.iris.shaderpack.ImageInformation;
@@ -49,6 +49,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
+import static net.irisshaders.iris.helpers.MapCompat.getOrCreate;
 import static org.embeddedt.embeddium.compat.mc.PlatformUtilService.PLATFORM_UTIL;
 
 /**
@@ -328,7 +329,7 @@ public class ShaderProperties {
 					}
 
 					if ("off".equals(value)) {
-						bufferBlendOverrides.computeIfAbsent(parts[0], list -> new ArrayList<>()).add(new BufferBlendInformation(index, null));
+						getOrCreate(bufferBlendOverrides, parts[0], ArrayList::new).add(new BufferBlendInformation(index, null));
 						return;
 					}
 
@@ -341,7 +342,7 @@ public class ShaderProperties {
 						i++;
 					}
 
-					bufferBlendOverrides.computeIfAbsent(parts[0], list -> new ArrayList<>()).add(new BufferBlendInformation(index, new BlendMode(modes[0], modes[1], modes[2], modes[3])));
+					getOrCreate(bufferBlendOverrides, parts[0], ArrayList::new).add(new BufferBlendInformation(index, new BlendMode(modes[0], modes[1], modes[2], modes[3])));
 
 					return;
 				}
@@ -560,7 +561,7 @@ public class ShaderProperties {
 
 			handleTwoArgDirective("flip.", key, value, (pass, buffer) -> {
 				handleBooleanValue(key, value, shouldFlip -> {
-					explicitFlips.computeIfAbsent(pass, _pass -> new Object2BooleanOpenHashMap<>())
+					getOrCreate(explicitFlips, pass, Object2BooleanOpenHashMap::new)
 						.put(buffer, shouldFlip);
 				});
 			});

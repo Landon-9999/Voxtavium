@@ -432,12 +432,12 @@ public class IrisCommon {
 		try {
 			currentPack = new ShaderPack(shaderPackPath, changedConfigs, StandardMacros.createStandardEnvironmentDefines());
 
-			MutableOptionValues changedConfigsValues = currentPack.getShaderPackOptions().getOptionValues().mutableCopy();
+			OptionValues optionValues = currentPack.getShaderPackOptions().getOptionValues();
 
-			// Store changed values from those currently in use by the shader pack
+			// Store all discovered values so 1.12 users get an editable pack settings file immediately.
 			Properties configsToSave = new Properties();
-			changedConfigsValues.getBooleanValues().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(v)));
-			changedConfigsValues.getStringValues().forEach(configsToSave::setProperty);
+			optionValues.getOptionSet().getBooleanOptions().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(optionValues.getBooleanValueOrDefault(k))));
+			optionValues.getOptionSet().getStringOptions().forEach((k, v) -> configsToSave.setProperty(k, optionValues.getStringValueOrDefault(k)));
 
 			tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
 		} catch (Exception e) {

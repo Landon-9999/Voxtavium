@@ -34,10 +34,13 @@ public class SodiumTransformer {
 
             injectVertInit(translationUnit, parameters);
         }
+
+        injectFragmentCompatibilityDefaults(translationUnit, parameters);
     }
 
     public static void patchSodium(Transformer translationUnit, SodiumParameters parameters) {
         commonPatch(translationUnit, parameters, false);
+        injectFragmentCompatibilityDefaults(translationUnit, parameters);
 
         replaceMidTexCoord(translationUnit, MID_TEX_SCALE);
 
@@ -120,5 +123,21 @@ public class SodiumTransformer {
     private static void injectVertInit(Transformer translationUnit, SodiumParameters parameters) {
         // Rest of the code is injected in ShaderTransformer#computeCeleritasHeader
         translationUnit.prependMain("_vert_init();");
+    }
+
+    private static void injectFragmentCompatibilityDefaults(Transformer translationUnit, SodiumParameters parameters) {
+        if (parameters.type != ShaderType.FRAGMENT) {
+            return;
+        }
+
+        // Some packs guard Distant Horizons helper variables with DH-specific macros, but still read them
+        // from the regular terrain/water path. Keep those packs compiling when DH is absent on 1.12.
+        if (!translationUnit.hasVariable("old_d")) {
+            translationUnit.prependMain("float old_d = gl_FragCoord.z;");
+        }
+
+        if (!translationUnit.hasVariable("border_fog_amount")) {
+            translationUnit.prependMain("float border_fog_amount = 0.0;");
+        }
     }
 }

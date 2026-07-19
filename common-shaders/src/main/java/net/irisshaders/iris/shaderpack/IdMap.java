@@ -62,8 +62,15 @@ public class IdMap {
 		itemIdMap = loadProperties(shaderPath, "item.properties", shaderPackOptions, environmentDefines)
 			.map(IdMap::parseItemIdMap).orElse(Object2IntMaps.emptyMap());
 
-		entityIdMap = loadProperties(shaderPath, "entity.properties", shaderPackOptions, environmentDefines)
-			.map(IdMap::parseEntityIdMap).orElse(Object2IntMaps.emptyMap());
+		Optional<Properties> entityProperties = loadProperties(shaderPath, "entity.properties", shaderPackOptions, environmentDefines);
+		Object2IntMap<NamespacedId> parsedEntityIdMap = entityProperties.map(IdMap::parseEntityIdMap).orElse(Object2IntMaps.emptyMap());
+		if (parsedEntityIdMap.isEmpty() && entityProperties.isPresent()) {
+			// Some current shaderpacks leave the <=1.12 entity.properties branch empty while
+			// their entity shaders still expect the modern named entity ranges.
+			parsedEntityIdMap = loadProperties(shaderPath, "entity.properties", shaderPackOptions, forceModernEntityPropertiesVersion(environmentDefines))
+				.map(IdMap::parseEntityIdMap).orElse(parsedEntityIdMap);
+		}
+		entityIdMap = parsedEntityIdMap;
 
 		loadProperties(shaderPath, "block.properties", shaderPackOptions, environmentDefines).ifPresent(blockProperties -> {
 			blockPropertiesMap = parseBlockMap(blockProperties, "block.", "block.properties");
@@ -120,6 +127,17 @@ public class IdMap {
 		}
 
 		return Optional.of(properties);
+	}
+
+	private static Iterable<StringPair> forceModernEntityPropertiesVersion(Iterable<StringPair> environmentDefines) {
+		List<StringPair> modernDefines = new ArrayList<>();
+		for (StringPair envDefine : environmentDefines) {
+			if (!"MC_VERSION".equals(envDefine.key())) {
+				modernDefines.add(envDefine);
+			}
+		}
+		modernDefines.add(new StringPair("MC_VERSION", "11300"));
+		return modernDefines;
 	}
 
 	private static String readProperties(Path shaderPath, String name) {

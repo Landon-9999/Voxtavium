@@ -1,6 +1,8 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import org.embeddedt.embeddium.gradle.build.conventions.LWJGLHelper
 import org.embeddedt.embeddium.gradle.unimined.ProductionJarHelper
+import xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar
+import xyz.wagyourtail.jvmdg.gradle.task.ShadeJar
 import xyz.wagyourtail.jvmdg.gradle.task.files.DowngradeFiles
 
 plugins {
@@ -28,6 +30,7 @@ base.archivesName = "celeritas-forge-${project.name}"
 
 val modCompileOnly by configurations.creating
 configurations.compileOnly.get().extendsFrom(modCompileOnly)
+val lwjgl3ifyRuntime by configurations.creating
 
 if (stonecutter.eval(minecraftVersion, "<=1.10.2")) {
     configurations {
@@ -41,6 +44,10 @@ unimined.minecraft {
     combineWith(
             project(":common"),
             project(":common").sourceSets.getByName("main")
+    )
+    combineWith(
+            project(":common-shaders"),
+            project(":common-shaders").sourceSets.getByName("main")
     )
 
     version(project.name)
@@ -62,9 +69,31 @@ unimined.minecraft {
     }
 
     runs.config("client") {
-        javaVersion = JavaVersion.VERSION_1_8
-        classpath = downgradeClient.get().outputCollection + files(jvmdg.getDowngradedApi(JavaVersion.VERSION_1_8))
-        systemProperty("fml.coreMods.load", "zone.rong.mixinbooter.MixinBooterPlugin,me.eigenraven.lwjgl3ify.core.Lwjgl3ifyCoremod,org.taumc.celeritas.core.CeleritasLoadingPlugin")
+        javaVersion = JavaVersion.VERSION_21
+        mainClass = "com.gtnewhorizons.retrofuturabootstrap.Main"
+        classpath = lwjgl3ifyRuntime + downgradeClient.get().outputCollection + files(jvmdg.getDowngradedApi(JavaVersion.VERSION_1_8))
+        jvmArgs = listOf(
+                "-Dfile.encoding=UTF-8",
+                "-Djava.system.class.loader=com.gtnewhorizons.retrofuturabootstrap.RfbSystemClassLoader",
+                "-Djava.security.manager=allow",
+                "--add-opens", "java.base/jdk.internal.loader=ALL-UNNAMED",
+                "--add-opens", "java.base/java.net=ALL-UNNAMED",
+                "--add-opens", "java.base/java.nio=ALL-UNNAMED",
+                "--add-opens", "java.base/java.io=ALL-UNNAMED",
+                "--add-opens", "java.base/java.lang=ALL-UNNAMED",
+                "--add-opens", "java.base/java.lang.reflect=ALL-UNNAMED",
+                "--add-opens", "java.base/java.text=ALL-UNNAMED",
+                "--add-opens", "java.base/java.util=ALL-UNNAMED",
+                "--add-opens", "java.base/jdk.internal.reflect=ALL-UNNAMED",
+                "--add-opens", "java.base/sun.nio.ch=ALL-UNNAMED",
+                "--add-opens", "jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED,java.naming",
+                "--add-opens", "java.desktop/sun.awt=ALL-UNNAMED",
+                "--add-opens", "java.desktop/sun.awt.image=ALL-UNNAMED",
+                "--add-opens", "java.desktop/com.sun.imageio.plugins.png=ALL-UNNAMED",
+                "--add-opens", "jdk.dynalink/jdk.dynalink.beans=ALL-UNNAMED",
+                "--add-opens", "java.sql.rowset/javax.sql.rowset.serial=ALL-UNNAMED"
+        )
+        systemProperty("fml.coreMods.load", "zone.rong.mixinbooter.MixinBooterPlugin,org.taumc.celeritas.core.CeleritasLoadingPlugin")
     }
 
     runs.config("server") {
@@ -80,25 +109,61 @@ unimined.minecraft {
 
 dependencies {
     "shadow"("org.joml:joml:1.10.5")
+    "shadow"("org.taumc:glsl-transformation-lib:${rootProject.properties["glsl_transformation_lib_version"]}:fat")
+    "shadow"("org.anarres:jcpp:1.4.14")
     implementation("org.joml:joml:1.10.5")
-    implementation("zone.rong:mixinbooter:10.5")
-    compileOnly("com.gtnewhorizons.retrofuturabootstrap:RetroFuturaBootstrap:1.0.7") {
+    implementation("zone.rong:mixinbooter:10.6")
+    compileOnly("com.gtnewhorizons.retrofuturabootstrap:RetroFuturaBootstrap:1.0.11") {
         exclude(group = "org.apache.logging.log4j")
     }
+    lwjgl3ifyRuntime("com.gtnewhorizons.retrofuturabootstrap:RetroFuturaBootstrap:1.0.11") {
+        exclude(group = "org.apache.logging.log4j")
+    }
+    lwjgl3ifyRuntime("org.taumc:lwjgl3ify:d6af8e7:dev") {
+        isTransitive = false
+    }
+    lwjgl3ifyRuntime("org.taumc:lwjgl3ify:d6af8e7:forgePatches") {
+        isTransitive = false
+    }
     modCompileOnly("maven.modrinth:fluidlogged-api:3.0.6")
+}
+
+sourceSets {
+    main {
+        java.srcDir("src/shaders/java")
+        resources.srcDir("src/shaders/resources")
+    }
 }
 
 tasks.named("preRunClient") {
     dependsOn("downgradeClient")
 }
 
-LWJGLHelper.convertLwjgl2To3(project)
+LWJGLHelper.addLwjgl3(project, lwjgl3ifyRuntime.name)
+LWJGLHelper.addLwjgl3(project, "compileOnly")
+
+jvmdg.downgradeTo = JavaVersion.VERSION_1_8
 
 ProductionJarHelper.configureProcessedResources(project)
 ProductionJarHelper.setupLegacyFMLManifest(project)
 ProductionJarHelper.createShadowRemapJar(project)
 
+val shadowRemapJar = tasks.named<ShadowJar>("shadowRemapJar") {
+    archiveClassifier.set("pre-downgrade")
+    relocate("org.slf4j", "org.taumc.celeritas.impl.shadow.slf4j")
+}
+
+val downgradeShadowRemapJar = tasks.register<DowngradeJar>("downgradeShadowRemapJar") {
+    inputFile = shadowRemapJar.get().archiveFile
+    archiveClassifier.set("post-downgrade")
+}
+
+val shadeDowngradedShadowRemapJar = tasks.register<ShadeJar>("shadeDowngradedShadowRemapJar") {
+    inputFile = downgradeShadowRemapJar.get().archiveFile
+    archiveClassifier.set("")
+}
+
 tasks.register("packageJar", Copy::class) {
-    from(tasks.named<ShadowJar>("shadowRemapJar").get().archiveFile)
+    from(shadeDowngradedShadowRemapJar.get().archiveFile)
     into("${rootProject.layout.buildDirectory.get()}/libs/${project.version}")
 }

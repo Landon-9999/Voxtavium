@@ -175,6 +175,18 @@ public class IrisSamplers {
 		return usesShadows;
 	}
 
+	public static boolean addDisabledShadowSamplers(SamplerHolder samplers, MCAbstractTexture whitePixel) {
+		boolean usesShadows = samplers.addDynamicSampler(whitePixel::getId, "shadowtex0", "shadow", "watershadow");
+		usesShadows |= samplers.addDynamicSampler(whitePixel::getId, "shadowtex1");
+		usesShadows |= samplers.addDynamicSampler(whitePixel::getId, "shadowcolor");
+
+		for (int i = 0; i < IrisConstants.MAX_SHADOW_COLOR_BUFFERS_IRIS; i++) {
+			usesShadows |= samplers.addDynamicSampler(whitePixel::getId, "shadowcolor" + i);
+		}
+
+		return usesShadows;
+	}
+
 	public static boolean hasPBRSamplers(SamplerHolder samplers) {
 		return samplers.hasSampler("normals") || samplers.hasSampler("specular");
 	}

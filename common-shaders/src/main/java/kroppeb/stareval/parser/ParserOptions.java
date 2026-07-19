@@ -1,5 +1,7 @@
 package kroppeb.stareval.parser;
 
+import static net.irisshaders.iris.helpers.MapCompat.getOrCreate;
+
 import it.unimi.dsi.fastutil.chars.Char2ObjectMap;
 import it.unimi.dsi.fastutil.chars.Char2ObjectOpenHashMap;
 
@@ -96,14 +98,14 @@ public final class ParserOptions {
 			char first = s.charAt(0);
 			String trailing = s.substring(1);
 
-			this.unaryOpResolvers.computeIfAbsent(first, (c) -> new OpResolver.Builder<>()).multiChar(trailing, op);
+			getOrCreate(this.unaryOpResolvers, first, OpResolver.Builder::new).multiChar(trailing, op);
 		}
 
 		public void addBinaryOp(String s, BinaryOp op) {
 			char first = s.charAt(0);
 			String trailing = s.substring(1);
 
-			this.binaryOpResolvers.computeIfAbsent(first, (c) -> new OpResolver.Builder<>()).multiChar(trailing, op);
+			getOrCreate(this.binaryOpResolvers, first, OpResolver.Builder::new).multiChar(trailing, op);
 		}
 
 		public void setTokenRules(TokenRules tokenRules) {

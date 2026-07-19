@@ -23,8 +23,8 @@ public class CapturedRenderingState {
 	private float realTickDelta;
 	private int currentRenderedBlockEntity;
 
-	private int currentRenderedEntity = -1;
-	private int currentRenderedItem = -1;
+	private int currentRenderedEntity;
+	private int currentRenderedItem;
 
 	private float currentAlphaTest;
 	private float cloudTime;
@@ -49,6 +49,10 @@ public class CapturedRenderingState {
     }
 
 	public Matrix4f getGbufferModelView() {
+		if (gbufferModelView == null) {
+			return new Matrix4f();
+		}
+
 		return gbufferModelView;
 	}
 
@@ -57,6 +61,10 @@ public class CapturedRenderingState {
 	}
 
 	public Matrix4f getGbufferProjection() {
+		if (gbufferProjection == null) {
+			return new Matrix4f();
+		}
+
 		return gbufferProjection;
 	}
 

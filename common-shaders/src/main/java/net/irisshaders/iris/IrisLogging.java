@@ -1,21 +1,21 @@
 package net.irisshaders.iris;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.slf4j.Marker;
-import org.slf4j.MarkerFactory;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.Marker;
+import org.apache.logging.log4j.MarkerManager;
 
 public class IrisLogging {
     public static final IrisLogging IRIS_LOGGER = new IrisLogging(IrisConstants.MODNAME);
 
 
 	public static boolean ENABLE_SPAM = false; // FabricLoader.getInstance().isDevelopmentEnvironment();
-    public static final Marker FATAL_MARKER = MarkerFactory.getMarker("FATAL");
+    public static final Marker FATAL_MARKER = MarkerManager.getMarker("FATAL");
 
 	private final Logger logger;
 
 	private IrisLogging(String loggerName) {
-		this.logger = LoggerFactory.getLogger(loggerName);
+        this.logger = LogManager.getLogger(loggerName);
 	}
 
 	public void fatal(String fatal) {

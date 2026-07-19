@@ -1,5 +1,7 @@
 package net.irisshaders.iris.shadows;
 
+import static net.irisshaders.iris.helpers.MapCompat.getOrCreate;
+
 import com.google.common.collect.ImmutableList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.irisshaders.iris.IrisCommon;
@@ -145,7 +147,7 @@ public abstract class CommonShadowRenderer {
             if (targets.get(i) != null) {
                 int glTextureId = targets.get(i).getMainTexture();
 
-                configureSampler(glTextureId, colorSamplingSettings.computeIfAbsent(i, a -> new PackShadowDirectives.SamplingSettings()));
+                configureSampler(glTextureId, getOrCreate(colorSamplingSettings, i, PackShadowDirectives.SamplingSettings::new));
             }
         }
 

@@ -1,7 +1,6 @@
 package net.irisshaders.iris.shaderpack.materialmap;
 
 import com.google.common.collect.ImmutableList;
-import it.unimi.dsi.fastutil.Function;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import org.embeddedt.embeddium.compat.iris.IBlockEntry;
 import org.taumc.celeritas.CeleritasShaderVersionService;
@@ -10,6 +9,7 @@ import org.taumc.celeritas.CeleritasShaderVersionService;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 
 public class LegacyIdMap {
 	private static final ImmutableList<String> COLORS =

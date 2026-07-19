@@ -3,7 +3,7 @@ package net.irisshaders.iris.shaderpack.properties;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
+import net.irisshaders.iris.helpers.BooleanConsumer;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
 import net.irisshaders.iris.gl.blending.BufferBlendInformation;

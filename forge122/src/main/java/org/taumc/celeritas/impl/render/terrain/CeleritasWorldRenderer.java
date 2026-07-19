@@ -4,10 +4,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.DestroyBlockProgress;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.entity.Entity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraftforge.client.MinecraftForgeClient;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
@@ -18,6 +20,8 @@ import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkMeshFormats;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.render.terrain.SimpleWorldRenderer;
 import org.joml.Matrix4f;
+import net.irisshaders.iris.shadows.CommonShadowRenderer;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 
@@ -27,7 +31,7 @@ import java.util.*;
  * Provides an extension to vanilla's {@link net.minecraft.client.renderer.RenderGlobal}.
  */
 public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, VintageRenderSectionManager, BlockRenderLayer, TileEntity, CeleritasWorldRenderer.TileEntityRenderContext>  {
-    public record TileEntityRenderContext(Map<Integer, DestroyBlockProgress> damagedBlocks, float partialTicks) {}
+    public record TileEntityRenderContext(Map<Integer, DestroyBlockProgress> damagedBlocks, float partialTicks, Runnable prepareRenderState) {}
 
     /**
      * @return The CeleritasWorldRenderer based on the current dimension
@@ -50,6 +54,12 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
 
     @Override
     protected ChunkRenderMatrices createChunkRenderMatrices() {
+        if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()
+                && CommonShadowRenderer.PROJECTION != null
+                && CommonShadowRenderer.MODELVIEW != null) {
+            return new ChunkRenderMatrices(CommonShadowRenderer.PROJECTION, CommonShadowRenderer.MODELVIEW);
+        }
+
         return new ChunkRenderMatrices(ActiveRenderInfoAccessor.getProjectionMatrix(), ActiveRenderInfoAccessor.getModelViewMatrix());
     }
 
@@ -84,16 +94,20 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
 
 
     @Override
-    protected void renderBlockEntityList(List<TileEntity> list, TileEntityRenderContext tileEntityRenderContext) {
+    protected int renderBlockEntityList(List<TileEntity> list, TileEntityRenderContext tileEntityRenderContext) {
         int pass = MinecraftForgeClient.getRenderPass();
         float partialTicks = tileEntityRenderContext.partialTicks;
+        int rendered = 0;
 
         for (TileEntity tileEntity : list) {
             if(!tileEntity.shouldRenderInPass(pass))
                 continue;
 
             try {
+                tileEntityRenderContext.prepareRenderState.run();
+                this.prepareBlockEntityLightmapCoordinates(tileEntity);
                 TileEntityRendererDispatcher.instance.render(tileEntity, partialTicks, -1);
+                rendered++;
             } catch(RuntimeException e) {
                 if(tileEntity.isInvalid()) {
                     CeleritasVintage.logger().error("Suppressing crash from invalid tile entity", e);
@@ -102,14 +116,34 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
                 }
             }
         }
+
+        return rendered;
     }
 
     @Override
-    public void renderBlockEntities(TileEntityRenderContext tileEntityRenderContext) {
+    public int renderBlockEntities(TileEntityRenderContext tileEntityRenderContext) {
         int pass = MinecraftForgeClient.getRenderPass();
         TileEntityRendererDispatcher.instance.preDrawBatch();
-        super.renderBlockEntities(tileEntityRenderContext);
+        int rendered = super.renderBlockEntities(tileEntityRenderContext);
+        tileEntityRenderContext.prepareRenderState.run();
         TileEntityRendererDispatcher.instance.drawBatch(pass);
+        return rendered;
+    }
+
+    private void prepareBlockEntityLightmapCoordinates(TileEntity tileEntity) {
+        if (tileEntity == null || tileEntity.getWorld() == null || tileEntity.getPos() == null) {
+            return;
+        }
+
+        BlockPos pos = tileEntity.getPos();
+        if (!tileEntity.getWorld().isBlockLoaded(pos, false)) {
+            return;
+        }
+
+        int packedLight = tileEntity.getWorld().getCombinedLight(pos, 0);
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,
+                (float) (packedLight & 0xFFFF),
+                (float) (packedLight >> 16));
     }
 
     /**

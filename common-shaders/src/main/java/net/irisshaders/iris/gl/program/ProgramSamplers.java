@@ -157,7 +157,7 @@ public class ProgramSamplers {
 				throw new IllegalStateException("Texture unit 0 is already used.");
 			}
 
-			return addDynamicSampler(TextureType.TEXTURE_2D, texture, sampler, true, notifier, names);
+			return addDynamicSampler(type, texture, sampler, true, notifier, names);
 		}
 
 		/**
@@ -252,25 +252,25 @@ public class ProgramSamplers {
 			this.deactivatedOverrides = deactivatedOverrides.build();
 		}
 
-		private IntSupplier getOverride(IntSupplier existing, String... names) {
+		private TextureAccess getOverride(String... names) {
 			for (String name : names) {
 				if (customTextureIds.containsKey(name) && !deactivatedOverrides.contains(name)) {
-					return customTextureIds.get(name).getTextureId();
+					return customTextureIds.get(name);
 				}
 			}
 
-			return existing;
+			return null;
 		}
 
 		@Override
 		public void addExternalSampler(int textureUnit, String... names) {
-			IntSupplier override = getOverride(null, names);
+			TextureAccess override = getOverride(names);
 
 			if (override != null) {
 				if (textureUnit == 0) {
-					samplerHolder.addDefaultSampler(override, names);
+					samplerHolder.addDefaultSampler(override.getType(), override.getTextureId(), null, null, names);
 				} else {
-					samplerHolder.addDynamicSampler(override, names);
+					samplerHolder.addDynamicSampler(override.getType(), override.getTextureId(), null, names);
 				}
 			} else {
 				samplerHolder.addExternalSampler(textureUnit, names);
@@ -284,42 +284,50 @@ public class ProgramSamplers {
 
 		@Override
 		public boolean addDefaultSampler(IntSupplier sampler, String... names) {
-			sampler = getOverride(sampler, names);
+			TextureAccess override = getOverride(names);
 
-			return samplerHolder.addDefaultSampler(sampler, names);
+			return override == null ? samplerHolder.addDefaultSampler(sampler, names)
+					: samplerHolder.addDefaultSampler(override.getType(), override.getTextureId(), null, null, names);
 		}
 
 		@Override
 		public boolean addDefaultSampler(TextureType type, IntSupplier texture, ValueUpdateNotifier notifier, GlSampler sampler, String... names) {
-			texture = getOverride(texture, names);
+			TextureAccess override = getOverride(names);
 
-			return samplerHolder.addDefaultSampler(type, texture, notifier, sampler, names);
+			return samplerHolder.addDefaultSampler(override == null ? type : override.getType(),
+					override == null ? texture : override.getTextureId(), notifier, sampler, names);
 		}
 
 		@Override
 		public boolean addDynamicSampler(IntSupplier sampler, String... names) {
-			sampler = getOverride(sampler, names);
+			TextureAccess override = getOverride(names);
 
-			return samplerHolder.addDynamicSampler(sampler, names);
+			return override == null ? samplerHolder.addDynamicSampler(sampler, names)
+					: samplerHolder.addDynamicSampler(override.getType(), override.getTextureId(), null, names);
 		}
 
 		@Override
 		public boolean addDynamicSampler(TextureType type, IntSupplier texture, GlSampler sampler, String... names) {
-			texture = getOverride(texture, names);
+			TextureAccess override = getOverride(names);
 
-			return samplerHolder.addDynamicSampler(type, texture, sampler, names);
+			return samplerHolder.addDynamicSampler(override == null ? type : override.getType(),
+					override == null ? texture : override.getTextureId(), sampler, names);
 		}
 
 		@Override
 		public boolean addDynamicSampler(IntSupplier sampler, ValueUpdateNotifier notifier, String... names) {
-			sampler = getOverride(sampler, names);
+			TextureAccess override = getOverride(names);
 
-			return samplerHolder.addDynamicSampler(sampler, notifier, names);
+			return override == null ? samplerHolder.addDynamicSampler(sampler, notifier, names)
+					: samplerHolder.addDynamicSampler(override.getType(), override.getTextureId(), notifier, null, names);
 		}
 
 		@Override
 		public boolean addDynamicSampler(TextureType type, IntSupplier texture, ValueUpdateNotifier notifier, GlSampler sampler, String... names) {
-			return false;
+			TextureAccess override = getOverride(names);
+
+			return samplerHolder.addDynamicSampler(override == null ? type : override.getType(),
+					override == null ? texture : override.getTextureId(), notifier, sampler, names);
 		}
 	}
 }
