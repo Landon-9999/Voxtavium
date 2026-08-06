@@ -38,7 +38,9 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return false;
+        return mixinClassName.endsWith("MixinBlockStateAmbientOcclusion")
+                || mixinClassName.endsWith("MixinVertexLighterFlat")
+                || mixinClassName.endsWith("MixinVertexLighterSmoothAo");
     }
 
     @Override

@@ -10,6 +10,8 @@ public interface SamplerHolder {
 
 	boolean hasSampler(String name);
 
+	boolean isShadowSampler(String name);
+
 	/**
 	 * Like addDynamicSampler, but also ensures that any unrecognized / unbound samplers sample from this
 	 * sampler.

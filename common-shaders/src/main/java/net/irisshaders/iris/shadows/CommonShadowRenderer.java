@@ -155,10 +155,10 @@ public abstract class CommonShadowRenderer {
     }
 
     private void configureDepthSampler(int glTextureId, PackShadowDirectives.DepthSamplingSettings settings) {
-        if (settings.getHardwareFiltering() && !separateHardwareSamplers) {
-            // We have to do this or else shadow hardware filtering breaks entirely!
-            IrisRenderSystem.texParameteri(glTextureId, GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_COMPARE_MODE, GL30C.GL_COMPARE_REF_TO_TEXTURE);
-        }
+        IrisRenderSystem.texParameteri(glTextureId, GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_COMPARE_MODE,
+            settings.getHardwareFiltering() && !separateHardwareSamplers
+                ? GL30C.GL_COMPARE_REF_TO_TEXTURE
+                : GL20C.GL_NONE);
 
         // Workaround for issues with old shader packs like Chocapic v4.
         // They expected the driver to put the depth value in z, but it's supposed to only

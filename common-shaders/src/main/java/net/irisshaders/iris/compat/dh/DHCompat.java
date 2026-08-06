@@ -57,7 +57,9 @@ public class DHCompat {
 
 	public static void run() {
 		try {
-			if (MINECRAFT_SHIM.isDHPresent()) {
+			boolean dhDetected = MINECRAFT_SHIM.isDHPresent();
+			IRIS_LOGGER.info("DH compatibility probe: {}", dhDetected ? "detected" : "not detected");
+			if (dhDetected) {
 				deletePipeline = MethodHandles.lookup().findVirtual(Class.forName("net.irisshaders.iris.compat.dh.DHCompatInternal"), "clear", MethodType.methodType(void.class));
 				MethodHandle setupEventHandlers = MethodHandles.lookup().findStatic(Class.forName("net.irisshaders.iris.compat.dh.LodRendererEvents"), "setupEventHandlers", MethodType.methodType(void.class));
 				getDepthTex = MethodHandles.lookup().findVirtual(Class.forName("net.irisshaders.iris.compat.dh.DHCompatInternal"), "getStoredDepthTex", MethodType.methodType(int.class));
@@ -68,6 +70,7 @@ public class DHCompat {
 				getDepthTexNoTranslucent = MethodHandles.lookup().findVirtual(Class.forName("net.irisshaders.iris.compat.dh.DHCompatInternal"), "getDepthTexNoTranslucent", MethodType.methodType(int.class));
 				checkFrame = MethodHandles.lookup().findStatic(Class.forName("net.irisshaders.iris.compat.dh.DHCompatInternal"), "checkFrame", MethodType.methodType(boolean.class));
 
+				dhPresent = true;
 				setupEventHandlers.invoke();
 			} else {
 				dhPresent = false;

@@ -21,6 +21,7 @@ import net.minecraft.launchwrapper.Launch;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.EnumHandSide;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.relauncher.FMLInjectionData;
@@ -91,16 +92,7 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
 
     @Override
     public Vector3d getUnshiftedCameraPosition() {
-        Entity camera = CLIENT.getRenderViewEntity();
-        if (camera == null) {
-            return new Vector3d();
-        }
-
-        float tickDelta = CapturedRenderingState.INSTANCE.getTickDelta();
-        double x = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * tickDelta;
-        double y = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * tickDelta;
-        double z = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * tickDelta;
-        return new Vector3d(x, y, z);
+        return new Vector3d(CapturedRenderingState.INSTANCE.getCameraPosition());
     }
 
     @Override
@@ -291,7 +283,11 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
             return new Vector3d();
         }
 
-        return new Vector3d(camera.posX, camera.posY + camera.getEyeHeight(), camera.posZ);
+        float tickDelta = CapturedRenderingState.INSTANCE.getTickDelta();
+        double x = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * tickDelta;
+        double y = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * tickDelta + camera.getEyeHeight();
+        double z = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * tickDelta;
+        return new Vector3d(x, y, z);
     }
 
     @Override
@@ -382,7 +378,22 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
     @Override
     public float getNightVision() {
         Entity camera = CLIENT.getRenderViewEntity();
-        return camera instanceof EntityLivingBase living && living.isPotionActive(MobEffects.NIGHT_VISION) ? 1.0f : 0.0f;
+        if (!(camera instanceof EntityLivingBase living)) {
+            return 0.0f;
+        }
+
+        PotionEffect effect = living.getActivePotionEffect(MobEffects.NIGHT_VISION);
+        if (effect == null) {
+            return 0.0f;
+        }
+
+        int duration = effect.getDuration();
+        if (duration > 200) {
+            return 1.0f;
+        }
+
+        float partialTicks = CapturedRenderingState.INSTANCE.getTickDelta();
+        return clamp01(0.7f + MathHelper.sin((duration - partialTicks) * (float)Math.PI * 0.2f) * 0.3f);
     }
 
     @Override
@@ -485,7 +496,25 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
 
     @Override
     public boolean isDHPresent() {
-        return false;
+        if (isModLoadedSafe("distanthorizons")) {
+            return true;
+        }
+
+        try {
+            if (Loader.instance().getIndexedModList().containsKey("distanthorizons")) {
+                return true;
+            }
+        } catch (RuntimeException ignored) {
+        }
+
+        String apiClass = "com.seibel.distanthorizons.api.DhApi";
+        ClassLoader implementationLoader = MinecraftVintageVersionShimImpl.class.getClassLoader();
+        if (isClassPresent(apiClass, implementationLoader)) {
+            return true;
+        }
+
+        ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+        return contextLoader != implementationLoader && isClassPresent(apiClass, contextLoader);
     }
 
     @Override
@@ -605,6 +634,15 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
             return Loader.isModLoaded(modId);
         } catch (RuntimeException e) {
             return Loader.instance().getIndexedModList().containsKey(modId);
+        }
+    }
+
+    private static boolean isClassPresent(String className, ClassLoader classLoader) {
+        try {
+            Class.forName(className, false, classLoader);
+            return true;
+        } catch (ClassNotFoundException | LinkageError | RuntimeException ignored) {
+            return false;
         }
     }
 

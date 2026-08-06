@@ -450,6 +450,11 @@ public class WorldSlice implements CeleritasBlockAccess {
     }
 
     @Override
+    public World getBackingWorld() {
+        return this.world;
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public int getStrongPower(BlockPos pos, EnumFacing direction) {
         IBlockState state = this.getBlockState(pos);

@@ -11,6 +11,10 @@ public class VintageAbstractTexture implements MCAbstractTexture {
         this.texture = texture;
     }
 
+    public ITextureObject getTexture() {
+        return this.texture;
+    }
+
     @Override
     public int getId() {
         return this.texture.getGlTextureId();

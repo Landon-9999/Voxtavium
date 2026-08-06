@@ -3,6 +3,7 @@ package net.irisshaders.iris.pipeline.foss_transform;
 import net.irisshaders.iris.pipeline.transform.parameter.SodiumParameters;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.taumc.glsl.Transformer;
+import org.taumc.glsl.grammar.GLSLParser;
 
 import static net.irisshaders.iris.pipeline.foss_transform.ShaderTransformer.*;
 
@@ -126,7 +127,7 @@ public class SodiumTransformer {
     }
 
     private static void injectFragmentCompatibilityDefaults(Transformer translationUnit, SodiumParameters parameters) {
-        if (parameters.type != ShaderType.FRAGMENT) {
+        if (parameters.type != ShaderType.FRAGMENT || !hasMainStatements(translationUnit)) {
             return;
         }
 
@@ -139,5 +140,21 @@ public class SodiumTransformer {
         if (!translationUnit.hasVariable("border_fog_amount")) {
             translationUnit.prependMain("float border_fog_amount = 0.0;");
         }
+    }
+
+    private static boolean hasMainStatements(Transformer translationUnit) {
+        boolean[] result = {false};
+        translationUnit.mutateTree(tree -> {
+            for (GLSLParser.External_declarationContext declaration : tree.external_declaration()) {
+                GLSLParser.Function_definitionContext definition = declaration.function_definition();
+                if (definition != null
+                        && "main".equals(definition.function_prototype().IDENTIFIER().getText())
+                        && definition.compound_statement_no_new_scope().statement_list() != null) {
+                    result[0] = true;
+                    return;
+                }
+            }
+        });
+        return result[0];
     }
 }

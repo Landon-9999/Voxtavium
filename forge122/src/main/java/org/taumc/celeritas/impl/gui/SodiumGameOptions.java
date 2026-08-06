@@ -18,6 +18,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.config.ConfigMigrator;
 import org.taumc.celeritas.impl.gui.options.TextProvider;
 import org.taumc.celeritas.impl.util.ComponentUtil;
+import org.taumc.celeritas.impl.util.NativeBufferWriter;
 
 public class SodiumGameOptions {
     private static final String DEFAULT_FILE_NAME = "celeritas-options.json";
@@ -59,6 +60,7 @@ public class SodiumGameOptions {
 
         config.configPath = path;
         config.notifications.forceDisableDonationPrompts = false;
+        config.normalize();
 
         try {
             if (resaveConfig) {
@@ -85,6 +87,7 @@ public class SodiumGameOptions {
         if (config.isReadOnly()) {
             throw new IllegalStateException("Config file is read-only");
         } else {
+            config.normalize();
             Path dir = config.configPath.getParent();
             if (!Files.exists(dir)) {
                 Files.createDirectories(dir);
@@ -110,6 +113,13 @@ public class SodiumGameOptions {
         return this.configPath.getFileName().toString();
     }
 
+    private void normalize() {
+        this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
+        if (!NativeBufferWriter.isSupported()) {
+            this.performance.useDirectQuadColorWrites = false;
+        }
+    }
+
     static {
         GSON = (new GsonBuilder()).setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES).setPrettyPrinting().excludeFieldsWithModifiers(new int[]{2}).create();
     }
@@ -120,9 +130,12 @@ public class SodiumGameOptions {
         public boolean alwaysDeferChunkUpdates = true;
         public boolean animateOnlyVisibleTextures = true;
         public boolean useEntityCulling = true;
-        public boolean useFogOcclusion = true;
+        public boolean useFogOcclusion = false;
+        public boolean useCameraSectionOcclusion = true;
         public boolean useBlockFaceCulling = true;
+        public boolean useLeafFaceCulling = true;
         public boolean useCompactVertexFormat = false;
+        public boolean useDirectQuadColorWrites = false;
         @SerializedName("use_translucent_face_sorting_v2")
         public boolean useTranslucentFaceSorting = true;
         public boolean useRenderPassOptimization = true;
@@ -135,18 +148,42 @@ public class SodiumGameOptions {
     }
 
     public static class AdvancedSettings {
+        private static final int MIN_CPU_RENDER_AHEAD_LIMIT = 0;
+        private static final int MAX_CPU_RENDER_AHEAD_LIMIT = 9;
         public int cpuRenderAheadLimit = 3;
+        @SerializedName("use_shader_entity_culling_compatibility_v2")
+        public boolean useShaderEntityCullingCompatibility = false;
+        public boolean cullShaderEntityShadows = false;
+        public boolean cullShaderBlockEntityShadows = false;
+        public boolean useFastShaderSamplerBinding = false;
+        public boolean useDirectShaderLightmapBinding = true;
+        public boolean useCachedShaderBlendState = true;
+        public boolean useEntityShaderStateCache = true;
+        public boolean enablePbrTerrainTextures = true;
+        public boolean useShadowFrustumCache = true;
+        public boolean useBiomeIdCache = true;
+        public boolean useRLFoliageCompatibility = true;
+        public boolean useDistantHorizonsCompatibility = true;
+        public boolean useCpuCameraMatrices = false;
+
+        public static int clampCpuRenderAheadLimit(int value) {
+            return Math.max(MIN_CPU_RENDER_AHEAD_LIMIT, Math.min(MAX_CPU_RENDER_AHEAD_LIMIT, value));
+        }
     }
 
     public static class QualitySettings {
         public GraphicsQuality weatherQuality;
         public GraphicsQuality leavesQuality;
         public boolean enableVignette;
+        public boolean useSmoothSky;
+        public boolean detectShaderClouds;
 
         public QualitySettings() {
             this.weatherQuality = SodiumGameOptions.GraphicsQuality.DEFAULT;
             this.leavesQuality = SodiumGameOptions.GraphicsQuality.DEFAULT;
             this.enableVignette = true;
+            this.useSmoothSky = true;
+            this.detectShaderClouds = true;
         }
     }
 

@@ -12,6 +12,7 @@ import org.embeddedt.embeddium.impl.gl.debug.GLDebug;
 import org.joml.Vector2i;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL13C;
+import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL43C;
 
 public class RenderTarget {

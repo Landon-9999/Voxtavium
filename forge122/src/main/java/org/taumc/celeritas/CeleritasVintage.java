@@ -23,10 +23,14 @@ import org.apache.logging.log4j.Logger;
 import org.embeddedt.embeddium.impl.common.util.MathUtil;
 import org.embeddedt.embeddium.impl.common.util.NativeBuffer;
 import org.embeddedt.embeddium.impl.gl.device.GLRenderDevice;
+import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32C;
 import org.taumc.celeritas.impl.command.TogglePassCommand;
+import org.taumc.celeritas.impl.command.CeleritasCommand;
+import org.taumc.celeritas.impl.compat.OptionalModCompatibility;
+import org.taumc.celeritas.impl.compat.inspirations.InspirationsCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
@@ -50,9 +54,15 @@ public class CeleritasVintage {
 
     @EventHandler
     public void onInit(FMLInitializationEvent event) {
+        if (event.getSide().isClient()) {
+            OptionalModCompatibility.validate();
+            InspirationsCompat.install();
+        }
+
         if ((Boolean) Launch.blackboard.get("fml.deobfuscatedEnvironment")) {
             ClientCommandHandler.instance.registerCommand(new TogglePassCommand());
         }
+        ClientCommandHandler.instance.registerCommand(new CeleritasCommand());
 
     }
 
@@ -77,6 +87,7 @@ public class CeleritasVintage {
             strings.addAll(renderer.getDebugStrings());
         }
 
+        strings.addAll(GpuProfiler.getDebugStrings());
         for (int i = 0; i < strings.size(); i++) {
             String str = strings.get(i);
 
@@ -107,6 +118,10 @@ public class CeleritasVintage {
 
     public static long createGpuFence() {
         return GL32C.glFenceSync(GL32C.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
+
+    public static void deleteGpuFence(long fence) {
+        GL32C.glDeleteSync(fence);
     }
 
     private static SodiumGameOptions loadConfig() {

@@ -12,26 +12,31 @@ import org.lwjgl.opengl.GL13;
 
 import java.nio.FloatBuffer;
 
+import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
+
 public class RenderSystemImpl implements RenderSystemService {
     private static final int MAX_TRACKED_TEXTURES = 32;
 
     private final int[] shaderTextures = new int[MAX_TRACKED_TEXTURES];
     private final float[] shaderColor = new float[] {1.0f, 1.0f, 1.0f, 1.0f};
+    private final float[] shaderFogColor = new float[] {0.0f, 0.0f, 0.0f, 1.0f};
     private final FloatBuffer projectionMatrixBuffer = BufferUtils.createFloatBuffer(16);
     private final Matrix4f projectionMatrix = new Matrix4f();
 
     @Override
     public void glActiveTexture(int texture) {
-        GL13.glActiveTexture(texture);
+        GL_STATE_MANAGER.glActiveTexture(texture);
     }
 
     @Override
     public void enableCullFace() {
+        GlStateManager.enableCull();
         GL11.glEnable(GL11.GL_CULL_FACE);
     }
 
     @Override
     public void disableCullFace() {
+        GlStateManager.disableCull();
         GL11.glDisable(GL11.GL_CULL_FACE);
     }
 
@@ -76,7 +81,7 @@ public class RenderSystemImpl implements RenderSystemService {
 
     @Override
     public void bindTexture(int texture) {
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+        GL_STATE_MANAGER.bindTexture(texture);
     }
 
     @Override
@@ -140,16 +145,23 @@ public class RenderSystemImpl implements RenderSystemService {
         this.shaderColor[1] = green;
         this.shaderColor[2] = blue;
         this.shaderColor[3] = alpha;
+        GlStateManager.color(red, green, blue, alpha);
     }
 
     @Override
     public float[] getShaderFogColor() {
         EntityRenderer entityRenderer = Minecraft.getMinecraft().entityRenderer;
         if (entityRenderer == null) {
-            return new float[] {0.0f, 0.0f, 0.0f, 1.0f};
+            this.shaderFogColor[0] = 0.0f;
+            this.shaderFogColor[1] = 0.0f;
+            this.shaderFogColor[2] = 0.0f;
+        } else {
+            this.shaderFogColor[0] = entityRenderer.fogColorRed;
+            this.shaderFogColor[1] = entityRenderer.fogColorGreen;
+            this.shaderFogColor[2] = entityRenderer.fogColorBlue;
         }
 
-        return new float[] {entityRenderer.fogColorRed, entityRenderer.fogColorGreen, entityRenderer.fogColorBlue, 1.0f};
+        return this.shaderFogColor;
     }
 
     @Override

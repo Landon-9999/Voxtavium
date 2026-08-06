@@ -145,14 +145,15 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     }
 
     private Material selectMaterial(Material material, TextureAtlasSprite sprite) {
+        if (material == this.renderPassConfiguration.defaultTranslucentMaterial()) {
+            return material;
+        }
+
         if (sprite != null && sprite.getClass() == TextureAtlasSprite.class && !sprite.hasAnimationMetadata() && this.useRenderPassOptimization) {
             var transparencyLevel = ((SpriteExtension)sprite).celeritas$getTransparencyLevel();
             if (transparencyLevel == SpriteTransparencyLevel.OPAQUE) {
                 // Downgrade to solid
                 return this.renderPassConfiguration.defaultSolidMaterial();
-            } else if (material == this.renderPassConfiguration.defaultTranslucentMaterial() && transparencyLevel != SpriteTransparencyLevel.TRANSLUCENT) {
-                // Downgrade to cutout
-                return this.renderPassConfiguration.defaultCutoutMippedMaterial();
             }
         }
         return material;
@@ -196,6 +197,8 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 animatedSpritesList.add(sprite);
             }
             int trueNormal = QuadUtil.calculateNormal(quad);
+            int midTexCoord = ChunkVertexExtendedData.encodeMidTexCoord(uSum * 0.25f, vSum * 0.25f);
+            int tangent = ChunkVertexExtendedData.computeTangent(quad, trueNormal);
             for (int v = 0; v < 4; v++) {
                 var vertex = quad[v];
                 vertex.vanillaNormal = trueNormal;
@@ -211,15 +214,16 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 ChunkVertexExtendedData.set(
                         metadata.blockId,
                         metadata.renderType,
-                        ChunkVertexExtendedData.encodeMidTexCoord(uSum * 0.25f, vSum * 0.25f),
+                        midTexCoord,
                         trueNormal,
-                        ChunkVertexExtendedData.computeTangent(quad, trueNormal),
+                        tangent,
                         metadata.localX,
                         metadata.localY,
                         metadata.localZ,
                         metadata.lightValue);
             } else {
                 ChunkVertexExtendedData.clear();
+                ChunkVertexExtendedData.setGeometry(midTexCoord, trueNormal, tangent);
             }
             buffers.get(correctMaterial).getVertexBuffer(facing).push(quad, correctMaterial);
         }
@@ -249,6 +253,11 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         }
 
         Block block = state.getBlock();
+        int fluidId = shaderFluidFallbackId(state, mappedBlockIds);
+        if (fluidId != -1) {
+            return fluidId;
+        }
+
         int fallbackId = shaderFallbackBlockId(state, block, mappedBlockIds);
         if (fallbackId != -1) {
             return fallbackId;
@@ -264,6 +273,17 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         }
 
         return id;
+    }
+
+    private static int shaderFluidFallbackId(IBlockState state, Object2IntMap<IBlockState> mappedBlockIds) {
+        net.minecraft.block.material.Material material = state.getMaterial();
+        if (material == net.minecraft.block.material.Material.WATER) {
+            return mappedIdForBlocks(mappedBlockIds, Blocks.WATER, Blocks.FLOWING_WATER);
+        }
+        if (material == net.minecraft.block.material.Material.LAVA) {
+            return mappedIdForBlocks(mappedBlockIds, Blocks.LAVA, Blocks.FLOWING_LAVA);
+        }
+        return -1;
     }
 
     private static int shaderFallbackBlockId(IBlockState state, Block block, Object2IntMap<IBlockState> mappedBlockIds) {

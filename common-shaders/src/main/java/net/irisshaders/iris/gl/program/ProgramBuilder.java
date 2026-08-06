@@ -117,6 +117,11 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 	}
 
 	@Override
+	public boolean isShadowSampler(String name) {
+		return samplers.isShadowSampler(name);
+	}
+
+	@Override
 	public boolean addDefaultSampler(IntSupplier sampler, String... names) {
 		return samplers.addDefaultSampler(sampler, names);
 	}

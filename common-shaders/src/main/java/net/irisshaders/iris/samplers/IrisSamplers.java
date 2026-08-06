@@ -36,6 +36,7 @@ public class IrisSamplers {
 	private static GlSampler SHADOW_SAMPLER_LINEAR;
 	private static GlSampler LINEAR_MIPMAP;
 	private static GlSampler NEAREST_MIPMAP;
+	private static GlSampler LINEAR_REPEAT;
 
 	private IrisSamplers() {
 		// no construction allowed
@@ -46,6 +47,7 @@ public class IrisSamplers {
 		SHADOW_SAMPLER_LINEAR = new GlSampler(true, false, true, true);
 		LINEAR_MIPMAP = new GlSampler(true, true, false, false);
 		NEAREST_MIPMAP = new GlSampler(false, true, false, false);
+		LINEAR_REPEAT = new GlSampler(true, false, false, false, true);
 	}
 
 	public static void addRenderTargetSamplers(SamplerHolder samplers, Supplier<ImmutableSet<Integer>> flipped,
@@ -100,7 +102,7 @@ public class IrisSamplers {
 	}
 
 	public static void addNoiseSampler(SamplerHolder samplers, TextureAccess sampler) {
-		samplers.addDynamicSampler(sampler.getTextureId(), "noisetex");
+		samplers.addDynamicSampler(sampler.getType(), sampler.getTextureId(), LINEAR_REPEAT, "noisetex");
 	}
 
 	public static boolean hasShadowSamplers(SamplerHolder samplers) {
@@ -133,12 +135,12 @@ public class IrisSamplers {
 
 		if (waterShadowEnabled) {
 			usesShadows = true;
-			samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTexture()::getTextureId, separateHardwareSamplers ? null : (shadowRenderTargets.isHardwareFiltered(0) ? shadowRenderTargets.isLinearFiltered(0) ? SHADOW_SAMPLER_LINEAR : SHADOW_SAMPLER_NEAREST : null), "shadowtex0", "watershadow");
-			samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTextureNoTranslucents()::getTextureId, separateHardwareSamplers ? null : (shadowRenderTargets.isHardwareFiltered(1) ? shadowRenderTargets.isLinearFiltered(1) ? SHADOW_SAMPLER_LINEAR : SHADOW_SAMPLER_NEAREST : null),
+			samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTexture()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 0, "shadowtex0", "watershadow"), "shadowtex0", "watershadow");
+			samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTextureNoTranslucents()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 1, "shadowtex1", "shadow"),
 				"shadowtex1", "shadow");
 		} else {
-			usesShadows = samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTexture()::getTextureId, separateHardwareSamplers ? null : (shadowRenderTargets.isHardwareFiltered(0) ? shadowRenderTargets.isLinearFiltered(0) ? SHADOW_SAMPLER_LINEAR : SHADOW_SAMPLER_NEAREST : null), "shadowtex0", "shadow");
-			usesShadows |= samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTextureNoTranslucents()::getTextureId, separateHardwareSamplers ? null : (shadowRenderTargets.isHardwareFiltered(1) ? shadowRenderTargets.isLinearFiltered(1) ? SHADOW_SAMPLER_LINEAR : SHADOW_SAMPLER_NEAREST : null), "shadowtex1");
+			usesShadows = samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTexture()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 0, "shadowtex0", "shadow"), "shadowtex0", "shadow");
+			usesShadows |= samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTextureNoTranslucents()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 1, "shadowtex1"), "shadowtex1");
 		}
 
 		if (flipped == null) {
@@ -173,6 +175,16 @@ public class IrisSamplers {
 		}
 
 		return usesShadows;
+	}
+
+	private static GlSampler getShadowSampler(SamplerHolder samplers, ShadowRenderTargets targets, int index,
+			String... names) {
+		for (String name : names) {
+			if (samplers.isShadowSampler(name)) {
+				return targets.isLinearFiltered(index) ? SHADOW_SAMPLER_LINEAR : SHADOW_SAMPLER_NEAREST;
+			}
+		}
+		return null;
 	}
 
 	public static boolean addDisabledShadowSamplers(SamplerHolder samplers, MCAbstractTexture whitePixel) {

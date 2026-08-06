@@ -37,10 +37,6 @@ public class IrisChunkProgramOverrides {
     private int versionCounterForSodiumShaderReload = -1;
 
     private GlShader createShader(ShaderType type, IrisTerrainPass pass, SodiumTerrainPipeline pipeline) {
-        if (pass == IrisTerrainPass.SHADOW_CUTOUT && type != ShaderType.FRAGMENT) {
-            pass = IrisTerrainPass.SHADOW;
-        }
-
         var info = pipeline.getPassInfo(pass);
         if (info == null) {
             throw new IllegalArgumentException("Unknown pass type " + pass);
@@ -94,7 +90,7 @@ public class IrisChunkProgramOverrides {
                     pipeline,
                     new ChunkShaderOptions(List.of(ChunkFogMode.SMOOTH), pass.toTerrainPass(configuration)),
                     createdShaders.get(ShaderType.TESS_CTRL) != null || createdShaders.get(ShaderType.TESS_EVALUATE) != null,
-                    pass == IrisTerrainPass.SHADOW || pass == IrisTerrainPass.SHADOW_CUTOUT,
+                    pass.isShadow(),
                     blendOverride,
                     bufferOverrides,
                     alpha,
@@ -164,6 +160,10 @@ public class IrisChunkProgramOverrides {
         if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
             if (!sodiumTerrainPipeline.hasShadowPass()) {
                 return null;
+            }
+
+            if (pass.isReverseOrder()) {
+                return this.programs.get(IrisTerrainPass.SHADOW_TRANSLUCENT);
             }
 
             return this.programs.get(pass.supportsFragmentDiscard() ? IrisTerrainPass.SHADOW_CUTOUT : IrisTerrainPass.SHADOW);

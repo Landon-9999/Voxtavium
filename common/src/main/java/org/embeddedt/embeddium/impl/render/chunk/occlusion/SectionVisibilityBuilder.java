@@ -62,6 +62,24 @@ public class SectionVisibilityBuilder {
         this.blocks.set(getIndex(x & 15, y & 15, z & 15));
     }
 
+    public int computeVisibleFacesFrom(int x, int y, int z) {
+        int startIndex = getIndex(x & 15, y & 15, z & 15);
+        if (this.blocks.get(startIndex)) {
+            return GraphDirectionSet.ALL;
+        }
+
+        BitSet visited = (BitSet) this.blocks.clone();
+        BitSet escapedFaces = new BitSet(GraphDirection.COUNT);
+        this.exploreFrom(escapedFaces, new IntArrayFIFOQueue(), startIndex, visited);
+
+        int directions = GraphDirectionSet.NONE;
+        for (int direction = escapedFaces.nextSetBit(0); direction >= 0; direction = escapedFaces.nextSetBit(direction + 1)) {
+            directions |= GraphDirectionSet.of(direction);
+        }
+
+        return directions;
+    }
+
     private long computeWithFloodFill() {
         long resultEncoding = 0;
         var blocks = this.blocks;
@@ -71,7 +89,7 @@ public class SectionVisibilityBuilder {
             if (!blocks.get(i)) {
                 escapedFaces.clear();
                 queue.clear();
-                this.exploreFrom(escapedFaces, queue, i);
+                this.exploreFrom(escapedFaces, queue, i, blocks);
                 for (int dir = escapedFaces.nextSetBit(0); dir >= 0; dir = escapedFaces.nextSetBit(dir+1)) {
                     for (int dir2 = escapedFaces.nextSetBit(0); dir2 >= 0; dir2 = escapedFaces.nextSetBit(dir2+1)) {
                         resultEncoding |= 1L << VisibilityEncoding.bit(dir, dir2);
@@ -82,24 +100,19 @@ public class SectionVisibilityBuilder {
         return resultEncoding;
     }
 
-    private void exploreFrom(BitSet escapedFaces, IntArrayFIFOQueue queue, int startIndex) {
+    private void exploreFrom(BitSet escapedFaces, IntArrayFIFOQueue queue, int startIndex, BitSet blocks) {
         queue.enqueue(startIndex);
-        var blocks = this.blocks;
-        // Mark the start location as handled
         blocks.set(startIndex, true);
         while (!queue.isEmpty()) {
             int idx = queue.dequeueInt();
             for (int dir = 0; dir < GraphDirection.COUNT; dir++) {
                 int neighborIdx = getNeighborIndex(idx, dir);
                 if (neighborIdx >= 0) {
-                    // We can move within the section in that direction
                     if (!blocks.get(neighborIdx)) {
-                        // Mark this location as handled
                         blocks.set(neighborIdx, true);
                         queue.enqueue(neighborIdx);
                     }
                 } else {
-                    // We moved out of the section, mark this as an escaping face
                     escapedFaces.set(dir);
                 }
             }

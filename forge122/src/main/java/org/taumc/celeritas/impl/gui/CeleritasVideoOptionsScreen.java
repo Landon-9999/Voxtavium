@@ -21,6 +21,7 @@ import org.taumc.celeritas.api.options.structure.OptionFlag;
 import org.taumc.celeritas.api.options.structure.OptionGroup;
 import org.taumc.celeritas.api.options.structure.OptionPage;
 import org.taumc.celeritas.api.options.structure.OptionStorage;
+import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.gui.compat.Element;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.frame.AbstractFrame;
@@ -58,6 +59,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         this.pages.add(SodiumGameOptionPages.quality());
         this.pages.add(SodiumGameOptionPages.performance());
         this.pages.add(SodiumGameOptionPages.advanced());
+        this.pages.add(SodiumGameOptionPages.experimental());
+        this.pages.add(SodiumGameOptionPages.compatibility());
 
         OptionGUIConstructionEvent.BUS.post(new OptionGUIConstructionEvent(this.pages));
 
@@ -205,6 +208,10 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
             dirtyStorages.add(option.getStorage());
         }));
 
+        if (!dirtyStorages.isEmpty()) {
+            BenchmarkRecorder.markToggleChange();
+        }
+
         if (flags.contains(OptionFlag.REQUIRES_GAME_RESTART)) {
             //Console.instance().logMessage(MessageLevel.WARN, ComponentUtil.translatable("sodium.console.game_restart", new Object[0]), (double)10.0F);
         }
@@ -251,55 +258,14 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         super.mouseClicked(mouseX, mouseY, mouseButton);
-
-        class RecursiveProcessor {
-            void process(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
-                int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
-
-                element.mouseClicked(mouseX, localMouseY, mouseButton);
-
-                boolean nextApplyOffset;
-                if (element instanceof TabFrame) {
-                    nextApplyOffset = false;
-                } else if (element instanceof OptionPageFrame) {
-                    nextApplyOffset = true;
-                } else {
-                    nextApplyOffset = applyOffset;
-                }
-
-                new ArrayList<>(element.children()).forEach(child -> process(child, nextApplyOffset, mouseX, mouseY, mouseButton));
-            }
-        }
-
-        new RecursiveProcessor().process(this.frame, false, mouseX, mouseY, mouseButton);
+        processMouseClick(this.frame, false, mouseX, mouseY, mouseButton);
     }
 
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int mouseButton) {
         super.mouseReleased(mouseX, mouseY, mouseButton);
-
-        class RecursiveProcessor {
-            void process(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
-                int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
-
-                element.mouseReleased(mouseX, localMouseY, mouseButton);
-
-                boolean nextApplyOffset;
-                if (element instanceof TabFrame) {
-                    nextApplyOffset = false;
-                } else if (element instanceof OptionPageFrame) {
-                    nextApplyOffset = true;
-                } else {
-                    nextApplyOffset = applyOffset;
-                }
-
-                new ArrayList<>(element.children()).forEach(child ->
-                        process(child, nextApplyOffset, mouseX, mouseY, mouseButton));
-            }
-        }
-
-        new RecursiveProcessor().process(this.frame, false, mouseX, mouseY, mouseButton);
+        processMouseRelease(this.frame, false, mouseX, mouseY, mouseButton);
     }
 
     @Override
@@ -308,28 +274,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
         double dx = lastMouseX >= 0 ? mouseX - lastMouseX : 0;
         double dy = lastMouseY >= 0 ? mouseY - lastMouseY : 0;
-
-        class RecursiveProcessor {
-            void process(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton, double dx, double dy) {
-                int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
-
-                element.mouseDragged(mouseX, localMouseY, mouseButton, dx, dy);
-
-                boolean nextApplyOffset;
-                if (element instanceof TabFrame) {
-                    nextApplyOffset = false;
-                } else if (element instanceof OptionPageFrame) {
-                    nextApplyOffset = true;
-                } else {
-                    nextApplyOffset = applyOffset;
-                }
-
-                new ArrayList<>(element.children()).forEach(child ->
-                        process(child, nextApplyOffset, mouseX, mouseY, mouseButton, dx, dy));
-            }
-        }
-
-        new RecursiveProcessor().process(this.frame, false, mouseX, mouseY, clickedMouseButton, dx, dy);
+        processMouseDrag(this.frame, false, mouseX, mouseY, clickedMouseButton, dx, dy);
 
         lastMouseX = mouseX;
         lastMouseY = mouseY;
@@ -347,18 +292,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
             }
         }
 
-        class RecursiveProcessor {
-            void process(Element element) {
-                List<Element> children = new ArrayList<>(element.children());
-                children.forEach(child -> {
-                    child.keyPressed(keyCode);
-                    child.charTyped(typedChar);
-                    process(child);
-                });
-            }
-        }
-
-        new RecursiveProcessor().process(this.frame);
+        processKeyInput(this.frame, typedChar, keyCode);
     }
 
     @Override
@@ -371,19 +305,57 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
             int mouseY = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
             double scrollDelta = dWheel > 0 ? 1 : -1;
 
-            class RecursiveProcessor {
-                void process(Element element, int mouseX, int mouseY, double scrollDelta) {
-                    int adjustedMouseY = mouseY + optionPageScrollBarOffset.get();
-
-                    element.mouseScrolled(mouseX, adjustedMouseY, scrollDelta);
-
-                    new ArrayList<>(element.children()).forEach(child ->
-                            process(child, mouseX, mouseY, scrollDelta));
-                }
-            }
-
-            new RecursiveProcessor().process(this.frame, mouseX, mouseY, scrollDelta);
+            processMouseScroll(this.frame, mouseX, mouseY, scrollDelta);
         }
+    }
+
+    private void processMouseClick(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
+        int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
+        element.mouseClicked(mouseX, localMouseY, mouseButton);
+        boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
+        new ArrayList<>(element.children()).forEach(child ->
+                processMouseClick(child, nextApplyOffset, mouseX, mouseY, mouseButton));
+    }
+
+    private void processMouseRelease(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
+        int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
+        element.mouseReleased(mouseX, localMouseY, mouseButton);
+        boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
+        new ArrayList<>(element.children()).forEach(child ->
+                processMouseRelease(child, nextApplyOffset, mouseX, mouseY, mouseButton));
+    }
+
+    private void processMouseDrag(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton, double dx, double dy) {
+        int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
+        element.mouseDragged(mouseX, localMouseY, mouseButton, dx, dy);
+        boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
+        new ArrayList<>(element.children()).forEach(child ->
+                processMouseDrag(child, nextApplyOffset, mouseX, mouseY, mouseButton, dx, dy));
+    }
+
+    private void processKeyInput(Element element, char typedChar, int keyCode) {
+        new ArrayList<>(element.children()).forEach(child -> {
+            child.keyPressed(keyCode);
+            child.charTyped(typedChar);
+            processKeyInput(child, typedChar, keyCode);
+        });
+    }
+
+    private void processMouseScroll(Element element, int mouseX, int mouseY, double scrollDelta) {
+        int adjustedMouseY = mouseY + optionPageScrollBarOffset.get();
+        element.mouseScrolled(mouseX, adjustedMouseY, scrollDelta);
+        new ArrayList<>(element.children()).forEach(child ->
+                processMouseScroll(child, mouseX, mouseY, scrollDelta));
+    }
+
+    private static boolean getNextApplyOffset(Element element, boolean applyOffset) {
+        if (element instanceof TabFrame) {
+            return false;
+        }
+        if (element instanceof OptionPageFrame) {
+            return true;
+        }
+        return applyOffset;
     }
 
     @Override

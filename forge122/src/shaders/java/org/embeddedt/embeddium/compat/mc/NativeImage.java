@@ -59,12 +59,20 @@ public class NativeImage extends BufferedImage implements MCNativeImage {
 
     @Override
     public void setPixelRGBA(int x, int y, int color) {
-        setRGB(x, y, color);
+        setRGB(x, y, abgrToArgb(color));
     }
 
     @Override
     public int getPixelRGBA(int x, int y) {
-        return getRGB(x, y);
+        return argbToAbgr(getRGB(x, y));
+    }
+
+    private static int abgrToArgb(int color) {
+        return color & 0xFF00FF00 | color << 16 & 0x00FF0000 | color >>> 16 & 0x000000FF;
+    }
+
+    private static int argbToAbgr(int color) {
+        return abgrToArgb(color);
     }
 
     @Override

@@ -47,6 +47,7 @@ import org.embeddedt.embeddium.impl.gl.debug.GLDebug;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.*;
+import org.lwjgl.system.MemoryUtil;
 
 public class FinalPassRenderer {
 	private final RenderTargets renderTargets;
@@ -131,9 +132,9 @@ public class FinalPassRenderer {
 			swap.width = target1.getWidth();
 			swap.height = target1.getHeight();
 			swap.from = renderTargets.createColorFramebuffer(ImmutableSet.of(), new int[]{target});
-			// NB: This is handled in RenderTargets now.
-			//swap.from.readBuffer(target);
-			swap.targetTexture = renderTargets.get(target).getMainTexture();
+			swap.to = renderTargets.createColorFramebuffer(ImmutableSet.of(target), new int[]{target});
+			swap.sourceTexture = target1.getAltTexture();
+			swap.targetTexture = target1.getMainTexture();
 
 			swapPasses.add(swap);
 		});
@@ -216,6 +217,7 @@ public class FinalPassRenderer {
             GLDebug.pushGroup(990, "final");
 
 			colorHolder.bind();
+			RENDER_SYSTEM.glViewport(0, 0, baseWidth, baseHeight);
 
 			FullScreenQuadRenderer.INSTANCE.begin();
 
@@ -270,18 +272,18 @@ public class FinalPassRenderer {
 		}
 
 		for (SwapPass swapPass : swapPasses) {
-			// NB: We need to use bind(), not bindAsReadBuffer()... Previously we used bindAsReadBuffer() here which
-			//     broke TAA on many packs and on many drivers.
-			//
-			// Note that glCopyTexSubImage2D reads from the current GL_READ_BUFFER (given by glReadBuffer()) for the
-			// current framebuffer bound to GL_FRAMEBUFFER, but that is distinct from the current GL_READ_FRAMEBUFFER,
-			// which is what bindAsReadBuffer() binds.
-			//
-			// Also note that RenderTargets already calls readBuffer(0) for us.
-			swapPass.from.bind();
-
-			RENDER_SYSTEM.bindTexture(swapPass.targetTexture);
-			GL_STATE_MANAGER.glCopyTexSubImage2D(GL20C.GL_TEXTURE_2D, 0, 0, 0, 0, 0, swapPass.width, swapPass.height);
+			if (GL.getCapabilities().glCopyImageSubData != MemoryUtil.NULL) {
+				GL43C.glCopyImageSubData(
+					swapPass.sourceTexture, GL43C.GL_TEXTURE_2D, 0, 0, 0, 0,
+					swapPass.targetTexture, GL43C.GL_TEXTURE_2D, 0, 0, 0, 0,
+					swapPass.width, swapPass.height, 1);
+			} else {
+				IrisRenderSystem.blitFramebuffer(swapPass.from.getId(), swapPass.to.getId(),
+					0, 0, swapPass.width, swapPass.height,
+					0, 0, swapPass.width, swapPass.height,
+					GL30C.GL_COLOR_BUFFER_BIT, GL20C.GL_NEAREST);
+			}
+			IrisRenderSystem.memoryBarrier(GL43C.GL_TEXTURE_UPDATE_BARRIER_BIT | GL43C.GL_TEXTURE_FETCH_BARRIER_BIT);
 		}
 
 		// Make sure to reset the viewport to how it was before... Otherwise weird issues could occur.
@@ -301,15 +303,19 @@ public class FinalPassRenderer {
 		}
 
 		RENDER_SYSTEM.glActiveTexture(GL15C.GL_TEXTURE0);
+		RENDER_SYSTEM.depthMask(true);
 	}
 
 	public void recalculateSwapPassSize() {
 		for (SwapPass swapPass : swapPasses) {
 			RenderTarget target = renderTargets.get(swapPass.target);
 			renderTargets.destroyFramebuffer(swapPass.from);
+			renderTargets.destroyFramebuffer(swapPass.to);
 			swapPass.from = renderTargets.createColorFramebuffer(ImmutableSet.of(), new int[]{swapPass.target});
+			swapPass.to = renderTargets.createColorFramebuffer(ImmutableSet.of(swapPass.target), new int[]{swapPass.target});
 			swapPass.width = target.getWidth();
 			swapPass.height = target.getHeight();
+			swapPass.sourceTexture = target.getAltTexture();
 			swapPass.targetTexture = target.getMainTexture();
 		}
 	}
@@ -455,6 +461,8 @@ public class FinalPassRenderer {
 		public int width;
 		public int height;
 		GlFramebuffer from;
+		GlFramebuffer to;
+		int sourceTexture;
 		int targetTexture;
 	}
 }

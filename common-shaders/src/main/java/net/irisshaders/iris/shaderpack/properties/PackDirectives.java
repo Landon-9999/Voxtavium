@@ -22,7 +22,7 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 public class PackDirectives {
 	private final PackRenderTargetDirectives renderTargetDirectives;
 	private final PackShadowDirectives shadowDirectives;
-	private final float drynessHalfLife;
+	private float drynessHalfLife;
     private int fallbackTex;
 	private boolean supportsColorCorrection;
 	private int noiseTextureResolution;
@@ -36,6 +36,8 @@ public class PackDirectives {
 	private boolean underwaterOverlay;
 	private boolean vignette;
 	private boolean sun;
+	private boolean weather;
+	private boolean weatherParticles;
 	private boolean moon;
 	private boolean rainDepth;
 	private boolean separateAo;
@@ -74,6 +76,8 @@ public class PackDirectives {
 		underwaterOverlay = properties.getUnderwaterOverlay().orElse(false);
 		vignette = properties.getVignette().orElse(false);
 		sun = properties.getSun().orElse(true);
+		weather = properties.getWeather().orElse(true);
+		weatherParticles = properties.getWeatherParticles().orElse(true);
 		moon = properties.getMoon().orElse(true);
 		rainDepth = properties.getRainDepth().orElse(false);
 		separateAo = properties.getSeparateAo().orElse(false);
@@ -161,6 +165,14 @@ public class PackDirectives {
 
 	public boolean shouldRenderSun() {
 		return sun;
+	}
+
+	public boolean shouldRenderWeather() {
+		return weather;
+	}
+
+	public boolean shouldRenderWeatherParticles() {
+		return weatherParticles;
 	}
 
 	public boolean shouldRenderMoon() {
@@ -252,7 +264,7 @@ public class PackDirectives {
 			wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
 
 		directives.acceptConstFloatDirective("drynessHalflife",
-			wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
+			drynessHalfLife -> this.drynessHalfLife = drynessHalfLife);
 
 		directives.acceptConstFloatDirective("eyeBrightnessHalflife",
 			eyeBrightnessHalfLife -> this.eyeBrightnessHalfLife = eyeBrightnessHalfLife);

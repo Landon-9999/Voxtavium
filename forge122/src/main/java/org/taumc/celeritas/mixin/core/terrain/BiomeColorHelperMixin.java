@@ -4,25 +4,33 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.biome.BiomeColorHelper;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.world.cloned.CeleritasBlockAccess;
 
 @Mixin(value = BiomeColorHelper.class, priority = 1200)
 public class BiomeColorHelperMixin {
     /**
      * @author embeddedt
-     * @reason reduce allocation rate, use Sodium's biome cache, use configurable biome blending
+     * @reason reduce allocation rate and use the local biome cache
      */
-    @Overwrite
-    private static int getColorAtPos(IBlockAccess blockAccess, BlockPos pos, BiomeColorHelper.ColorResolver colorResolver)
-    {
-        if (blockAccess instanceof CeleritasBlockAccess) {
-            // Use Sodium's more efficient biome cache
-            return ((CeleritasBlockAccess)blockAccess).getBlockTint(pos, colorResolver);
+    @Inject(method = "getColorAtPos", at = @At("HEAD"), cancellable = true)
+    private static void celeritas$getColorAtPos(IBlockAccess blockAccess, BlockPos pos,
+            BiomeColorHelper.ColorResolver colorResolver, CallbackInfoReturnable<Integer> cir) {
+        if (BetterBiomeBlendCompat.isLoaded()) {
+            return;
         }
+
+        if (blockAccess instanceof CeleritasBlockAccess) {
+            cir.setReturnValue(((CeleritasBlockAccess)blockAccess).getBlockTint(pos, colorResolver));
+            return;
+        }
+
         int radius = 3; // TODO make configurable
         if (radius == 0) {
-            return colorResolver.getColorAtPos(blockAccess.getBiome(pos), pos);
+            cir.setReturnValue(colorResolver.getColorAtPos(blockAccess.getBiome(pos), pos));
         } else {
             int blockCount = (radius * 2 + 1) * (radius * 2 + 1);
 
@@ -42,8 +50,7 @@ public class BiomeColorHelperMixin {
                 }
             }
 
-            return (i / blockCount & 255) << 16 | (j / blockCount & 255) << 8 | k / blockCount & 255;
+            cir.setReturnValue((i / blockCount & 255) << 16 | (j / blockCount & 255) << 8 | k / blockCount & 255);
         }
     }
 }
-

@@ -17,6 +17,8 @@ public class FogUniforms {
 	}
 
 	public static void addFogUniforms(DynamicUniformHolder uniforms, FogMode fogMode) {
+		Vector3f fogColorVector = new Vector3f();
+
 		if (fogMode == FogMode.OFF) {
 			uniforms.uniform1i(UniformUpdateFrequency.ONCE, "fogMode", () -> 0);
 			uniforms.uniform1i(UniformUpdateFrequency.ONCE, "fogShape", () -> -1);
@@ -50,7 +52,7 @@ public class FogUniforms {
 			// TODO: Update frequency of continuous?
 			.uniform3f(PER_FRAME, "fogColor", () -> {
 				float[] fogColor = RENDER_SYSTEM.getShaderFogColor();
-				return new Vector3f(fogColor[0], fogColor[1], fogColor[2]);
+				return fogColorVector.set(fogColor[0], fogColor[1], fogColor[2]);
 			});
 	}
 }

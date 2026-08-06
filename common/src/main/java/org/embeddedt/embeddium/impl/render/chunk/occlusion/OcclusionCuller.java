@@ -1,6 +1,7 @@
 package org.embeddedt.embeddium.impl.render.chunk.occlusion;
 
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import org.embeddedt.embeddium.impl.common.util.MathUtil;
 import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
@@ -36,19 +37,21 @@ public class OcclusionCuller {
                             Viewport viewport,
                             float searchDistance,
                             boolean useOcclusionCulling,
+                            int cameraSectionDirections,
+                            LongSet cameraOcclusionSections,
                             int frame)
     {
         final var queues = this.queue;
         queues.reset();
 
         this.isCameraInUnloadedSection = false;
-        this.init(visitor, queues.write(), viewport, searchDistance, useOcclusionCulling, frame);
+        this.init(visitor, queues.write(), viewport, searchDistance, useOcclusionCulling, cameraSectionDirections, frame);
         if(this.isCameraInUnloadedSection) {
             useOcclusionCulling = false;
         }
 
         while (queues.flip()) {
-            processQueue(visitor, viewport, searchDistance, useOcclusionCulling, frame, queues.read(), queues.write());
+            processQueue(visitor, viewport, searchDistance, useOcclusionCulling, cameraOcclusionSections, frame, queues.read(), queues.write());
         }
     }
 
@@ -56,6 +59,7 @@ public class OcclusionCuller {
                                      Viewport viewport,
                                      float searchDistance,
                                      boolean useOcclusionCulling,
+                                     LongSet cameraOcclusionSections,
                                      int frame,
                                      ReadQueue<OcclusionNode> readQueue,
                                      WriteQueue<OcclusionNode> writeQueue)
@@ -63,7 +67,8 @@ public class OcclusionCuller {
         OcclusionNode section;
 
         while ((section = readQueue.dequeue()) != null) {
-            boolean visible = isSectionVisible(section, viewport, searchDistance);
+            boolean visible = isSectionVisible(section, viewport, searchDistance)
+                    && (cameraOcclusionSections == null || cameraOcclusionSections.contains(section.positionAsLong()));
             visitor.visit(section, visible);
 
             if (!visible) {
@@ -202,6 +207,7 @@ public class OcclusionCuller {
                       Viewport viewport,
                       float searchDistance,
                       boolean useOcclusionCulling,
+                      int cameraSectionDirections,
                       int frame)
     {
         var origin = viewport.getChunkCoord();
@@ -220,11 +226,11 @@ public class OcclusionCuller {
                     origin.y(), GraphDirectionSet.of(GraphDirection.UP) | GraphDirectionSet.of(GraphDirection.DOWN));
             this.isCameraInUnloadedSection = true;
         } else {
-            this.initWithinWorld(visitor, queue, viewport, useOcclusionCulling, frame);
+            this.initWithinWorld(visitor, queue, viewport, useOcclusionCulling, cameraSectionDirections, frame);
         }
     }
 
-    private void initWithinWorld(Visitor visitor, WriteQueue<OcclusionNode> queue, Viewport viewport, boolean useOcclusionCulling, int frame) {
+    private void initWithinWorld(Visitor visitor, WriteQueue<OcclusionNode> queue, Viewport viewport, boolean useOcclusionCulling, int cameraSectionDirections, int frame) {
         var origin = viewport.getChunkCoord();
         var section = this.getRenderSection(origin.x(), origin.y(), origin.z());
 
@@ -238,11 +244,10 @@ public class OcclusionCuller {
         int outgoing;
 
         if (useOcclusionCulling) {
-            // Since the camera is located inside this chunk, there are no "incoming" directions. So we need to instead
-            // find any possible paths out of this chunk and enqueue those neighbors.
-            outgoing = VisibilityEncoding.getConnections(section.getVisibilityData());
+            outgoing = cameraSectionDirections >= 0
+                    ? cameraSectionDirections
+                    : VisibilityEncoding.getConnections(section.getVisibilityData());
         } else {
-            // Occlusion culling is disabled, so we can traverse into any neighbor.
             outgoing = GraphDirectionSet.ALL;
         }
 

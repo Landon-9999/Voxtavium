@@ -2,6 +2,7 @@ package org.embeddedt.embeddium.impl.render.chunk.lists;
 
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import lombok.Getter;
 import lombok.Setter;
@@ -10,6 +11,7 @@ import org.embeddedt.embeddium.impl.render.chunk.data.SectionRenderDataUnsafe;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.GraphDirection;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.OcclusionCuller;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.OcclusionNode;
+import org.embeddedt.embeddium.impl.render.chunk.occlusion.VisibilityEncoding;
 import org.embeddedt.embeddium.impl.render.chunk.sorting.TranslucentQuadAnalyzer;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
@@ -22,9 +24,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 public class RenderListManager {
+    private static final AtomicInteger NEXT_TRAVERSAL_ID = new AtomicInteger();
+
     @Getter
     @NotNull
     private SortedRenderLists renderLists;
@@ -54,7 +59,23 @@ public class RenderListManager {
     @Nullable
     private final SectionTicker sectionTicker;
 
-    public record RenderListDebugStatistics(Object2IntOpenHashMap<TerrainRenderPass> renderPassCounts, int[] sortingSectionCounts) {
+    public static final class RenderListDebugStatistics {
+        private final Object2IntOpenHashMap<TerrainRenderPass> renderPassCounts;
+        private final int[] sortingSectionCounts;
+
+        public RenderListDebugStatistics(Object2IntOpenHashMap<TerrainRenderPass> renderPassCounts, int[] sortingSectionCounts) {
+            this.renderPassCounts = renderPassCounts;
+            this.sortingSectionCounts = sortingSectionCounts;
+        }
+
+        public Object2IntOpenHashMap<TerrainRenderPass> renderPassCounts() {
+            return this.renderPassCounts;
+        }
+
+        public int[] sortingSectionCounts() {
+            return this.sortingSectionCounts;
+        }
+
         public String getSortingString() {
             StringBuilder sb = new StringBuilder();
 
@@ -94,15 +115,16 @@ public class RenderListManager {
         this.rebuildLists = ChunkRebuildLists.EMPTY;
     }
 
-    public void startGraphUpdate(Viewport viewport, int frame, float searchDistance, boolean useOcclusionCulling, boolean allowInfiniteUpdateTasks) {
+    public void startGraphUpdate(Viewport viewport, int frame, float searchDistance, boolean useOcclusionCulling, int cameraSectionDirections, LongSet cameraOcclusionSections, boolean allowInfiniteUpdateTasks) {
         if (this.currentOcclusionFuture != null) {
             throw new IllegalStateException("Occlusion work in progress while trying to submit next task");
         }
 
         var visitor = new VisibleChunkCollector(frame, allowInfiniteUpdateTasks);
+        int traversalId = NEXT_TRAVERSAL_ID.getAndIncrement();
 
         Supplier<VisibleChunkCollector> occlusionTask = () -> {
-            this.occlusionCuller.findVisible(visitor, viewport, searchDistance, useOcclusionCulling, frame);
+            this.occlusionCuller.findVisible(visitor, viewport, searchDistance, useOcclusionCulling, cameraSectionDirections, cameraOcclusionSections, traversalId);
 
             if (this.sectionTicker != null) {
                 this.sectionTicker.onRenderListUpdated(visitor.getSortedRenderLists());
@@ -164,6 +186,11 @@ public class RenderListManager {
 
     private OcclusionNode getOcclusionNode(int x, int y, int z) {
         return this.occlusionNodes.get(PositionUtil.packSection(x, y, z));
+    }
+
+    public long getVisibilityData(int x, int y, int z) {
+        OcclusionNode node = this.getOcclusionNode(x, y, z);
+        return node == null ? VisibilityEncoding.NULL : node.getVisibilityData();
     }
 
     private void connectNeighborNodes(OcclusionNode render) {

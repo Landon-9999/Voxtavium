@@ -31,8 +31,13 @@ import org.embeddedt.embeddium.impl.render.chunk.occlusion.VisibilityEncoding;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.util.task.CancellationToken;
 import org.joml.Vector3d;
+import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.betterfoliage.BetterFoliageCompat;
 import org.taumc.celeritas.impl.compat.fluidlogged.FluidloggedCompat;
+import org.taumc.celeritas.impl.render.terrain.BlockRenderToggle;
+import org.taumc.celeritas.impl.render.terrain.TileEntityRenderToggle;
 import org.taumc.celeritas.impl.render.terrain.compile.VintageChunkBuildContext;
+import org.taumc.celeritas.impl.render.terrain.compile.pipeline.VintageBlockRenderer;
 import org.taumc.celeritas.impl.world.WorldSlice;
 import org.taumc.celeritas.impl.world.cloned.CeleritasBlockAccess;
 import org.taumc.celeritas.impl.world.cloned.ChunkRenderContext;
@@ -78,6 +83,12 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         var slice = WORLD_SLICE_LOCAL_GENERATOR.generateWrapper(buildContext.getWorldSlice());
 
         var dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
+        boolean betterFoliageCompatibility = CeleritasVintage.options().advanced.useRLFoliageCompatibility;
+
+        if (VintageBlockRenderer.keepCompatibilityCallsite()) {
+            VintageBlockRenderer legacyRenderer = null;
+            legacyRenderer.renderBlock(Blocks.AIR.getDefaultState(), BlockPos.ORIGIN, slice, BlockRenderLayer.SOLID);
+        }
 
         buildContext.setupTranslation(minX, minY, minZ);
 
@@ -98,8 +109,17 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             continue;
                         }
 
+                        if (BlockRenderToggle.isDisabled(block)) {
+                            continue;
+                        }
+
+                        TileEntity tileEntity = null;
                         if (block.hasTileEntity(blockState)) {
-                            TileEntity tileEntity = slice.getTileEntity(blockPos);
+                            tileEntity = slice.getTileEntity(blockPos);
+                            if (TileEntityRenderToggle.isDisabled(tileEntity)) {
+                                continue;
+                            }
+
                             if (tileEntity != null) {
                                 TileEntitySpecialRenderer<TileEntity> tesr = TileEntityRendererDispatcher.instance.getRenderer(tileEntity);
 
@@ -110,11 +130,21 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                         }
 
                         for (BlockRenderLayer layer : VintageChunkBuildContext.LAYERS) {
-                            if (block.canRenderInLayer(blockState, layer)) {
+                            boolean canRenderInLayer = betterFoliageCompatibility
+                                    ? block.canRenderInLayer(blockState, layer)
+                                    : BetterFoliageCompat.canRenderInLayer(block, blockState, layer);
+
+                            if (canRenderInLayer) {
                                 ForgeHooksClient.setRenderLayer(layer);
                                 var buffer = buildContext.getBufferForLayer(layer);
                                 int startVertex = buffer.getVertexCount();
-                                dispatcher.renderBlock(blockState, blockPos, slice, buffer);
+
+                                if (betterFoliageCompatibility) {
+                                    dispatcher.renderBlock(blockState, blockPos, slice, buffer);
+                                } else {
+                                    BetterFoliageCompat.renderBlock(dispatcher, blockState, blockPos, slice, buffer);
+                                }
+
                                 buildContext.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), blockState, blockPos);
                             }
                         }

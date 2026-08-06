@@ -1,0 +1,434 @@
+package net.irisshaders.iris.compat.dh;
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
+import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
+
+import com.seibel.distanthorizons.api.DhApi;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiFogDrawMode;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
+import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFramebuffer;
+import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiGenericObjectShaderProgram;
+import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShadowCullingFrustum;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiAfterDhInitEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeApplyShaderRenderEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeBufferRenderEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeDeferredRenderEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeGenericObjectRenderEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeGenericRenderSetupEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeRenderCleanupEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeRenderEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeRenderPassEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeRenderSetupEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeTextureClearEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiColorDepthTextureCreatedEvent;
+import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiCancelableEventParam;
+import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiEventParam;
+import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
+import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
+import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
+import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.irisshaders.iris.shadows.CommonShadowRenderer;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import org.taumc.celeritas.CeleritasShaderVersionService;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.lwjgl.opengl.GL43C;
+
+public class LodRendererEvents {
+	private static boolean eventHandlersBound = false;
+
+	private static boolean atTranslucent = false;
+	private static volatile boolean reloadAfterDhInit = false;
+	private static int textureWidth;
+	private static int textureHeight;
+	private static float cameraEyeHeight;
+	private static final DhApiVec3f correctedModelPos = new DhApiVec3f();
+
+
+	// constructor //
+
+	public static void setupEventHandlers() {
+		if (!eventHandlersBound) {
+			eventHandlersBound = true;
+			IRIS_LOGGER.info("Queuing DH event binding...");
+
+			DhApiAfterDhInitEvent beforeCleanupEvent = new DhApiAfterDhInitEvent() {
+				@Override
+				public void afterDistantHorizonsInit(DhApiEventParam<Void> event) {
+					IRIS_LOGGER.info("DH Ready, binding Iris event handlers...");
+					reloadAfterDhInit = isShaderPackActive();
+
+					setupSetDeferredBeforeRenderingEvent();
+					setupReconnectDepthTextureEvent();
+					setupGenericEvent();
+					setupCreateDepthTextureEvent();
+					setupTransparentRendererEventCancling();
+					setupBeforeBufferClearEvent();
+					setupBeforeRenderCleanupEvent();
+					beforeBufferRenderEvent();
+					setupBeforeRenderFrameBufferBinding();
+					setupBeforeRenderPassEvent();
+					setupBeforeApplyShaderEvent();
+					DHCompatInternal.dhEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
+					IRIS_LOGGER.info("DH Iris events bound.");
+				}
+			};
+			DhApi.events.bind(DhApiAfterDhInitEvent.class, beforeCleanupEvent);
+		}
+	}
+
+
+	// setup event handlers //
+
+
+	private static void setupSetDeferredBeforeRenderingEvent() {
+		DhApiBeforeRenderEvent beforeRenderEvent = new DhApiBeforeRenderEvent() {
+			// this event is called before DH starts any rendering prep
+			// canceling it will prevent DH from rendering for that frame
+			@Override
+			public void beforeRender(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				configureForWorldRender(isShaderPackActive());
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeRenderEvent.class, beforeRenderEvent);
+	}
+
+	private static void setupReconnectDepthTextureEvent() {
+		DhApiBeforeTextureClearEvent beforeRenderEvent = new DhApiBeforeTextureClearEvent() {
+			@Override
+			public void beforeClear(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				var getResult = DhApi.Delayed.renderProxy.getDhDepthTextureId();
+				if (getResult.success) {
+					int depthTextureId = getResult.payload;
+					getInstance().reconnectDHTextures(depthTextureId);
+				}
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeTextureClearEvent.class, beforeRenderEvent);
+	}
+
+	public static void configureForWorldRender(boolean shaderPackActive) {
+		if (DhApi.Delayed.renderProxy == null || DhApi.Delayed.configs == null) {
+			return;
+		}
+
+		boolean shouldOverride = shaderPackActive && getInstance().shouldOverride;
+		DhApi.Delayed.renderProxy.setDeferTransparentRendering(shouldOverride);
+		DhApi.Delayed.configs.graphics().fog().drawMode().setValue(shouldOverride ? EDhApiFogDrawMode.FOG_DISABLED : EDhApiFogDrawMode.FOG_ENABLED);
+	}
+
+	public static void reloadIfPending() {
+		if (!reloadAfterDhInit) {
+			return;
+		}
+
+		reloadAfterDhInit = false;
+		if (isShaderPackActive()) {
+			CeleritasShaderVersionService.INSTANCE.reload();
+		}
+	}
+
+	public static void setCameraEyeHeight(float eyeHeight) {
+		cameraEyeHeight = eyeHeight;
+	}
+
+	private static void setupGenericEvent() {
+		DhApiBeforeGenericRenderSetupEvent beforeRenderEvent = new DhApiBeforeGenericRenderSetupEvent() {
+			@Override
+			public void beforeSetup(DhApiEventParam<DhApiRenderParam> dhApiEventParam) {
+				if (getInstance().getGenericFB() != null) {
+					getInstance().getGenericFB().bind();
+				}
+			}
+		};
+
+		DhApiBeforeGenericObjectRenderEvent beforeDrawEvent = new DhApiBeforeGenericObjectRenderEvent() {
+			@Override
+			public void beforeRender(DhApiCancelableEventParam<EventParam> dhApiCancelableEventParam) {
+				if (dhApiCancelableEventParam.value.resourceLocationPath.equalsIgnoreCase("Clouds")) {
+					if (getInstance().avoidRenderingClouds()) {
+						dhApiCancelableEventParam.cancelEvent();
+					}
+				}
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeGenericRenderSetupEvent.class, beforeRenderEvent);
+		DhApi.events.bind(DhApiBeforeGenericObjectRenderEvent.class, beforeDrawEvent);
+	}
+
+	private static boolean isShaderPackActive() {
+		return IrisCommon.getIrisConfig() != null && IrisCommon.getIrisConfig().areShadersEnabled() && IrisCommon.getCurrentPack().isPresent();
+	}
+
+	private static DHCompatInternal getInstance() {
+		return (DHCompatInternal) IrisCommon.getPipelineManager().getPipeline().map(WorldRenderingPipeline::getDHCompat).map(DHCompat::getInstance).orElse(DHCompatInternal.SHADERLESS);
+	}
+
+	private static void setupCreateDepthTextureEvent() {
+		DhApiColorDepthTextureCreatedEvent beforeRenderEvent = new DhApiColorDepthTextureCreatedEvent() {
+			@Override
+			public void onResize(DhApiEventParam<EventParam> input) {
+				textureWidth = input.value.newWidth;
+				textureHeight = input.value.newHeight;
+			}
+		};
+
+		DhApi.events.bind(DhApiColorDepthTextureCreatedEvent.class, beforeRenderEvent);
+	}
+
+	private static void setupTransparentRendererEventCancling() {
+		DhApiBeforeRenderEvent beforeRenderEvent = new DhApiBeforeRenderEvent() {
+			@Override
+			public void beforeRender(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				if (getInstance().shouldOverride && ShadowRenderingState.areShadowsCurrentlyBeingRendered() && !getInstance().shouldOverrideShadow) {
+					event.cancelEvent();
+				}
+			}
+		};
+		DhApiBeforeDeferredRenderEvent beforeRenderEvent2 = new DhApiBeforeDeferredRenderEvent() {
+			@Override
+			public void beforeRender(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				if (getInstance().shouldOverride && ShadowRenderingState.areShadowsCurrentlyBeingRendered() && !getInstance().shouldOverrideShadow) {
+					event.cancelEvent();
+				}
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeRenderEvent.class, beforeRenderEvent);
+		DhApi.events.bind(DhApiBeforeDeferredRenderEvent.class, beforeRenderEvent2);
+	}
+
+	private static void setupBeforeRenderCleanupEvent() {
+		DhApiBeforeRenderCleanupEvent beforeCleanupEvent = new DhApiBeforeRenderCleanupEvent() {
+			@Override
+			public void beforeCleanup(DhApiEventParam<DhApiRenderParam> event) {
+					DHCompatInternal instance = getInstance();
+					if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
+						if (ShadowRenderingState.areShadowsCurrentlyBeingRendered() && instance.getShadowShader() != null) {
+							instance.getShadowShader().unbind();
+						} else if (instance.getSolidShader() != null) {
+							instance.getSolidShader().unbind();
+						}
+					}
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeRenderCleanupEvent.class, beforeCleanupEvent);
+	}
+
+	private static void setupBeforeBufferClearEvent() {
+		DhApiBeforeTextureClearEvent beforeCleanupEvent = new DhApiBeforeTextureClearEvent() {
+			@Override
+			public void beforeClear(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				if (event.value.renderPass == EDhApiRenderPass.OPAQUE) {
+						if (ShadowRenderingState.areShadowsCurrentlyBeingRendered() && getInstance().shouldOverrideShadow) {
+							event.cancelEvent();
+					} else if (getInstance().shouldOverride) {
+						GL43C.glClear(GL43C.GL_DEPTH_BUFFER_BIT);
+						event.cancelEvent();
+					}
+				}
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeTextureClearEvent.class, beforeCleanupEvent);
+	}
+
+	private static void beforeBufferRenderEvent() {
+		DhApiBeforeBufferRenderEvent beforeCleanupEvent = new DhApiBeforeBufferRenderEvent() {
+			@Override
+			public void beforeRender(DhApiEventParam<EventParam> input) {
+				DHCompatInternal instance = getInstance();
+				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
+					DhApiVec3f modelPos = input.value.modelPos;
+					if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+						if (instance.getShadowShader() != null) {
+							instance.getShadowShader().bind();
+							instance.getShadowShader().setModelPos(modelPos);
+						}
+					} else {
+						correctedModelPos.x = modelPos.x;
+						correctedModelPos.y = modelPos.y - cameraEyeHeight;
+						correctedModelPos.z = modelPos.z;
+						if (atTranslucent) {
+							instance.getTranslucentShader().bind();
+							instance.getTranslucentShader().setModelPos(correctedModelPos);
+						} else {
+							instance.getSolidShader().bind();
+							instance.getSolidShader().setModelPos(correctedModelPos);
+						}
+					}
+				}
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeBufferRenderEvent.class, beforeCleanupEvent);
+	}
+
+	private static void setupBeforeRenderFrameBufferBinding() {
+		DhApiBeforeRenderSetupEvent beforeRenderPassEvent = new DhApiBeforeRenderSetupEvent() {
+			@Override
+			public void beforeSetup(DhApiEventParam<DhApiRenderParam> event) {
+				DHCompatInternal instance = getInstance();
+
+				OverrideInjector.INSTANCE.unbind(IDhApiShadowCullingFrustum.class, instance.getShadowFrustum());
+				OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, instance.getShadowFBWrapper());
+				OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, instance.getSolidFBWrapper());
+				OverrideInjector.INSTANCE.unbind(IDhApiGenericObjectShaderProgram.class, instance.getGenericShader());
+
+				if (instance.shouldOverride) {
+					if (instance.getGenericShader() != null) {
+						OverrideInjector.INSTANCE.bind(IDhApiGenericObjectShaderProgram.class, instance.getGenericShader());
+					}
+
+					if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+						if (instance.shouldOverrideShadow) {
+						OverrideInjector.INSTANCE.bind(IDhApiFramebuffer.class, instance.getShadowFBWrapper());
+						OverrideInjector.INSTANCE.bind(IDhApiShadowCullingFrustum.class, instance.getShadowFrustum());
+						}
+					} else {
+						OverrideInjector.INSTANCE.bind(IDhApiFramebuffer.class, instance.getSolidFBWrapper());
+					}
+				}
+			}
+		};
+		DhApi.events.bind(DhApiBeforeRenderSetupEvent.class, beforeRenderPassEvent);
+
+	}
+
+	private static void setupBeforeRenderPassEvent() {
+		DhApiBeforeRenderPassEvent beforeCleanupEvent = new DhApiBeforeRenderPassEvent() {
+			@Override
+			public void beforeRender(DhApiEventParam<DhApiRenderParam> event) {
+				DHCompatInternal instance = getInstance();
+
+				// config overrides
+				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
+					DhApi.Delayed.configs.graphics().ambientOcclusion().enabled().setValue(false);
+					DhApi.Delayed.configs.graphics().fog().drawMode().setValue(EDhApiFogDrawMode.FOG_DISABLED);
+
+					if (event.value.renderPass == EDhApiRenderPass.OPAQUE_AND_TRANSPARENT) {
+						IRIS_LOGGER.error("Unexpected; somehow the Opaque + Translucent pass ran with shaders on.");
+					}
+				} else {
+					DhApi.Delayed.configs.graphics().ambientOcclusion().enabled().clearValue();
+					DhApi.Delayed.configs.graphics().fog().drawMode().clearValue();
+				}
+
+
+				// cleanup
+				if (event.value.renderPass == EDhApiRenderPass.OPAQUE) {
+					if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
+						if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+							instance.getShadowShader().bind();
+						} else {
+							instance.getSolidShader().bind();
+						}
+						atTranslucent = false;
+					}
+				}
+
+
+				// opaque
+				if (event.value.renderPass == EDhApiRenderPass.OPAQUE) {
+					float partialTicks = event.value.partialTicks;
+
+					if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
+						if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+							instance.getShadowShader().fillUniformData(
+								CommonShadowRenderer.PROJECTION, CommonShadowRenderer.MODELVIEW,
+								0, //MC.getWrappedClientLevel().getMinHeight(),
+								partialTicks);
+						} else {
+							Matrix4fc projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
+							//float nearClip = DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(partialTicks);
+							//float farClip = (float) ((double) (DHCompatInternal.getDhBlockRenderDistance() + 512) * Math.sqrt(2.0));
+
+							//IRIS_LOGGER.info("event near clip: "+event.value.nearClipPlane+" event far clip: "+event.value.farClipPlane+
+							//	" \niris near clip: "+nearClip+" iris far clip: "+farClip);
+
+							instance.getSolidShader().fillUniformData(
+								new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
+								getDhCameraModelView(),
+								0, //MC.getWrappedClientLevel().getMinHeight(),
+								partialTicks);
+						}
+					}
+				}
+
+
+				// transparent
+				if (event.value.renderPass == EDhApiRenderPass.TRANSPARENT) {
+					float partialTicks = event.value.partialTicks;
+
+					if (instance.shouldOverrideShadow && ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+						instance.getShadowShader().bind();
+						instance.getShadowFB().bind();
+						atTranslucent = true;
+
+						return;
+					}
+
+					if (instance.shouldOverride && instance.getTranslucentFB() != null) {
+						instance.copyTranslucents(textureWidth, textureHeight);
+						instance.getTranslucentShader().bind();
+						Matrix4fc projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
+						//float nearClip = DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(partialTicks);
+						//float farClip = (float) ((double) (DHCompatInternal.getDhBlockRenderDistance() + 512) * Math.sqrt(2.0));
+                        GL_STATE_MANAGER.disableCullFace();
+						//IRIS_LOGGER.info("event near clip: "+event.value.nearClipPlane+" event far clip: "+event.value.farClipPlane+
+						//	" \niris near clip: "+nearClip+" iris far clip: "+farClip);
+
+						instance.getTranslucentShader().fillUniformData(
+							new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
+							getDhCameraModelView(),
+							0, //MC.getWrappedClientLevel().getMinHeight(),
+							partialTicks);
+
+						instance.getTranslucentFB().bind();
+					}
+
+					atTranslucent = true;
+				}
+
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeRenderPassEvent.class, beforeCleanupEvent);
+	}
+
+	private static Matrix4fc getDhCameraModelView() {
+		return CapturedRenderingState.INSTANCE.getGbufferModelView();
+	}
+
+	private static void setupBeforeApplyShaderEvent() {
+		DhApiBeforeApplyShaderRenderEvent beforeApplyShaderEvent = new DhApiBeforeApplyShaderRenderEvent() {
+			@Override
+			public void beforeRender(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				if (isShaderPackActive()) {
+					DHCompatInternal instance = getInstance();
+					if (!instance.shouldOverride && !instance.shouldOverrideShadow) {
+						return;
+					}
+
+					OverrideInjector.INSTANCE.unbind(IDhApiShadowCullingFrustum.class, instance.getShadowFrustum());
+					OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, instance.getShadowFBWrapper());
+					OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, instance.getSolidFBWrapper());
+
+					event.cancelEvent();
+				}
+			}
+		};
+
+		DhApi.events.bind(DhApiBeforeApplyShaderRenderEvent.class, beforeApplyShaderEvent);
+	}
+
+
+}

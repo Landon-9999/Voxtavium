@@ -2,15 +2,18 @@ package net.irisshaders.iris;
 
 import net.irisshaders.iris.features.FeatureFlags;
 import net.irisshaders.iris.compat.dh.DHCompat;
+import net.irisshaders.iris.compat.dh.DistantHorizonsIrisAccessor;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.DimensionId;
 import net.irisshaders.iris.shaderpack.materialmap.BlockEntry;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
+import net.irisshaders.iris.texture.pbr.PBRTextureManager;
 import org.embeddedt.embeddium.compat.iris.IBlockEntry;
 import org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService;
 import org.embeddedt.embeddium.impl.gl.device.GLRenderDevice;
@@ -22,6 +25,7 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.biome.Biome;
 import org.taumc.celeritas.CeleritasShaderVersionService;
+import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -196,6 +200,8 @@ public class IrisVintage implements CeleritasShaderVersionService {
     private static void ensureRenderSystemInitialized() {
         if (!renderSystemInitialized) {
             IrisRenderSystem.initRenderer();
+            IrisSamplers.initRenderer();
+            PBRTextureManager.INSTANCE.init();
             renderSystemInitialized = true;
         }
     }
@@ -208,6 +214,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
     @Override
     public void onEarlyInitialize() {
         installVanillaStateResetter();
+        DistantHorizonsIrisAccessor.register();
         DHCompat.run();
     }
 
@@ -266,6 +273,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
 
     @Override
     public void reload() {
+        BenchmarkRecorder.markRendererReload();
         try {
             IrisCommon.getIrisConfig().initialize();
             IrisCommon.destroyEverything();
@@ -312,6 +320,8 @@ public class IrisVintage implements CeleritasShaderVersionService {
         GlStateManager.enableDepth();
         GlStateManager.depthFunc(GL11.GL_LEQUAL);
         GlStateManager.disableBlend();
+        GlStateManager.enableCull();
+        GL11.glEnable(GL11.GL_CULL_FACE);
         GlStateManager.enableAlpha();
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -382,6 +392,8 @@ public class IrisVintage implements CeleritasShaderVersionService {
     @Override
     public Object getDHCompatInstance(IrisRenderingPipeline pipeline, boolean renderDHShadow)
             throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException {
-        return null;
+        return Class.forName("net.irisshaders.iris.compat.dh.DHCompatInternal")
+                .getDeclaredConstructor(VintageIrisRenderingPipeline.class, boolean.class)
+                .newInstance((VintageIrisRenderingPipeline) pipeline, renderDHShadow);
     }
 }

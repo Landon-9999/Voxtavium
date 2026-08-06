@@ -54,7 +54,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
         this.scrollOffset = clamp(this.scrollOffset, 0, this.getMaximumScrollOffset());
 
         this.buttonList.add(new GuiButton(OFF_BUTTON_ID, left, top, listWidth, 20,
-                this.trimToButtonWidth(this.formatSelectionLabel("(off)", this.isOffSelected()), listWidth)));
+                this.trimToButtonWidth(this.formatSelectionLabel(text("off"), this.isOffSelected()), listWidth)));
 
         int packTop = top + rowHeight;
         for (int row = 0; row < this.visiblePackRows; row++) {
@@ -74,11 +74,11 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
         this.buttonList.add(new GuiButton(DOWN_BUTTON_ID, navX, packTop + 24, 24, 20, "v"));
 
         int bottomY = this.height - 28;
-        GuiButton optionsButton = new GuiButton(OPTIONS_BUTTON_ID, this.width / 2 - 154, bottomY - 24, 308, 20, "Shader Pack Settings...");
+        GuiButton optionsButton = new GuiButton(OPTIONS_BUTTON_ID, this.width / 2 - 154, bottomY - 24, 308, 20, text("settings"));
         optionsButton.enabled = this.canOpenShaderPackOptions();
         this.buttonList.add(optionsButton);
-        this.buttonList.add(new GuiButton(OPEN_FOLDER_BUTTON_ID, this.width / 2 - 154, bottomY, 100, 20, "Open Folder"));
-        this.buttonList.add(new GuiButton(REFRESH_BUTTON_ID, this.width / 2 - 50, bottomY, 100, 20, "Refresh"));
+        this.buttonList.add(new GuiButton(OPEN_FOLDER_BUTTON_ID, this.width / 2 - 154, bottomY, 100, 20, text("open_folder")));
+        this.buttonList.add(new GuiButton(REFRESH_BUTTON_ID, this.width / 2 - 50, bottomY, 100, 20, text("refresh")));
         this.buttonList.add(new GuiButton(DONE_BUTTON_ID, this.width / 2 + 54, bottomY, 100, 20, I18n.format("gui.done")));
         this.updateScrollButtons();
     }
@@ -86,14 +86,14 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
-        this.drawCenteredString(this.fontRenderer, "Shader Packs", this.width / 2, 18, 0xFFFFFF);
+        this.drawCenteredString(this.fontRenderer, text("packs"), this.width / 2, 18, 0xFFFFFF);
 
         String selected = this.getSelectedPackName();
-        String selectedLabel = selected == null || this.isOffSelected() ? "Current: Off" : "Current: " + selected;
+        String selectedLabel = selected == null || this.isOffSelected() ? text("current_off") : text("current", selected);
         this.drawCenteredString(this.fontRenderer, selectedLabel, this.width / 2, 34, 0xA0A0A0);
 
         if (this.shaderPacks.isEmpty()) {
-            this.drawCenteredString(this.fontRenderer, "No shader packs found in the shaderpacks folder.", this.width / 2, 86, 0xA0A0A0);
+            this.drawCenteredString(this.fontRenderer, text("no_packs"), this.width / 2, 86, 0xA0A0A0);
         }
 
         if (!this.statusMessage.isEmpty()) {
@@ -114,7 +114,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
         } else if (button.id == OPEN_FOLDER_BUTTON_ID) {
             this.openShaderpacksFolder();
         } else if (button.id == REFRESH_BUTTON_ID) {
-            this.statusMessage = "Shader pack list refreshed.";
+            this.statusMessage = text("refreshed");
             this.initGui();
         } else if (button.id == OFF_BUTTON_ID) {
             this.selectShaderPack(null);
@@ -167,7 +167,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
     private void selectShaderPack(String packName) {
         IrisConfig config = IrisCommon.getIrisConfig();
         if (config == null) {
-            this.statusMessage = "Shader configuration has not initialized yet.";
+            this.statusMessage = text("configuration_unavailable");
             this.initGui();
             return;
         }
@@ -184,7 +184,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
             config.save();
         } catch (IOException e) {
             IRIS_LOGGER.error("Error saving shader configuration file!", e);
-            this.statusMessage = "Failed to save shader configuration.";
+            this.statusMessage = text("save_failed");
             this.initGui();
             return;
         }
@@ -200,13 +200,13 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
             IrisVintage.resetMenuGlState();
         }
 
-        this.statusMessage = packName == null ? "Shaders disabled." : "Selected " + packName + ".";
+        this.statusMessage = packName == null ? text("disabled") : text("selected", packName);
         this.initGui();
     }
 
     private void openShaderPackOptions() {
         if (!this.canOpenShaderPackOptions()) {
-            this.statusMessage = "Select a shader pack first.";
+            this.statusMessage = text("select_pack");
             this.initGui();
             return;
         }
@@ -222,7 +222,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
         if (IrisCommon.getCurrentPack().isPresent()) {
             this.mc.displayGuiScreen(new VintageShaderPackOptionsScreen(this));
         } else {
-            this.statusMessage = "Shader pack options are not available yet.";
+            this.statusMessage = text("settings_unavailable");
             this.initGui();
         }
     }
@@ -243,7 +243,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
             }
         } catch (IOException e) {
             IRIS_LOGGER.error("Failed to scan shaderpacks directory!", e);
-            this.statusMessage = "Failed to scan the shaderpacks folder.";
+            this.statusMessage = text("scan_failed");
         }
     }
 
@@ -254,13 +254,13 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
             Files.createDirectories(shaderpacksDirectory);
             if (Desktop.isDesktopSupported()) {
                 Desktop.getDesktop().open(shaderpacksDirectory.toFile());
-                this.statusMessage = "Opened shaderpacks folder.";
+                this.statusMessage = text("folder_opened");
             } else {
-                this.statusMessage = "Desktop folder opening is not supported.";
+                this.statusMessage = text("folder_unsupported");
             }
         } catch (IOException e) {
             IRIS_LOGGER.error("Failed to open shaderpacks directory!", e);
-            this.statusMessage = "Failed to open shaderpacks folder.";
+            this.statusMessage = text("folder_failed");
         }
     }
 
@@ -318,5 +318,9 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
 
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    private static String text(String key, Object... arguments) {
+        return I18n.format("celeritas.shaders." + key, arguments);
     }
 }

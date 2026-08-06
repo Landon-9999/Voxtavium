@@ -157,6 +157,11 @@ public abstract class VanillaRenderingPipeline implements WorldRenderingPipeline
 	}
 
 	@Override
+	public boolean hasShaderClouds() {
+		return false;
+	}
+
+	@Override
 	public boolean shouldRenderUnderwaterOverlay() {
 		return true;
 	}
@@ -168,6 +173,16 @@ public abstract class VanillaRenderingPipeline implements WorldRenderingPipeline
 
 	@Override
 	public boolean shouldRenderSun() {
+		return true;
+	}
+
+	@Override
+	public boolean shouldRenderWeather() {
+		return true;
+	}
+
+	@Override
+	public boolean shouldRenderWeatherParticles() {
 		return true;
 	}
 

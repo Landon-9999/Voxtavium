@@ -42,11 +42,12 @@ public class StandardMacros {
 		define(standardDefines, getVendor());
 		define(standardDefines, getRenderer());
 		define(standardDefines, "IS_IRIS");
+		define(standardDefines, "IRIS_FEATURE_CUSTOM_TEXTURE_NAME");
         define(standardDefines, "IRIS_HAS_TRANSLUCENCY_SORTING");
         define(standardDefines, "IRIS_TAG_SUPPORT", "2");
 
 
-		if (MINECRAFT_SHIM.isModLoaded("distanthorizons") && DH_COMPAT.hasRenderingEnabled()) {
+		if (MINECRAFT_SHIM.isDHPresent() && DH_COMPAT.hasRenderingEnabled()) {
 			define(standardDefines, "DISTANT_HORIZONS");
 		}
 

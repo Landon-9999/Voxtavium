@@ -66,7 +66,9 @@ public class SodiumTerrainPipeline {
 								 IntFunction<ProgramSamplers> createShadowSamplers, IntFunction<ProgramImages> createTerrainImages, IntFunction<ProgramImages> createShadowImages,
 								 RenderTargets targets,
 								 ImmutableSet<Integer> flippedAfterPrepare,
-								 ImmutableSet<Integer> flippedAfterTranslucent, GlFramebuffer shadowFramebuffer, CustomUniforms customUniforms) {
+								 ImmutableSet<Integer> flippedAfterTranslucent, GlFramebuffer shadowFramebuffer,
+								 GlFramebuffer shadowSolidFramebuffer, GlFramebuffer shadowTranslucentFramebuffer,
+								 CustomUniforms customUniforms) {
 		this.parent = Objects.requireNonNull(parent);
 		this.customUniforms = customUniforms;
 
@@ -74,7 +76,9 @@ public class SodiumTerrainPipeline {
         gbufferProgramSource.put(IrisTerrainPass.GBUFFER_SOLID, first(programSet.getGbuffersTerrainSolid(), programSet.getGbuffersTerrain(), programSet.getGbuffersTexturedLit(), programSet.getGbuffersTextured(), programSet.getGbuffersBasic()));
         gbufferProgramSource.put(IrisTerrainPass.GBUFFER_CUTOUT, first(programSet.getGbuffersTerrainCutout(), programSet.getGbuffersTerrain(), programSet.getGbuffersTexturedLit(), programSet.getGbuffersTextured(), programSet.getGbuffersBasic()));
         gbufferProgramSource.put(IrisTerrainPass.GBUFFER_TRANSLUCENT, first(programSet.getGbuffersWater(), gbufferProgramSource.get(IrisTerrainPass.GBUFFER_CUTOUT)));
-        gbufferProgramSource.put(IrisTerrainPass.SHADOW, programSet.getShadow());
+        gbufferProgramSource.put(IrisTerrainPass.SHADOW, first(programSet.get(ProgramId.ShadowSolid), programSet.getShadow()));
+        gbufferProgramSource.put(IrisTerrainPass.SHADOW_CUTOUT, first(programSet.get(ProgramId.ShadowCutout), programSet.getShadow()));
+        gbufferProgramSource.put(IrisTerrainPass.SHADOW_TRANSLUCENT, first(programSet.get(ProgramId.ShadowWater), programSet.getShadow()));
 
 		this.programSet = programSet;
         this.passInfoMap = new EnumMap<>(IrisTerrainPass.class);
@@ -83,8 +87,15 @@ public class SodiumTerrainPipeline {
             var passInfo = new PassInfo();
             this.passInfoMap.put(pass, passInfo);
 
-            if (pass == IrisTerrainPass.SHADOW || pass == IrisTerrainPass.SHADOW_CUTOUT) {
-                passInfo.framebuffer = shadowFramebuffer;
+            if (pass.isShadow()) {
+                passInfo.framebuffer = switch (pass) {
+                    case SHADOW -> shadowSolidFramebuffer;
+                    case SHADOW_TRANSLUCENT -> shadowTranslucentFramebuffer;
+                    default -> shadowFramebuffer;
+                };
+                if (pass == IrisTerrainPass.SHADOW && shadowSolidFramebuffer != null) {
+                    IRIS_LOGGER.info("Using a depth-only framebuffer for solid terrain shadows.");
+                }
             } else {
                 var programSource = gbufferProgramSource.get(pass);
 
@@ -122,10 +133,12 @@ public class SodiumTerrainPipeline {
             var passInfo = passInfoMap.get(pass);
             var programId = switch (pass) {
                 case GBUFFER_TRANSLUCENT -> ProgramId.Water;
-                case SHADOW -> ProgramId.Shadow;
+                case SHADOW -> ProgramId.ShadowSolid;
+                case SHADOW_CUTOUT -> ProgramId.ShadowCutout;
+                case SHADOW_TRANSLUCENT -> ProgramId.ShadowWater;
                 default -> ProgramId.Terrain;
             };
-            var programSource = gbufferProgramSource.get(pass == IrisTerrainPass.SHADOW_CUTOUT ? IrisTerrainPass.SHADOW : pass);
+            var programSource = gbufferProgramSource.get(pass);
             if (programSource == null) {
                 IRIS_LOGGER.warn("Missing program source for pass {}", pass.name());
                 continue;
@@ -142,6 +155,7 @@ public class SodiumTerrainPipeline {
 
                 AlphaTest defaultPassAlpha = switch (pass) {
                     case SHADOW_CUTOUT, GBUFFER_CUTOUT -> AlphaTests.ONE_TENTH_ALPHA;
+                    case SHADOW_TRANSLUCENT -> AlphaTests.ONE_TENTH_ALPHA;
                     default -> AlphaTest.ALWAYS;
                 };
 
@@ -161,7 +175,7 @@ public class SodiumTerrainPipeline {
             }, () -> {
                 passInfo.blendModeOverride = null;
                 passInfo.bufferOverrides = Collections.emptyList();
-                if (pass != IrisTerrainPass.SHADOW && pass != IrisTerrainPass.SHADOW_CUTOUT) {
+                if (!pass.isShadow()) {
                     throw new UnsupportedOperationException("Fallback vertex/fragment shaders are no longer implemented, but are needed by pass " + pass.name());
                 }
             });

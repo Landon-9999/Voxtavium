@@ -535,14 +535,15 @@ public class IrisRenderSystem {
 
 		@Override
 		public void bindTextureToUnit(int target, int unit, int texture) {
-			if (GL_STATE_MANAGER.getBoundTexture(unit) == texture) {
+			if (target == GL32C.GL_TEXTURE_2D && GL_STATE_MANAGER.getBoundTexture(unit) == texture) {
 				return;
 			}
 
 			ARBDirectStateAccess.glBindTextureUnit(unit, texture);
 
-			// Manually fix GLStateManager bindings...
-            GL_STATE_MANAGER.setBoundTexture(unit, texture);
+			if (target == GL32C.GL_TEXTURE_2D) {
+				GL_STATE_MANAGER.setBoundTexture(unit, texture);
+			}
 		}
 
 		@Override

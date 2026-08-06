@@ -9,12 +9,16 @@ import org.lwjgl.opengl.GL30C;
 
 public class GlSampler extends GlObject {
 	public GlSampler(boolean linear, boolean mipmapped, boolean shadow, boolean hardwareShadow) {
+		this(linear, mipmapped, shadow, hardwareShadow, false);
+	}
+
+	public GlSampler(boolean linear, boolean mipmapped, boolean shadow, boolean hardwareShadow, boolean repeat) {
 		this.setHandle(IrisRenderSystem.genSampler());
 
 		IrisRenderSystem.samplerParameteri(getId(), GL11C.GL_TEXTURE_MIN_FILTER, linear ? GL11C.GL_LINEAR : GL11C.GL_NEAREST);
 		IrisRenderSystem.samplerParameteri(getId(), GL11C.GL_TEXTURE_MAG_FILTER, linear ? GL11C.GL_LINEAR : GL11C.GL_NEAREST);
-		IrisRenderSystem.samplerParameteri(getId(), GL11C.GL_TEXTURE_WRAP_S, GL13C.GL_CLAMP_TO_EDGE);
-		IrisRenderSystem.samplerParameteri(getId(), GL11C.GL_TEXTURE_WRAP_T, GL13C.GL_CLAMP_TO_EDGE);
+		IrisRenderSystem.samplerParameteri(getId(), GL11C.GL_TEXTURE_WRAP_S, repeat ? GL11C.GL_REPEAT : GL13C.GL_CLAMP_TO_EDGE);
+		IrisRenderSystem.samplerParameteri(getId(), GL11C.GL_TEXTURE_WRAP_T, repeat ? GL11C.GL_REPEAT : GL13C.GL_CLAMP_TO_EDGE);
 
 		if (mipmapped) {
 			IrisRenderSystem.samplerParameteri(getId(), GL11C.GL_TEXTURE_MIN_FILTER, linear ? GL11C.GL_LINEAR_MIPMAP_LINEAR : GL11C.GL_NEAREST_MIPMAP_NEAREST);

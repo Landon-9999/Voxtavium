@@ -65,17 +65,30 @@ public class IdMap {
 		Optional<Properties> entityProperties = loadProperties(shaderPath, "entity.properties", shaderPackOptions, environmentDefines);
 		Object2IntMap<NamespacedId> parsedEntityIdMap = entityProperties.map(IdMap::parseEntityIdMap).orElse(Object2IntMaps.emptyMap());
 		if (parsedEntityIdMap.isEmpty() && entityProperties.isPresent()) {
-			// Some current shaderpacks leave the <=1.12 entity.properties branch empty while
-			// their entity shaders still expect the modern named entity ranges.
-			parsedEntityIdMap = loadProperties(shaderPath, "entity.properties", shaderPackOptions, forceModernEntityPropertiesVersion(environmentDefines))
+			parsedEntityIdMap = loadProperties(shaderPath, "entity.properties", shaderPackOptions, forceModernPropertiesVersion(environmentDefines))
 				.map(IdMap::parseEntityIdMap).orElse(parsedEntityIdMap);
 		}
 		entityIdMap = parsedEntityIdMap;
 
-		loadProperties(shaderPath, "block.properties", shaderPackOptions, environmentDefines).ifPresent(blockProperties -> {
-			blockPropertiesMap = parseBlockMap(blockProperties, "block.", "block.properties");
-			blockRenderTypeMap = parseRenderTypeMap(blockProperties, "layer.", "block.properties");
-		});
+		Optional<Properties> blockProperties = loadProperties(shaderPath, "block.properties", shaderPackOptions, environmentDefines);
+		if (blockProperties.isPresent()) {
+			blockPropertiesMap = parseBlockMap(blockProperties.get(), "block.", "block.properties");
+			blockRenderTypeMap = parseRenderTypeMap(blockProperties.get(), "layer.", "block.properties");
+			if (blockPropertiesMap.isEmpty()) {
+				Optional<Properties> modernBlockProperties = loadProperties(shaderPath, "block.properties", shaderPackOptions,
+					forceModernPropertiesVersion(environmentDefines));
+				if (modernBlockProperties.isPresent()) {
+					Int2ObjectMap<List<IBlockEntry>> modernBlockMap = parseBlockMap(modernBlockProperties.get(), "block.", "block.properties");
+					if (!modernBlockMap.isEmpty()) {
+						blockPropertiesMap = modernBlockMap;
+						if (blockRenderTypeMap.isEmpty()) {
+							blockRenderTypeMap = parseRenderTypeMap(modernBlockProperties.get(), "layer.", "block.properties");
+						}
+						IRIS_LOGGER.info("Shader pack's Minecraft 1.12 block map is empty; using its modern block map");
+					}
+				}
+			}
+		}
 
 		// TODO: Properly override block render layers
 
@@ -129,7 +142,7 @@ public class IdMap {
 		return Optional.of(properties);
 	}
 
-	private static Iterable<StringPair> forceModernEntityPropertiesVersion(Iterable<StringPair> environmentDefines) {
+	private static Iterable<StringPair> forceModernPropertiesVersion(Iterable<StringPair> environmentDefines) {
 		List<StringPair> modernDefines = new ArrayList<>();
 		for (StringPair envDefine : environmentDefines) {
 			if (!"MC_VERSION".equals(envDefine.key())) {

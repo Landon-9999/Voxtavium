@@ -2,21 +2,43 @@ package org.taumc.celeritas.mixin.core;
 
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.WorldClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
+import org.taumc.celeritas.impl.gui.SodiumGameOptions;
+import org.taumc.celeritas.impl.world.biome.BiomeIdCache;
 
 @Mixin(Minecraft.class)
 public class MinecraftMixin {
     @Unique
     private final LongArrayFIFOQueue fences = new LongArrayFIFOQueue();
 
-    @Inject(method = "runTick", at = @At("HEAD"))
-    private void preRender(CallbackInfo ci) {
-        while (this.fences.size() > CeleritasVintage.options().advanced.cpuRenderAheadLimit) {
+    @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V", at = @At("HEAD"))
+    private void celeritas$clearBiomeIdCache(WorldClient worldClient, String loadingMessage, CallbackInfo ci) {
+        BiomeIdCache.clear();
+    }
+
+    @Inject(method = "runGameLoop", at = @At("HEAD"))
+    private void celeritas$beginBenchmarkFrame(CallbackInfo ci) {
+        BenchmarkRecorder.onGameLoopStart();
+    }
+
+    @Inject(method = "runGameLoop", at = @At("RETURN"))
+    private void celeritas$endBenchmarkFrame(CallbackInfo ci) {
+        BenchmarkRecorder.onGameLoopEnd();
+    }
+
+    @Inject(method = "runGameLoop", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;pushMatrix()V",
+            ordinal = 0, shift = At.Shift.BEFORE))
+    private void celeritas$beginRenderFrame(CallbackInfo ci) {
+        int renderAheadLimit = SodiumGameOptions.AdvancedSettings.clampCpuRenderAheadLimit(CeleritasVintage.options().advanced.cpuRenderAheadLimit);
+        while (!this.fences.isEmpty() && this.fences.size() > renderAheadLimit) {
             var fence = this.fences.dequeueLong();
             // We do a ClientWaitSync here instead of a WaitSync to not allow the CPU to get too far ahead of the GPU.
             // This is also needed to make sure that our persistently-mapped staging buffers function correctly, rather
@@ -39,8 +61,10 @@ public class MinecraftMixin {
         }
     }
 
-    @Inject(method = "runTick", at = @At("RETURN"))
-    private void postRender(CallbackInfo ci) {
+    @Inject(method = "runGameLoop", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;updateDisplay()V",
+            shift = At.Shift.BEFORE))
+    private void celeritas$endRenderFrame(CallbackInfo ci) {
         var fence = CeleritasVintage.createGpuFence();
 
         if (fence == 0) {
@@ -48,5 +72,14 @@ public class MinecraftMixin {
         }
 
         this.fences.enqueue(fence);
+    }
+
+    @Inject(method = "shutdownMinecraftApplet", at = @At(value = "INVOKE",
+            target = "Lorg/lwjgl/opengl/Display;destroy()V",
+            shift = At.Shift.BEFORE))
+    private void celeritas$clearRenderFences(CallbackInfo ci) {
+        while (!this.fences.isEmpty()) {
+            CeleritasVintage.deleteGpuFence(this.fences.dequeueLong());
+        }
     }
 }

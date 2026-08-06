@@ -40,6 +40,11 @@ public class GlFramebuffer extends GlObject {
 		this.hasDepthAttachment = true;
 	}
 
+	public void addDepthAttachmentBypass(int texture) {
+		IrisRenderSystem.framebufferTexture2D(handle(), GL30C.GL_FRAMEBUFFER, GL30C.GL_DEPTH_ATTACHMENT, GL30C.GL_TEXTURE_2D, texture, 0);
+		this.hasDepthAttachment = true;
+	}
+
 	public void addColorAttachment(int index, int texture) {
 		int fb = handle();
 

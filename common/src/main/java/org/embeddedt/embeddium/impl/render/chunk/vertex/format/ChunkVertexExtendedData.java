@@ -30,6 +30,13 @@ public final class ChunkVertexExtendedData {
         data.lightValue = lightValue;
     }
 
+    public static void setGeometry(int midTexCoord, int normal, int tangent) {
+        Data data = CURRENT.get();
+        data.midTexCoord = midTexCoord;
+        data.normal = normal;
+        data.tangent = tangent;
+    }
+
     public static void clear() {
         CURRENT.get().reset();
     }
@@ -51,12 +58,43 @@ public final class ChunkVertexExtendedData {
         ChunkVertexEncoder.Vertex v0 = quad[0];
         ChunkVertexEncoder.Vertex v1 = quad[1];
         ChunkVertexEncoder.Vertex v2 = quad[2];
+        ChunkVertexEncoder.Vertex v3 = quad[3];
 
-        return computeTangent(
-                NormI8.unpackX(packedNormal), NormI8.unpackY(packedNormal), NormI8.unpackZ(packedNormal),
+        float normalX = NormI8.unpackX(packedNormal);
+        float normalY = NormI8.unpackY(packedNormal);
+        float normalZ = NormI8.unpackZ(packedNormal);
+
+        int tangent = computeTangent(
+                normalX, normalY, normalZ,
                 v0.x, v0.y, v0.z, v0.u, v0.v,
                 v1.x, v1.y, v1.z, v1.u, v1.v,
                 v2.x, v2.y, v2.z, v2.u, v2.v);
+
+        if (tangent == -1) {
+            tangent = computeTangent(
+                    normalX, normalY, normalZ,
+                    v2.x, v2.y, v2.z, v2.u, v2.v,
+                    v3.x, v3.y, v3.z, v3.u, v3.v,
+                    v0.x, v0.y, v0.z, v0.u, v0.v);
+        }
+
+        if (tangent == -1) {
+            if (Math.abs(normalY) > 0.9f) {
+                return packNormal(1.0f, 0.0f, 0.0f, 1.0f);
+            }
+
+            float tangentX = normalZ;
+            float tangentZ = -normalX;
+            float tangentLength = tangentX * tangentX + tangentZ * tangentZ;
+            if (tangentLength == 0.0f) {
+                return packNormal(1.0f, 0.0f, 0.0f, 1.0f);
+            }
+
+            float tangentCoeff = rsqrt(tangentLength);
+            return packNormal(tangentX * tangentCoeff, 0.0f, tangentZ * tangentCoeff, 1.0f);
+        }
+
+        return tangent;
     }
 
     private static int computeTangent(float normalX, float normalY, float normalZ,
@@ -86,6 +124,10 @@ public final class ChunkVertexExtendedData {
         tangentX *= tangentCoeff;
         tangentY *= tangentCoeff;
         tangentZ *= tangentCoeff;
+
+        if (tangentX == 0.0f && tangentY == 0.0f && tangentZ == 0.0f) {
+            return -1;
+        }
 
         float bitangentX = f * (-deltaU2 * edge1x + deltaU1 * edge2x);
         float bitangentY = f * (-deltaU2 * edge1y + deltaU1 * edge2y);

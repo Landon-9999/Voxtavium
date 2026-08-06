@@ -7,6 +7,8 @@ import org.embeddedt.embeddium.impl.render.chunk.fog.FogService;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkFogMode;
 
 public class GLStateManagerFogService implements FogService {
+    private final float[] fogColor = new float[] {0.0F, 0.0F, 0.0F, 1.0F};
+
     @Override
     public float getFogEnd() {
         return GlStateManager.fogState.end;
@@ -35,7 +37,10 @@ public class GLStateManagerFogService implements FogService {
     @Override
     public float[] getFogColor() {
         EntityRenderer entityRenderer = Minecraft.getMinecraft().entityRenderer;
-        return new float[]{entityRenderer.fogColorRed, entityRenderer.fogColorGreen, entityRenderer.fogColorBlue, 1.0F};
+        this.fogColor[0] = entityRenderer.fogColorRed;
+        this.fogColor[1] = entityRenderer.fogColorGreen;
+        this.fogColor[2] = entityRenderer.fogColorBlue;
+        return this.fogColor;
     }
 
     @Override

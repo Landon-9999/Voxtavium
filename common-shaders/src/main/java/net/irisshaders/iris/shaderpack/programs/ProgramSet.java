@@ -22,6 +22,12 @@ public class ProgramSet implements ProgramSetInterface {
 	private final PackDirectives packDirectives;
 
 	private final ProgramSource shadow;
+	private final ProgramSource shadowSolid;
+	private final ProgramSource shadowCutout;
+	private final ProgramSource shadowWater;
+	private final ProgramSource shadowEntities;
+	private final ProgramSource shadowLightning;
+	private final ProgramSource shadowBlock;
 	private final ComputeSource[] shadowCompute;
 
 	private final ProgramSource[] shadowcomp;
@@ -46,6 +52,7 @@ public class ProgramSet implements ProgramSetInterface {
 	private final ProgramSource gbuffersWeather;
 	private final ProgramSource gbuffersEntities;
 	private final ProgramSource gbuffersEntitiesTrans;
+	private final ProgramSource gbuffersLightning;
 	private final ProgramSource gbuffersParticles;
 	private final ProgramSource gbuffersParticlesTrans;
 	private final ProgramSource gbuffersEntitiesGlowing;
@@ -87,6 +94,18 @@ public class ProgramSet implements ProgramSetInterface {
 
 		this.shadow = readProgramSource(directory, sourceProvider, "shadow", this, shaderProperties,
 			BlendModeOverride.OFF, readTesselation);
+		this.shadowSolid = readProgramSource(directory, sourceProvider, "shadow_solid", this, shaderProperties,
+			BlendModeOverride.OFF, readTesselation);
+		this.shadowCutout = readProgramSource(directory, sourceProvider, "shadow_cutout", this, shaderProperties,
+			BlendModeOverride.OFF, readTesselation);
+		this.shadowWater = readProgramSource(directory, sourceProvider, "shadow_water", this, shaderProperties,
+			BlendModeOverride.OFF, readTesselation);
+		this.shadowEntities = readProgramSource(directory, sourceProvider, "shadow_entities", this, shaderProperties,
+			BlendModeOverride.OFF, readTesselation);
+		this.shadowLightning = readProgramSource(directory, sourceProvider, "shadow_lightning", this, shaderProperties,
+			BlendModeOverride.OFF, readTesselation);
+		this.shadowBlock = readProgramSource(directory, sourceProvider, "shadow_block", this, shaderProperties,
+			BlendModeOverride.OFF, readTesselation);
 		this.shadowCompute = readComputeArray(directory, sourceProvider, "shadow", shaderProperties);
 
 		this.shadowcomp = readProgramArray(directory, sourceProvider, "shadowcomp", shaderProperties, readTesselation);
@@ -125,6 +144,7 @@ public class ProgramSet implements ProgramSetInterface {
 		this.gbuffersWeather = readProgramSource(directory, sourceProvider, "gbuffers_weather", this, shaderProperties, readTesselation);
 		this.gbuffersEntities = readProgramSource(directory, sourceProvider, "gbuffers_entities", this, shaderProperties, readTesselation);
 		this.gbuffersEntitiesTrans = readProgramSource(directory, sourceProvider, "gbuffers_entities_translucent", this, shaderProperties, readTesselation);
+		this.gbuffersLightning = readProgramSource(directory, sourceProvider, "gbuffers_lightning", this, shaderProperties, readTesselation);
 		this.gbuffersParticles = readProgramSource(directory, sourceProvider, "gbuffers_particles", this, shaderProperties, readTesselation);
 		this.gbuffersParticlesTrans = readProgramSource(directory, sourceProvider, "gbuffers_particles_translucent", this, shaderProperties, readTesselation);
 		this.gbuffersEntitiesGlowing = readProgramSource(directory, sourceProvider, "gbuffers_entities_glowing", this, shaderProperties, readTesselation);
@@ -148,7 +168,7 @@ public class ProgramSet implements ProgramSetInterface {
 
 		this.composite = readProgramArray(directory, sourceProvider, "composite", shaderProperties, readTesselation);
 		this.compositeCompute = new ComputeSource[composite.length][];
-		for (int i = 0; i < deferred.length; i++) {
+		for (int i = 0; i < composite.length; i++) {
 			this.compositeCompute[i] = readComputeArray(directory, sourceProvider, "composite" + ((i == 0) ? "" : i), shaderProperties);
 		}
 		this.compositeFinal = readProgramSource(directory, sourceProvider, "final", this, shaderProperties, readTesselation);
@@ -274,6 +294,10 @@ public class ProgramSet implements ProgramSetInterface {
 			}
 		}
 
+		if (Arrays.stream(programs).allMatch(Objects::isNull)) {
+			return new ComputeSource[0];
+		}
+
 		return programs;
 	}
 
@@ -282,6 +306,8 @@ public class ProgramSet implements ProgramSetInterface {
 		List<ComputeSource> computes = new ArrayList<>();
 
 		programs.add(shadow);
+		programs.add(shadowSolid);
+		programs.add(shadowCutout);
 		programs.addAll(Arrays.asList(shadowcomp));
 		programs.addAll(Arrays.asList(begin));
 		programs.addAll(Arrays.asList(prepare));
@@ -438,6 +464,10 @@ public class ProgramSet implements ProgramSetInterface {
 		return gbuffersEntitiesTrans.requireValid();
 	}
 
+	public Optional<ProgramSource> getGbuffersLightning() {
+		return gbuffersLightning.requireValid();
+	}
+
 	public Optional<ProgramSource> getGbuffersParticles() {
 		return gbuffersParticles.requireValid();
 	}
@@ -485,6 +515,12 @@ public class ProgramSet implements ProgramSetInterface {
 	public Optional<ProgramSource> get(ProgramId programId) {
 		return switch (programId) {
 			case Shadow -> getShadow();
+			case ShadowSolid -> shadowSolid.requireValid();
+			case ShadowCutout -> shadowCutout.requireValid();
+			case ShadowWater -> shadowWater.requireValid();
+			case ShadowEntities -> shadowEntities.requireValid();
+			case ShadowLightning -> shadowLightning.requireValid();
+			case ShadowBlock -> shadowBlock.requireValid();
 			case Basic -> getGbuffersBasic();
 			case Line -> gbuffersLine.requireValid();
 			case Textured -> getGbuffersTextured();
@@ -501,6 +537,7 @@ public class ProgramSet implements ProgramSetInterface {
 			case BeaconBeam -> getGbuffersBeaconBeam();
 			case Entities -> getGbuffersEntities();
 			case EntitiesTrans -> getGbuffersEntitiesTrans();
+			case Lightning -> getGbuffersLightning();
 			case Particles -> getGbuffersParticles();
 			case ParticlesTrans -> getGbuffersParticlesTrans();
 			case EntitiesGlowing -> getGbuffersEntitiesGlowing();

@@ -1,11 +1,16 @@
 package net.irisshaders.iris.pipeline.foss_transform;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.pipeline.transform.Patch;
+import net.irisshaders.iris.pipeline.transform.parameter.DHParameters;
 import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
 import net.irisshaders.iris.pipeline.transform.parameter.SodiumParameters;
 import net.irisshaders.iris.pipeline.transform.parameter.VanillaParameters;
+import net.irisshaders.iris.gl.texture.TextureType;
+import net.irisshaders.iris.helpers.Tri;
+import net.irisshaders.iris.shaderpack.texture.TextureStage;
 import net.irisshaders.iris.shaderpack.preprocessor.JcppProcessor;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderConstants;
@@ -105,6 +110,52 @@ public class ShaderTransformer {
     }
 
     private static final Pattern texturePattern = Pattern.compile("\\btexture\\s*\\(|(\\btexture\\b)");
+    private static final Pattern sampler2DPattern = Pattern.compile("\\bsampler2D\\s+([A-Za-z_]\\w*)\\b");
+    private static final Pattern dynamicTextureLodOffset2DPattern = Pattern.compile(
+            "\\btextureLodOffset\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,\\s*([A-Za-z_]\\w*)\\s*,\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?)\\s*,\\s*([A-Za-z_]\\w*)\\s*\\)");
+
+    private static String lowerDynamicTextureLodOffset2D(String input) {
+        Set<String> samplers = new HashSet<>();
+        Matcher samplerMatcher = sampler2DPattern.matcher(input);
+        while (samplerMatcher.find()) {
+            samplers.add(samplerMatcher.group(1));
+        }
+
+        Matcher callMatcher = dynamicTextureLodOffset2DPattern.matcher(input);
+        StringBuffer result = new StringBuffer(input.length());
+        boolean changed = false;
+        while (callMatcher.find()) {
+            String sampler = callMatcher.group(1);
+            if (!samplers.contains(sampler)) {
+                continue;
+            }
+
+            String lod = callMatcher.group(3);
+            double lodValue;
+            try {
+                lodValue = Double.parseDouble(lod.replace("f", "").replace("F", ""));
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (!Double.isFinite(lodValue) || lodValue != Math.rint(lodValue)) {
+                continue;
+            }
+
+            String coordinate = callMatcher.group(2);
+            String offset = callMatcher.group(4);
+            String replacement = "textureLod(" + sampler + ", " + coordinate + " + vec2(" + offset
+                    + ") / vec2(textureSize(" + sampler + ", int(" + lod + "))), " + lod + ")";
+            callMatcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
+            changed = true;
+        }
+
+        if (!changed) {
+            return input;
+        }
+
+        callMatcher.appendTail(result);
+        return result.toString();
+    }
 
     private static String replaceTexture(String input) {
         var matcher = texturePattern.matcher(input);
@@ -131,6 +182,7 @@ public class ShaderTransformer {
             }
 
             String input = inputs.get(type);
+            input = lowerDynamicTextureLodOffset2D(input);
 
             Matcher matcher = versionPattern.matcher(input);
             if (!matcher.find()) {
@@ -197,6 +249,12 @@ public class ShaderTransformer {
                         case VANILLA:
                             VanillaTransformer.patchVanillaCore(transformer, (VanillaParameters)parameters);
                             break;
+                        case DH_TERRAIN:
+                            DHTerrainTransformer.patch(transformer, (DHParameters) parameters, true);
+                            break;
+                        case DH_GENERIC:
+                            DHGenericTransformer.patch(transformer, (DHParameters) parameters, true);
+                            break;
                         default:
                             throw new IllegalStateException("Unknown patch type: " + patchType.name());
                     }
@@ -216,11 +274,18 @@ public class ShaderTransformer {
                         case VANILLA:
                             VanillaTransformer.patchVanilla(transformer, (VanillaParameters)parameters);
                             break;
+                        case DH_TERRAIN:
+                            DHTerrainTransformer.patch(transformer, (DHParameters) parameters, false);
+                            break;
+                        case DH_GENERIC:
+                            DHGenericTransformer.patch(transformer, (DHParameters) parameters, false);
+                            break;
                         default:
                             throw new IllegalStateException("Unknown patch type: " + patchType.name());
                     }
                 }
             }
+            patchCustomTextures(transformer, parameters);
             CompTransformer.transformEach(transformer, parameters);
             types.put(type, transformer);
 
@@ -302,6 +367,29 @@ public class ShaderTransformer {
 
         translationUnit.injectVariable("in vec2 mc_midTexCoord;"); //TODO why is this inserted oddly?
 
+    }
+
+    private static void patchCustomTextures(Transformer translationUnit, Parameters parameters) {
+        Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap = parameters.getTextureMap();
+        if (textureMap == null || textureMap.isEmpty()) {
+            return;
+        }
+
+        TextureStage stage = parameters.getTextureStage();
+        textureMap.forEach((texture, replacement) -> {
+            if (texture.third() == stage && isSamplerType(translationUnit.findType(texture.first()), texture.second())) {
+                translationUnit.rename(texture.first(), replacement);
+            }
+        });
+    }
+
+    private static boolean isSamplerType(int type, TextureType textureType) {
+        return switch (textureType) {
+            case TEXTURE_1D -> type == GLSLLexer.SAMPLER1D || type == GLSLLexer.ISAMPLER1D || type == GLSLLexer.USAMPLER1D;
+            case TEXTURE_2D -> type == GLSLLexer.SAMPLER2D || type == GLSLLexer.ISAMPLER2D || type == GLSLLexer.USAMPLER2D;
+            case TEXTURE_3D -> type == GLSLLexer.SAMPLER3D || type == GLSLLexer.ISAMPLER3D || type == GLSLLexer.USAMPLER3D;
+            case TEXTURE_RECTANGLE -> type == GLSLLexer.SAMPLER2DRECT || type == GLSLLexer.ISAMPLER2DRECT || type == GLSLLexer.USAMPLER2DRECT;
+        };
     }
 
     public static void addIfNotExists(Transformer translationUnit, String name, String code) {

@@ -1,24 +1,366 @@
 package org.taumc.celeritas.mixin.shaders;
 
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.compat.dh.DistantHorizonsDeferredRenderer;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
+import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GLAllocation;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.VertexBuffer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.math.Vec3d;
+import org.lwjgl.opengl.GL11;
+import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.sky.SmoothSkyRenderer;
+import org.taumc.celeritas.impl.render.sky.ShaderCloudRendering;
+import net.minecraftforge.fml.common.Loader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.nio.FloatBuffer;
 
 @Mixin(RenderGlobal.class)
 public class MixinRenderGlobal_Shaders {
     @Unique
     private boolean celeritas$selectionOutlineShaderBridgeActive;
+
+    @Unique
+    private boolean celeritas$skyShaderBridgeActive;
+
+    @Unique
+    private boolean celeritas$cloudShaderBridgeActive;
+
+    @Unique
+    private boolean celeritas$skyFogColorOverridden;
+
+    @Unique
+    private static final FloatBuffer celeritas$skyFogColorBuffer = GLAllocation.createDirectFloatBuffer(4);
+
+    @Inject(method = "renderSky(FI)V", at = @At("HEAD"))
+    private void celeritas$beginSkyShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
+        WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
+        this.celeritas$skyShaderBridgeActive = pipeline instanceof VintageIrisRenderingPipeline
+                && ((VintageIrisRenderingPipeline) pipeline).beginVintageSkyRendering();
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;disableTexture2D()V", ordinal = 0,
+            shift = At.Shift.AFTER))
+    private void celeritas$beginStandardSkyShaderPhase(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        boolean shaderSky = this.celeritas$skyShaderBridgeActive && pipeline != null;
+        if (shaderSky) {
+            pipeline.setVintageSkyPhase(WorldRenderingPhase.SKY);
+        }
+
+        if (this.celeritas$useSmoothSky()) {
+            this.celeritas$renderSmoothSky(partialTicks, pass, shaderSky);
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/vertex/VertexBuffer;drawArrays(I)V"), slice = @Slice(
+            from = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/GlStateManager;disableTexture2D()V", ordinal = 0),
+            to = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F")))
+    private void celeritas$replaceUpperSkyVbo(VertexBuffer vertexBuffer, int mode) {
+        if (!this.celeritas$useSmoothSky() || !this.celeritas$skyShaderBridgeActive) {
+            vertexBuffer.drawArrays(mode);
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;callList(I)V"), slice = @Slice(
+            from = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/GlStateManager;disableTexture2D()V", ordinal = 0),
+            to = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F")))
+    private void celeritas$replaceUpperSkyList(int list) {
+        if (!this.celeritas$useSmoothSky() || !this.celeritas$skyShaderBridgeActive) {
+            GlStateManager.callList(list);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;disableFog()V", ordinal = 0,
+            shift = At.Shift.AFTER))
+    private void celeritas$restoreSkyFogColor(float partialTicks, int pass, CallbackInfo ci) {
+        if (this.celeritas$skyFogColorOverridden) {
+            Minecraft minecraft = Minecraft.getMinecraft();
+            this.celeritas$setSkyFogColor(minecraft.entityRenderer.fogColorRed,
+                    minecraft.entityRenderer.fogColorGreen,
+                    minecraft.entityRenderer.fogColorBlue);
+            this.celeritas$skyFogColorOverridden = false;
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/vertex/VertexBuffer;drawArrays(I)V"), slice = @Slice(
+            from = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/entity/EntityPlayerSP;getPositionEyes(F)Lnet/minecraft/util/math/Vec3d;"),
+            to = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z")))
+    private void celeritas$suppressLowerSkyVbo(VertexBuffer vertexBuffer, int mode) {
+        if (!this.celeritas$useSmoothSky()) {
+            vertexBuffer.drawArrays(mode);
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;callList(I)V"), slice = @Slice(
+            from = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/entity/EntityPlayerSP;getPositionEyes(F)Lnet/minecraft/util/math/Vec3d;"),
+            to = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z")))
+    private void celeritas$suppressConditionalLowerSkyList(int list) {
+        if (!this.celeritas$useSmoothSky()) {
+            GlStateManager.callList(list);
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Tessellator;draw()V"), slice = @Slice(
+            from = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/entity/EntityPlayerSP;getPositionEyes(F)Lnet/minecraft/util/math/Vec3d;"),
+            to = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z")))
+    private void celeritas$suppressVanillaVoidBox(Tessellator tessellator) {
+        if (!this.celeritas$useSmoothSky()) {
+            tessellator.draw();
+        } else {
+            this.celeritas$discardTessellator(tessellator);
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;callList(I)V"), slice = @Slice(
+            from = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z"),
+            to = @At("TAIL")))
+    private void celeritas$suppressLowerSkyList(int list) {
+        if (!this.celeritas$useSmoothSky()) {
+            GlStateManager.callList(list);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F"))
+    private void celeritas$beginSunsetShaderPhase(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            pipeline.beginVintageSunsetRendering();
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;enableTexture2D()V", ordinal = 0,
+            shift = At.Shift.AFTER))
+    private void celeritas$beginTexturedSkyShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            pipeline.beginVintageSkyTexturedRendering(WorldRenderingPhase.SKY);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;rotate(FFFF)V", ordinal = 0,
+            shift = At.Shift.AFTER), slice = @Slice(
+            from = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/GlStateManager;enableTexture2D()V", ordinal = 0),
+            to = @At(value = "FIELD",
+                    target = "Lnet/minecraft/client/renderer/RenderGlobal;SUN_TEXTURES:Lnet/minecraft/util/ResourceLocation;")))
+    private void celeritas$applySunPathRotation(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            GlStateManager.rotate(pipeline.getSunPathRotation(), 0.0F, 0.0F, 1.0F);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;SUN_TEXTURES:Lnet/minecraft/util/ResourceLocation;"))
+    private void celeritas$beginSunShaderPhase(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            pipeline.setVintageSkyPhase(WorldRenderingPhase.SUN);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;MOON_PHASES_TEXTURES:Lnet/minecraft/util/ResourceLocation;"))
+    private void celeritas$beginMoonShaderPhase(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            pipeline.setVintageSkyPhase(WorldRenderingPhase.MOON);
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Tessellator;draw()V"), slice = @Slice(
+            from = @At(value = "FIELD",
+                    target = "Lnet/minecraft/client/renderer/RenderGlobal;SUN_TEXTURES:Lnet/minecraft/util/ResourceLocation;"),
+            to = @At(value = "FIELD",
+                    target = "Lnet/minecraft/client/renderer/RenderGlobal;MOON_PHASES_TEXTURES:Lnet/minecraft/util/ResourceLocation;")))
+    private void celeritas$renderSunFromPackDirective(Tessellator tessellator) {
+        WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
+        if (pipeline == null || pipeline.shouldRenderSun()) {
+            tessellator.draw();
+        } else {
+            this.celeritas$discardTessellator(tessellator);
+        }
+    }
+
+    @Redirect(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Tessellator;draw()V"), slice = @Slice(
+            from = @At(value = "FIELD",
+                    target = "Lnet/minecraft/client/renderer/RenderGlobal;MOON_PHASES_TEXTURES:Lnet/minecraft/util/ResourceLocation;"),
+            to = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/multiplayer/WorldClient;getStarBrightness(F)F")))
+    private void celeritas$renderMoonFromPackDirective(Tessellator tessellator) {
+        WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
+        if (pipeline == null || pipeline.shouldRenderMoon()) {
+            tessellator.draw();
+        } else {
+            this.celeritas$discardTessellator(tessellator);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/WorldClient;getStarBrightness(F)F"))
+    private void celeritas$beginStarShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            pipeline.beginVintageSkyBasicRendering(WorldRenderingPhase.STARS);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/entity/EntityPlayerSP;getPositionEyes(F)Lnet/minecraft/util/math/Vec3d;"))
+    private void celeritas$beginVoidShaderPhase(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            pipeline.setVintageSkyPhase(WorldRenderingPhase.VOID);
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At("RETURN"))
+    private void celeritas$endSkyShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
+            pipeline.endVintageSkyRendering();
+        } else if (pipeline == null) {
+            Minecraft minecraft = Minecraft.getMinecraft();
+            GlStateManager.clearColor(minecraft.entityRenderer.fogColorRed,
+                    minecraft.entityRenderer.fogColorGreen,
+                    minecraft.entityRenderer.fogColorBlue,
+                    1.0F);
+        }
+        if (this.celeritas$useSmoothSky()) {
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+        this.celeritas$skyShaderBridgeActive = false;
+    }
+
+    @Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
+    private void celeritas$beginCloudShaderBridge(float partialTicks, int pass, double x, double y, double z,
+            CallbackInfo ci) {
+        WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
+        if (pipeline != null && ShaderCloudRendering.shouldSuppressVanilla(pipeline)) {
+            this.celeritas$cloudShaderBridgeActive = false;
+            ci.cancel();
+            return;
+        }
+
+        this.celeritas$cloudShaderBridgeActive = pipeline instanceof VintageIrisRenderingPipeline
+                && ((VintageIrisRenderingPipeline) pipeline).beginVintageCloudRendering();
+    }
+
+    @Inject(method = "renderClouds", at = @At("RETURN"))
+    private void celeritas$endCloudShaderBridge(float partialTicks, int pass, double x, double y, double z,
+            CallbackInfo ci) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (this.celeritas$cloudShaderBridgeActive && pipeline != null) {
+            pipeline.endVintageCloudRendering();
+        }
+        this.celeritas$cloudShaderBridgeActive = false;
+    }
+
+    @Unique
+    private VintageIrisRenderingPipeline celeritas$getVintagePipeline() {
+        WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
+        return pipeline instanceof VintageIrisRenderingPipeline ? (VintageIrisRenderingPipeline) pipeline : null;
+    }
+
+    @Unique
+    private void celeritas$renderSmoothSky(float partialTicks, int pass, boolean shaderSky) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        Vec3d skyColor = minecraft.world.getSkyColor(minecraft.getRenderViewEntity(), partialTicks);
+        float red = (float) skyColor.x;
+        float green = (float) skyColor.y;
+        float blue = (float) skyColor.z;
+
+        if (pass != 2) {
+            float transformedRed = (red * 30.0F + green * 59.0F + blue * 11.0F) / 100.0F;
+            float transformedGreen = (red * 30.0F + green * 70.0F) / 100.0F;
+            float transformedBlue = (red * 30.0F + blue * 70.0F) / 100.0F;
+            red = transformedRed;
+            green = transformedGreen;
+            blue = transformedBlue;
+        }
+
+        if (shaderSky) {
+            SmoothSkyRenderer.renderShaderSky(red, green, blue);
+            return;
+        }
+
+        float horizonRed = red * 0.85F + minecraft.entityRenderer.fogColorRed * 0.15F;
+        float horizonGreen = green * 0.85F + minecraft.entityRenderer.fogColorGreen * 0.15F;
+        float horizonBlue = blue * 0.85F + minecraft.entityRenderer.fogColorBlue * 0.15F;
+        this.celeritas$clearVanillaSky(horizonRed, horizonGreen, horizonBlue);
+        this.celeritas$setSkyFogColor(horizonRed, horizonGreen, horizonBlue);
+        this.celeritas$skyFogColorOverridden = true;
+    }
+
+    @Unique
+    private void celeritas$clearVanillaSky(float red, float green, float blue) {
+        GlStateManager.clearColor(red, green, blue, 1.0F);
+        GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT);
+        GlStateManager.disableFog();
+    }
+
+    @Unique
+    private boolean celeritas$useSmoothSky() {
+        return CeleritasVintage.options().quality.useSmoothSky;
+    }
+
+    @Unique
+    private void celeritas$setSkyFogColor(float red, float green, float blue) {
+        celeritas$skyFogColorBuffer.clear();
+        celeritas$skyFogColorBuffer.put(red).put(green).put(blue).put(1.0F);
+        celeritas$skyFogColorBuffer.flip();
+        GlStateManager.glFog(GL11.GL_FOG_COLOR, celeritas$skyFogColorBuffer);
+    }
+
+    @Unique
+    private void celeritas$discardTessellator(Tessellator tessellator) {
+        BufferBuilder buffer = tessellator.getBuffer();
+        buffer.finishDrawing();
+        buffer.reset();
+    }
 
     @Inject(method = "renderBlockLayer", at = @At("HEAD"))
     private void iris$beginTranslucentStage(BlockRenderLayer blockLayerIn, double partialTicks, int pass, Entity entityIn,
@@ -30,6 +372,16 @@ public class MixinRenderGlobal_Shaders {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         if (pipeline != null) {
             pipeline.beginTranslucents();
+        }
+    }
+
+    @Inject(method = "renderBlockLayer", at = @At("RETURN"))
+    private void celeritas$renderDeferredDistantHorizons(BlockRenderLayer blockLayerIn, double partialTicks, int pass,
+            Entity entityIn, CallbackInfoReturnable<Integer> cir) {
+        if (blockLayerIn == BlockRenderLayer.TRANSLUCENT
+                && Loader.isModLoaded("distanthorizons")
+                && this.celeritas$getVintagePipeline() != null) {
+            DistantHorizonsDeferredRenderer.render();
         }
     }
 

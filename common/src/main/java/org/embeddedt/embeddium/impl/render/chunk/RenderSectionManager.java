@@ -2,11 +2,12 @@ package org.embeddedt.embeddium.impl.render.chunk;
 
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.*;
-import lombok.Getter;
 import org.embeddedt.embeddium.impl.common.util.TimeUtil;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
+import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.gl.profiling.TimerQueryManager;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildContext;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildOutput;
@@ -23,6 +24,8 @@ import org.embeddedt.embeddium.impl.render.chunk.lists.RenderListManager;
 import org.embeddedt.embeddium.impl.render.chunk.lists.SectionTicker;
 import org.embeddedt.embeddium.impl.render.chunk.lists.SortedRenderLists;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
+import org.embeddedt.embeddium.impl.render.chunk.occlusion.GraphDirection;
+import org.embeddedt.embeddium.impl.render.chunk.occlusion.GraphDirectionSet;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.VisibilityEncoding;
 import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegionManager;
@@ -38,6 +41,7 @@ import org.embeddedt.embeddium.impl.util.suppliers.ExpiringSupplier;
 import org.jetbrains.annotations.MustBeInvokedByOverriders;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
+import org.joml.Vector3i;
 import org.joml.Vector3ic;
 
 import java.util.*;
@@ -66,8 +70,12 @@ public abstract class RenderSectionManager {
 
     protected @Nullable Vector3ic lastCameraPosition;
     protected Vector3d cameraPosition = new Vector3d();
+    private boolean lastCameraOcclusionEnabled;
+    private int lastCameraSectionDirections = -1;
+    private int lastLegacyCameraSectionDirections = -1;
+    private int lastCameraEnclosureSections = -1;
+    private Vector3ic lastCameraSectionPosition;
 
-    @Getter
     private final RenderPassConfiguration<?> renderPassConfiguration;
 
     private final Set<TerrainRenderPass> disabledRenderPasses;
@@ -249,8 +257,28 @@ public abstract class RenderSectionManager {
     private void createTerrainRenderList(Viewport viewport, int frame, boolean spectator) {
         final var searchDistance = this.getSearchDistance();
         final var useOcclusionCulling = this.shouldUseOcclusionCulling(viewport, spectator);
+        final var cameraSectionDirections = useOcclusionCulling ? this.getCameraSectionDirections(viewport) : -1;
+        final var cameraOcclusionSections = useOcclusionCulling ? this.getCameraOcclusionSections(viewport) : null;
 
-        this.getCurrentRenderListManager().startGraphUpdate(viewport, frame, searchDistance, useOcclusionCulling, !this.shouldRespectUpdateTaskQueueSizeLimit());
+        if (!this.isInShadowPass()) {
+            var cameraSection = viewport.getChunkCoord();
+            this.lastCameraOcclusionEnabled = useOcclusionCulling;
+            this.lastCameraSectionDirections = cameraSectionDirections;
+            this.lastCameraEnclosureSections = cameraOcclusionSections == null ? -1 : cameraOcclusionSections.size();
+            this.lastLegacyCameraSectionDirections = VisibilityEncoding.getConnections(
+                    this.renderListManager.getVisibilityData(cameraSection.x(), cameraSection.y(), cameraSection.z()));
+            this.lastCameraSectionPosition = new Vector3i(cameraSection);
+        }
+
+        this.getCurrentRenderListManager().startGraphUpdate(viewport, frame, searchDistance, useOcclusionCulling, cameraSectionDirections, cameraOcclusionSections, !this.shouldRespectUpdateTaskQueueSizeLimit());
+    }
+
+    protected int getCameraSectionDirections(Viewport viewport) {
+        return -1;
+    }
+
+    protected @Nullable LongSet getCameraOcclusionSections(Viewport viewport) {
+        return null;
     }
 
     protected abstract boolean useFogOcclusion();
@@ -334,6 +362,11 @@ public abstract class RenderSectionManager {
             return;
         }
 
+        GpuProfiler.Section gpuSection = this.isInShadowPass()
+                ? GpuProfiler.Section.SHADOW_TERRAIN
+                : GpuProfiler.Section.TERRAIN;
+        GpuProfiler.start(gpuSection);
+
         RenderDevice device = RenderDevice.INSTANCE;
         CommandList commandList = device.createCommandList();
 
@@ -353,6 +386,7 @@ public abstract class RenderSectionManager {
         }
 
         commandList.flush();
+        GpuProfiler.finish(gpuSection);
     }
 
     public boolean isSectionVisible(int x, int y, int z) {
@@ -555,10 +589,14 @@ public abstract class RenderSectionManager {
     }
 
     public void markGraphDirty() {
+        this.markShadowGraphDirty();
+        this.renderListManager.setNeedsUpdate(true);
+    }
+
+    public void markShadowGraphDirty() {
         if (this.shadowRenderListManager != null) {
             this.shadowRenderListManager.setNeedsUpdate(true);
         }
-        this.renderListManager.setNeedsUpdate(true);
     }
 
     public void finishAllGraphUpdates() {
@@ -615,6 +653,29 @@ public abstract class RenderSectionManager {
         }
 
         return sections;
+    }
+
+    public RenderPassConfiguration<?> getRenderPassConfiguration() {
+        return this.renderPassConfiguration;
+    }
+
+    public static final int BENCHMARK_COUNTER_COUNT = 11;
+
+    public void writeBenchmarkCounters(int[] target, int offset) {
+        var rebuildLists = this.getCurrentRenderListManager().getRebuildLists();
+        var queues = rebuildLists.byUpdateType();
+
+        target[offset] = this.getVisibleChunkCount();
+        target[offset + 1] = this.getTotalSections();
+        target[offset + 2] = this.buildResults.size();
+        target[offset + 3] = this.builder.getScheduledJobCount();
+        target[offset + 4] = this.builder.getBusyThreadCount();
+        target[offset + 5] = queues.get(ChunkUpdateType.IMPORTANT_REBUILD).size();
+        target[offset + 6] = queues.get(ChunkUpdateType.REBUILD).size();
+        target[offset + 7] = queues.get(ChunkUpdateType.INITIAL_BUILD).size();
+        target[offset + 8] = queues.get(ChunkUpdateType.IMPORTANT_SORT).size();
+        target[offset + 9] = queues.get(ChunkUpdateType.SORT).size();
+        target[offset + 10] = rebuildLists.hasAdditionalUpdates() ? 1 : 0;
     }
 
     public void scheduleAsyncTask(Runnable runnable) {
@@ -782,6 +843,17 @@ public abstract class RenderSectionManager {
                 this.getCurrentRenderListManager().getRebuildLists().hasAdditionalUpdates() ? "(++)" : ""
         ));
 
+        if (this.lastCameraSectionPosition != null) {
+            list.add(String.format("Occlusion: %s, camera seed=%s, legacy seed=%s, enclosure=%s, section=%d/%d/%d",
+                    this.lastCameraOcclusionEnabled ? "on" : "off",
+                    formatDirections(this.lastCameraSectionDirections),
+                    formatDirections(this.lastLegacyCameraSectionDirections),
+                    this.lastCameraEnclosureSections < 0 ? "open" : this.lastCameraEnclosureSections + " sections",
+                    this.lastCameraSectionPosition.x(),
+                    this.lastCameraSectionPosition.y(),
+                    this.lastCameraSectionPosition.z()));
+        }
+
         var debugStats = renderListManager.getDebugStatistics();
 
         var counts = debugStats.renderPassCounts().object2IntEntrySet().stream().sorted(Comparator.comparingInt(e -> -e.getIntValue())).iterator();
@@ -806,6 +878,20 @@ public abstract class RenderSectionManager {
         }
 
         return list;
+    }
+
+    private static String formatDirections(int directions) {
+        if (directions < 0) {
+            return "legacy";
+        }
+
+        StringBuilder value = new StringBuilder(GraphDirection.COUNT);
+        for (int direction = 0; direction < GraphDirection.COUNT; direction++) {
+            if (GraphDirectionSet.contains(directions, direction)) {
+                value.append(GraphDirection.LETTERS[direction]);
+            }
+        }
+        return value.isEmpty() ? "none" : value.toString();
     }
 
     private RenderListManager getCurrentRenderListManager() {

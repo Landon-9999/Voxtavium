@@ -5,9 +5,8 @@ public class IrisLimits {
 	 * The maximum number of color textures that a shader pack can write to and read from in gbuffer and composite
 	 * programs.
 	 * <p>
-	 * It's not recommended to raise this higher than 16 until code for avoiding allocation of unused color textures
-	 * is implemented.
+	 * Render targets are created lazily when a shader pack references them.
 	 */
-	public static final int MAX_COLOR_BUFFERS = 16;
+	public static final int MAX_COLOR_BUFFERS = 32;
 	public static final boolean VK_CONFORMANCE = false;
 }

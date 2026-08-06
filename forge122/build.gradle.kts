@@ -1,4 +1,5 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import org.gradle.jvm.tasks.Jar
 import org.embeddedt.embeddium.gradle.build.conventions.LWJGLHelper
 import org.embeddedt.embeddium.gradle.unimined.ProductionJarHelper
 import xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar
@@ -126,6 +127,7 @@ dependencies {
         isTransitive = false
     }
     modCompileOnly("maven.modrinth:fluidlogged-api:3.0.6")
+    modCompileOnly("maven.modrinth:distanthorizonsapi:3.0.0")
 }
 
 sourceSets {
@@ -151,6 +153,22 @@ ProductionJarHelper.createShadowRemapJar(project)
 val shadowRemapJar = tasks.named<ShadowJar>("shadowRemapJar") {
     archiveClassifier.set("pre-downgrade")
     relocate("org.slf4j", "org.taumc.celeritas.impl.shadow.slf4j")
+}
+
+val benchmarkGitRevision = providers.exec {
+    commandLine("git", "rev-parse", "HEAD")
+}.standardOutput.asText.map(String::trim)
+val benchmarkGitDirty = providers.exec {
+    commandLine("git", "status", "--porcelain")
+}.standardOutput.asText.map { it.isNotBlank().toString() }
+
+tasks.withType<Jar>().configureEach {
+    inputs.property("celeritasGitRevision", benchmarkGitRevision)
+    inputs.property("celeritasGitDirty", benchmarkGitDirty)
+    manifest.attributes(
+            "Celeritas-Git-Revision" to benchmarkGitRevision.get(),
+            "Celeritas-Git-Dirty" to benchmarkGitDirty.get()
+    )
 }
 
 val downgradeShadowRemapJar = tasks.register<DowngradeJar>("downgradeShadowRemapJar") {

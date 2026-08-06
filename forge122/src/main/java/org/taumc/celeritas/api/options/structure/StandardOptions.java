@@ -14,7 +14,12 @@ public final class StandardOptions {
         public static final ResourceLocation DETAILS = ResourceLocationUtil.make("minecraft", "details");
         public static final ResourceLocation CHUNK_UPDATES = ResourceLocationUtil.make("celeritas", "chunk_updates");
         public static final ResourceLocation RENDERING_CULLING = ResourceLocationUtil.make("celeritas", "rendering_culling");
+        public static final ResourceLocation RENDERING_OPTIMIZATIONS = ResourceLocationUtil.make("celeritas", "rendering_optimizations");
         public static final ResourceLocation CPU_SAVING = ResourceLocationUtil.make("celeritas", "cpu_saving");
+        public static final ResourceLocation CACHING = ResourceLocationUtil.make("celeritas", "caching");
+        public static final ResourceLocation SHADER_OPTIMIZATIONS = ResourceLocationUtil.make("celeritas", "shader_optimizations");
+        public static final ResourceLocation EXPERIMENTAL_CACHES = ResourceLocationUtil.make("celeritas", "experimental_caches");
+        public static final ResourceLocation MOD_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "mod_compatibility");
         public static final ResourceLocation SORTING = ResourceLocationUtil.make("celeritas", "sorting");
         public static final ResourceLocation LIGHTING = ResourceLocationUtil.make("celeritas", "lighting");
     }
@@ -24,6 +29,8 @@ public final class StandardOptions {
         public static final OptionIdentifier<Void> QUALITY = OptionIdentifier.create("celeritas", "quality");
         public static final OptionIdentifier<Void> PERFORMANCE = OptionIdentifier.create("celeritas", "performance");
         public static final OptionIdentifier<Void> ADVANCED = OptionIdentifier.create("celeritas", "advanced");
+        public static final OptionIdentifier<Void> EXPERIMENTAL = OptionIdentifier.create("celeritas", "experimental");
+        public static final OptionIdentifier<Void> COMPATIBILITY = OptionIdentifier.create("celeritas", "compatibility");
         public static final OptionIdentifier<Void> SHADERS = OptionIdentifier.create("celeritas", "shaders");
     }
 
@@ -43,19 +50,25 @@ public final class StandardOptions {
         public static final ResourceLocation GRAPHICS_MODE = ResourceLocationUtil.make("minecraft", "graphics_mode");
         public static final ResourceLocation CLOUDS = ResourceLocationUtil.make("minecraft", "clouds");
         public static final ResourceLocation WEATHER = ResourceLocationUtil.make("minecraft", "weather");
+        public static final ResourceLocation SMOOTH_SKY = ResourceLocationUtil.make("celeritas", "smooth_sky");
+        public static final ResourceLocation DETECT_SHADER_CLOUDS = ResourceLocationUtil.make("celeritas", "detect_shader_clouds");
         public static final ResourceLocation LEAVES = ResourceLocationUtil.make("minecraft", "leaves");
         public static final ResourceLocation PARTICLES = ResourceLocationUtil.make("minecraft", "particles");
         public static final ResourceLocation SMOOTH_LIGHT = ResourceLocationUtil.make("minecraft", "smooth_lighting");
         public static final ResourceLocation BIOME_BLEND = ResourceLocationUtil.make("minecraft", "biome_blend");
         public static final ResourceLocation ENTITY_DISTANCE = ResourceLocationUtil.make("minecraft", "entity_distance");
         public static final ResourceLocation ENTITY_SHADOWS = ResourceLocationUtil.make("minecraft", "entity_shadows");
+        public static final ResourceLocation SHADER_ENTITY_SHADOW_CULLING = ResourceLocationUtil.make("celeritas", "shader_entity_shadow_culling");
+        public static final ResourceLocation SHADER_BLOCK_ENTITY_SHADOW_CULLING = ResourceLocationUtil.make("celeritas", "shader_block_entity_shadow_culling");
         public static final ResourceLocation VIGNETTE = ResourceLocationUtil.make("minecraft", "vignette");
         public static final ResourceLocation MIPMAP_LEVEL = ResourceLocationUtil.make("minecraft", "mipmap_levels");
         public static final ResourceLocation CHUNK_UPDATE_THREADS = ResourceLocationUtil.make("celeritas", "chunk_update_threads");
         public static final ResourceLocation DEFFER_CHUNK_UPDATES = ResourceLocationUtil.make("celeritas", "defer_chunk_updates");
         public static final ResourceLocation BLOCK_FACE_CULLING = ResourceLocationUtil.make("celeritas", "block_face_culling");
+        public static final ResourceLocation LEAF_FACE_CULLING = ResourceLocationUtil.make("celeritas", "leaf_face_culling");
         public static final ResourceLocation COMPACT_VERTEX_FORMAT = ResourceLocationUtil.make("celeritas", "compact_vertex_format");
-        public static final ResourceLocation FOG_OCCLUSION = ResourceLocationUtil.make("celeritas", "fog_occlusion");
+        public static final ResourceLocation DIRECT_QUAD_COLOR_WRITES = ResourceLocationUtil.make("celeritas", "direct_quad_color_writes");
+        public static final ResourceLocation CAMERA_SECTION_OCCLUSION = ResourceLocationUtil.make("celeritas", "camera_section_occlusion");
         public static final ResourceLocation ENTITY_CULLING = ResourceLocationUtil.make("celeritas", "entity_culling");
         public static final ResourceLocation ANIMATE_VISIBLE_TEXTURES = ResourceLocationUtil.make("celeritas", "animate_only_visible_textures");
         public static final ResourceLocation NO_ERROR_CONTEXT = ResourceLocationUtil.make("celeritas", "no_error_context");
@@ -67,5 +80,16 @@ public final class StandardOptions {
         public static final ResourceLocation RENDER_PASS_CONSOLIDATION = ResourceLocationUtil.make("celeritas", "render_pass_consolidation");
         public static final ResourceLocation USE_FASTER_CLOUDS = ResourceLocationUtil.make("celeritas", "use_faster_clouds");
         public static final ResourceLocation ASYNC_GRAPH_SEARCH = ResourceLocationUtil.make("celeritas", "async_graph_search");
+        public static final ResourceLocation SHADER_ENTITY_CULLING_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "shader_entity_culling_compatibility");
+        public static final ResourceLocation FAST_SHADER_SAMPLER_BINDING = ResourceLocationUtil.make("celeritas", "fast_shader_sampler_binding");
+        public static final ResourceLocation DIRECT_SHADER_LIGHTMAP_BINDING = ResourceLocationUtil.make("celeritas", "direct_shader_lightmap_binding");
+        public static final ResourceLocation CACHED_SHADER_BLEND_STATE = ResourceLocationUtil.make("celeritas", "cached_shader_blend_state");
+        public static final ResourceLocation ENTITY_SHADER_STATE_CACHE = ResourceLocationUtil.make("celeritas", "entity_shader_state_cache");
+        public static final ResourceLocation PBR_TERRAIN_TEXTURES = ResourceLocationUtil.make("celeritas", "pbr_terrain_textures");
+        public static final ResourceLocation SHADOW_FRUSTUM_CACHE = ResourceLocationUtil.make("celeritas", "shadow_frustum_cache");
+        public static final ResourceLocation BIOME_ID_CACHE = ResourceLocationUtil.make("celeritas", "biome_id_cache");
+        public static final ResourceLocation RLFOLIAGE_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "rlfoliage_compatibility");
+        public static final ResourceLocation DISTANT_HORIZONS_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "distant_horizons_compatibility");
+        public static final ResourceLocation CPU_CAMERA_MATRICES = ResourceLocationUtil.make("celeritas", "cpu_camera_matrices");
     }
 }

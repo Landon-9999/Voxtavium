@@ -65,11 +65,17 @@ public interface WorldRenderingPipeline {
 
 	CloudSetting getCloudSetting();
 
+	boolean hasShaderClouds();
+
 	boolean shouldRenderUnderwaterOverlay();
 
 	boolean shouldRenderVignette();
 
 	boolean shouldRenderSun();
+
+	boolean shouldRenderWeather();
+
+	boolean shouldRenderWeatherParticles();
 
 	boolean shouldRenderMoon();
 

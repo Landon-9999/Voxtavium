@@ -16,7 +16,7 @@ public class CapturedRenderingState {
 
 	private Matrix4f gbufferModelView;
 	private Matrix4f gbufferProjection;
-	private Vector3d fogColor;
+	private final Vector3d fogColor = new Vector3d();
 	private float fogDensity;
 	private float darknessLightFactor;
 	private float tickDelta;
@@ -73,7 +73,7 @@ public class CapturedRenderingState {
 	}
 
 	public Vector3d getFogColor() {
-		if (!MINECRAFT_SHIM.isLevelLoaded() || fogColor == null) {
+		if (!MINECRAFT_SHIM.isLevelLoaded()) {
 			return ZERO_VECTOR_3d;
 		}
 
@@ -81,7 +81,7 @@ public class CapturedRenderingState {
 	}
 
 	public void setFogColor(float red, float green, float blue) {
-		fogColor = new Vector3d(red, green, blue);
+		fogColor.set(red, green, blue);
 	}
 
 	public float getFogDensity() {

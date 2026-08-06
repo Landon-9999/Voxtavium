@@ -1,5 +1,6 @@
 package net.irisshaders.iris.pathways;
 
+import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
@@ -15,6 +16,8 @@ public class VintageFullScreenQuadRenderer implements FullScreenQuadRenderer {
 
     private boolean depthTestEnabled;
     private boolean cullFaceEnabled;
+    private boolean alphaTestEnabled;
+    private boolean scissorTestEnabled;
     private boolean depthMaskEnabled;
 
     @Override
@@ -30,17 +33,24 @@ public class VintageFullScreenQuadRenderer implements FullScreenQuadRenderer {
 
         this.depthTestEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         this.cullFaceEnabled = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        this.alphaTestEnabled = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+        this.scissorTestEnabled = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         this.depthMaskEnabled = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
 
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glDepthMask(false);
         GL11.glDisable(GL11.GL_CULL_FACE);
+        GlStateManager.disableAlpha();
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        GlStateManager.colorMask(true, true, true, true);
 
         GL30.glBindVertexArray(vao);
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
         GL20.glEnableVertexAttribArray(0);
+        GL20.glEnableVertexAttribArray(1);
         GL20.glEnableVertexAttribArray(8);
         GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, STRIDE, 0L);
+        GL20.glVertexAttribPointer(1, 2, GL11.GL_FLOAT, false, STRIDE, 3L * Float.BYTES);
         GL20.glVertexAttribPointer(8, 2, GL11.GL_FLOAT, false, STRIDE, 3L * Float.BYTES);
     }
 
@@ -52,6 +62,7 @@ public class VintageFullScreenQuadRenderer implements FullScreenQuadRenderer {
     @Override
     public void end() {
         GL20.glDisableVertexAttribArray(8);
+        GL20.glDisableVertexAttribArray(1);
         GL20.glDisableVertexAttribArray(0);
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         GL30.glBindVertexArray(0);
@@ -66,6 +77,18 @@ public class VintageFullScreenQuadRenderer implements FullScreenQuadRenderer {
             GL11.glEnable(GL11.GL_CULL_FACE);
         } else {
             GL11.glDisable(GL11.GL_CULL_FACE);
+        }
+
+        if (this.alphaTestEnabled) {
+            GlStateManager.enableAlpha();
+        } else {
+            GlStateManager.disableAlpha();
+        }
+
+        if (this.scissorTestEnabled) {
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        } else {
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
         }
 
         GL11.glDepthMask(this.depthMaskEnabled);

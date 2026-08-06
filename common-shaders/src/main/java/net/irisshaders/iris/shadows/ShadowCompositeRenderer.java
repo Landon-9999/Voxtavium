@@ -89,11 +89,12 @@ public class ShadowCompositeRenderer {
 
 			ImmutableSet<Integer> flipped = renderTargets.snapshot();
 			ImmutableSet<Integer> flippedAtLeastOnceSnapshot = flippedAtLeastOnce.build();
+			ComputeSource[] passComputes = i < computes.length ? computes[i] : null;
 
 			if (source == null || !source.isValid()) {
-				if (computes[i] != null) {
+				if (passComputes != null && passComputes.length > 0) {
 					ComputeOnlyPass pass = new ComputeOnlyPass();
-					pass.computes = createComputes(computes[i], flipped, flippedAtLeastOnceSnapshot, renderTargets, holder);
+					pass.computes = createComputes(passComputes, flipped, flippedAtLeastOnceSnapshot, renderTargets, holder);
 					passes.add(pass);
 				}
 				continue;
@@ -103,7 +104,9 @@ public class ShadowCompositeRenderer {
 			ProgramDirectives directives = source.getDirectives();
 
 			pass.program = createProgram(source, flipped, flippedAtLeastOnceSnapshot, renderTargets);
-			pass.computes = createComputes(computes[i], flipped, flippedAtLeastOnceSnapshot, renderTargets, holder);
+			pass.computes = passComputes == null
+				? new ComputeProgram[0]
+				: createComputes(passComputes, flipped, flippedAtLeastOnceSnapshot, renderTargets, holder);
 			int[] drawBuffers = source.getDirectives().hasUnknownDrawBuffers() ? new int[]{0, 1} : source.getDirectives().getDrawBuffers();
 
 			GlFramebuffer framebuffer = renderTargets.createColorFramebuffer(flipped, drawBuffers);

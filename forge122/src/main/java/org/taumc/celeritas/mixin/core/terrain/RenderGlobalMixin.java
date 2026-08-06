@@ -9,6 +9,7 @@ import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
+import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
@@ -19,6 +20,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.settings.GameSettings;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EntityList;
@@ -28,9 +30,12 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.World;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
+import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.render.terrain.SimpleWorldRenderer;
 import org.embeddedt.embeddium.impl.render.viewport.ViewportProvider;
+import org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
@@ -40,6 +45,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.lwjgl.opengl.GL13;
@@ -89,6 +96,14 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     private WorldClient world;
     private CeleritasWorldRenderer renderer;
 
+    @Unique
+    private boolean celeritas$shadowBlockEntityStatePrepared;
+
+    @Inject(method = "loadRenderers", at = @At("HEAD"))
+    private void celeritas$markBenchmarkRendererReload(CallbackInfo ci) {
+        BenchmarkRecorder.markRendererReload();
+    }
+
     @Redirect(method = "loadRenderers", at = @At(value = "FIELD", target = "Lnet/minecraft/client/settings/GameSettings;renderDistanceChunks:I", ordinal = 1))
     private int nullifyBuiltChunkStorage(GameSettings settings) {
         // Do not allow any resources to be allocated
@@ -113,6 +128,13 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             this.renderer.setWorld(world);
         } finally {
             RenderDevice.exitManagedCode();
+        }
+    }
+
+    @Inject(method = "notifyBlockUpdate", at = @At("HEAD"))
+    private void celeritas$invalidateCameraRegionOnBlockChange(World world, BlockPos pos, IBlockState oldState, IBlockState newState, int flags, CallbackInfo ci) {
+        if (oldState.isOpaqueCube() != newState.isOpaqueCube()) {
+            this.renderer.onBlockOcclusionChanged(pos, newState.isOpaqueCube());
         }
     }
 
@@ -152,13 +174,16 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         if (pipeline instanceof CommonIrisRenderingPipeline) {
             ((CommonIrisRenderingPipeline) pipeline).bindDefault();
         } else {
-            IrisVintage.resetVanillaGlState();
+            MinecraftVersionShimService.MINECRAFT_SHIM.bindMainFramebuffer();
         }
 
         GlStateManager.colorMask(true, true, true, true);
         GlStateManager.depthMask(true);
         GlStateManager.enableDepth();
         GlStateManager.depthFunc(GL11.GL_LEQUAL);
+        GL11.glDepthMask(true);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        GL11.glDepthFunc(GL11.GL_LEQUAL);
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
     }
@@ -255,21 +280,40 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     @Inject(method = "renderEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderHelper;enableStandardItemLighting()V", shift = At.Shift.AFTER, ordinal = 1), cancellable = true)
     public void sodium$renderTileEntities(Entity entity, ICamera camera, float partialTicks, CallbackInfo ci) {
         VintageIrisRenderingPipeline irisEntityPipeline = this.celeritas$getVintageIrisPipeline();
-        boolean irisBlockEntityRendering = irisEntityPipeline != null && irisEntityPipeline.beginVintageBlockEntityRendering();
+        boolean shadowPass = CommonShadowRenderer.ACTIVE;
+        boolean renderBlockEntities = !shadowPass
+                || irisEntityPipeline != null && irisEntityPipeline.shouldRenderVintageShadowBlockEntities();
+        boolean irisBlockEntityRendering = renderBlockEntities
+                && irisEntityPipeline != null
+                && irisEntityPipeline.beginVintageBlockEntityRendering();
+        boolean cacheShadowBlockEntityState = shadowPass
+                && irisBlockEntityRendering
+                && CeleritasVintage.options().advanced.useEntityShaderStateCache;
+        this.celeritas$shadowBlockEntityStatePrepared = false;
         Runnable prepareBlockEntityRenderState = () -> {
-            this.celeritas$prepareVanillaEntityRenderState(!irisBlockEntityRendering, false, partialTicks);
+            if (!cacheShadowBlockEntityState || !this.celeritas$shadowBlockEntityStatePrepared) {
+                this.celeritas$prepareVanillaEntityRenderState(!irisBlockEntityRendering, false, partialTicks);
+                this.celeritas$shadowBlockEntityStatePrepared = true;
+            }
             if (irisBlockEntityRendering) {
                 irisEntityPipeline.updateVintageBlockEntityUniforms();
             }
         };
+        GpuProfiler.Section gpuSection = shadowPass
+                ? GpuProfiler.Section.SHADOW_BLOCK_ENTITIES
+                : GpuProfiler.Section.BLOCK_ENTITIES;
+        GpuProfiler.start(gpuSection);
 
         try {
-            prepareBlockEntityRenderState.run();
-            this.renderer.renderBlockEntities(new CeleritasWorldRenderer.TileEntityRenderContext(damagedBlocks, partialTicks, prepareBlockEntityRenderState));
+            if (renderBlockEntities) {
+                prepareBlockEntityRenderState.run();
+                this.renderer.renderBlockEntities(new CeleritasWorldRenderer.TileEntityRenderContext(damagedBlocks, partialTicks, prepareBlockEntityRenderState));
+            }
         } finally {
             if (irisBlockEntityRendering) {
                 irisEntityPipeline.endVintageBlockEntityRendering();
             }
+            GpuProfiler.finish(gpuSection);
         }
 
         this.mc.entityRenderer.disableLightmap();
@@ -527,17 +571,34 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         }
         EntityPlayerSP player = this.mc.player;
         BlockPos.MutableBlockPos entityBlockPos = new BlockPos.MutableBlockPos();
-        // Apply entity distance scaling
         Entity.setRenderDistanceWeight(MathHelper.clamp((double)this.mc.gameSettings.renderDistanceChunks / 8.0D, 1.0D, 2.5D) * 1);
 
         VintageIrisRenderingPipeline irisEntityPipeline = this.celeritas$getVintageIrisPipeline();
-        boolean irisEntityRendering = irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityRendering();
+        boolean shadowPass = CommonShadowRenderer.ACTIVE;
+        GpuProfiler.Section gpuSection = shadowPass
+                ? GpuProfiler.Section.SHADOW_ENTITIES
+                : GpuProfiler.Section.ENTITIES;
+        GpuProfiler.start(gpuSection);
+        boolean renderShadowEntities = !shadowPass
+                || irisEntityPipeline != null && (irisEntityPipeline.shouldRenderVintageShadowEntities()
+                || irisEntityPipeline.shouldRenderVintageShadowPlayer());
+        boolean irisEntityRendering = renderShadowEntities
+                && irisEntityPipeline != null
+                && irisEntityPipeline.beginVintageEntityRendering();
         boolean irisEntityFallbackRendering = !irisEntityRendering && irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityFallbackRendering();
         boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive();
         this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
 
         try {
             for(Entity entity : celeritas$collectedEntities[pass]) {
+                if (shadowPass && irisEntityPipeline != null && !irisEntityPipeline.shouldRenderVintageShadowEntities()) {
+                    boolean playerShadow = irisEntityPipeline.shouldRenderVintageShadowPlayer()
+                            && (entity == player || entity == player.getRidingEntity());
+                    if (!playerShadow) {
+                        continue;
+                    }
+                }
+
                 // Do regular vanilla checks for visibility
                 if(!this.renderManager.shouldRender(entity, camera, renderViewX, renderViewY, renderViewZ) && !entity.isRidingOrBeingRiddenBy(player)) {
                     continue;
@@ -550,7 +611,9 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
                 boolean isSleeping = renderViewEntity instanceof EntityLivingBase && ((EntityLivingBase) renderViewEntity).isPlayerSleeping();
 
-                if ((entity != renderViewEntity || this.mc.gameSettings.thirdPersonView != 0 || isSleeping)
+                boolean renderShadowViewEntity = shadowPass && irisEntityPipeline != null
+                        && irisEntityPipeline.shouldRenderVintageShadowPlayer();
+                if ((entity != renderViewEntity || this.mc.gameSettings.thirdPersonView != 0 || isSleeping || renderShadowViewEntity)
                         && (entity.posY < 0.0D || entity.posY >= 256.0D || this.world.isBlockLoaded(entityBlockPos.setPos(entity))))
                 {
                     ++this.countEntitiesRendered;
@@ -568,6 +631,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                         this.celeritas$setIrisEntityAttribute(shaderEntityId);
                     }
                     this.celeritas$prepareEntityLightmapCoordinates(entity, attenuateEntitySkyLight, partialTicks);
+                    celeritas$recordEntityDraw(entity, shadowPass);
                     this.renderManager.renderEntityStatic(entity, partialTicks, false);
 
                     if (this.isOutlineActive(entity, renderViewEntity, camera))
@@ -584,11 +648,12 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             if (irisEntityRendering) {
                 CapturedRenderingState.INSTANCE.setCurrentEntity(0);
                 CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);
-                irisEntityPipeline.updateVintageEntityUniforms();
+                irisEntityPipeline.resetVintageEntityUniformsBeforeEnd();
                 irisEntityPipeline.endVintageEntityRendering();
             } else if (irisEntityFallbackRendering) {
                 irisEntityPipeline.endVintageEntityFallbackRendering();
             }
+            GpuProfiler.finish(gpuSection);
         }
     }
 
@@ -598,13 +663,18 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         boolean irisEntityRendering = irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityRendering();
         boolean irisEntityFallbackRendering = !irisEntityRendering && irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityFallbackRendering();
         boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive();
+        boolean shadowPass = CommonShadowRenderer.ACTIVE;
+        GpuProfiler.Section gpuSection = shadowPass
+                ? GpuProfiler.Section.SHADOW_ENTITIES
+                : GpuProfiler.Section.ENTITIES;
+        GpuProfiler.start(gpuSection);
 
         try {
             if (irisEntityRendering) {
                 int shaderEntityId = this.celeritas$getEntityShaderId(entity);
                 CapturedRenderingState.INSTANCE.setCurrentEntity(shaderEntityId);
                 CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);
-                irisEntityPipeline.updateVintageEntityUniforms();
+                irisEntityPipeline.updateVintageEntityUniformsAfterBind();
                 this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
                 this.celeritas$setIrisEntityAttribute(shaderEntityId);
             } else {
@@ -612,16 +682,35 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             }
 
             this.celeritas$prepareEntityLightmapCoordinates(entity, attenuateEntitySkyLight, partialTicks);
+            celeritas$recordEntityDraw(entity, shadowPass);
             renderManager.renderMultipass(entity, partialTicks);
         } finally {
             if (irisEntityRendering) {
                 CapturedRenderingState.INSTANCE.setCurrentEntity(0);
                 CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);
-                irisEntityPipeline.updateVintageEntityUniforms();
+                irisEntityPipeline.resetVintageEntityUniformsBeforeEnd();
                 irisEntityPipeline.endVintageEntityRendering();
             } else if (irisEntityFallbackRendering) {
                 irisEntityPipeline.endVintageEntityFallbackRendering();
             }
+            GpuProfiler.finish(gpuSection);
+        }
+    }
+
+    @Unique
+    private static void celeritas$recordEntityDraw(Entity entity, boolean shadowPass) {
+        if (!GpuProfiler.isProfiling()) {
+            return;
+        }
+
+        GpuProfiler.Counter counter = shadowPass
+                ? GpuProfiler.Counter.SHADOW_ENTITIES
+                : GpuProfiler.Counter.ENTITIES;
+        if (GpuProfiler.areIdCountersEnabled()) {
+            ResourceLocation id = EntityList.getKey(entity);
+            GpuProfiler.count(counter, id == null ? entity.getClass().getName() : id.toString());
+        } else {
+            GpuProfiler.count(counter);
         }
     }
 }

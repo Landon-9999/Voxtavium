@@ -104,22 +104,26 @@ public class CompositeRenderer {
 
 			ImmutableSet<Integer> flipped = bufferFlipper.snapshot();
 			ImmutableSet<Integer> flippedAtLeastOnceSnapshot = flippedAtLeastOnce.build();
+			ComputeSource[] passComputes = i < computes.length ? computes[i] : null;
 
 			if (source == null || !source.isValid()) {
-				if (computes[i] != null) {
+				if (passComputes != null && passComputes.length > 0) {
 					ComputeOnlyPass pass = new ComputeOnlyPass();
-					pass.computes = createComputes(computes[i], flipped, flippedAtLeastOnceSnapshot, shadowTargetsSupplier, holder);
+					pass.computes = createComputes(passComputes, flipped, flippedAtLeastOnceSnapshot, shadowTargetsSupplier, holder);
 					passes.add(pass);
 				}
 				continue;
 			}
 
 			Pass pass = new Pass();
+			pass.name = source.getName();
 			ProgramDirectives directives = source.getDirectives();
 
 			pass.program = createProgram(source, flipped, flippedAtLeastOnceSnapshot, shadowTargetsSupplier);
 			pass.blendModeOverride = source.getDirectives().getBlendModeOverride().orElse(null);
-			pass.computes = createComputes(computes[i], flipped, flippedAtLeastOnceSnapshot, shadowTargetsSupplier, holder);
+			pass.computes = passComputes == null
+				? new ComputeProgram[0]
+				: createComputes(passComputes, flipped, flippedAtLeastOnceSnapshot, shadowTargetsSupplier, holder);
 			int[] drawBuffers = directives.getDrawBuffers();
 
 
@@ -285,6 +289,7 @@ public class CompositeRenderer {
 		// Make sure to reset the viewport to how it was before... Otherwise weird issues could occur.
 		// Also bind the "main" framebuffer if it isn't already bound.
 		MINECRAFT_SHIM.bindMainFramebuffer();
+		RENDER_SYSTEM.glViewport(0, 0, mcWidth, mcHeight);
 		ProgramUniforms.clearActiveUniforms();
 		ProgramSamplers.clearActiveSamplers();
 		GL_STATE_MANAGER.glUseProgram(0);
@@ -429,6 +434,7 @@ public class CompositeRenderer {
 	}
 
 	private static class Pass {
+		String name;
 		int[] drawBuffers;
 		int viewWidth;
 		int viewHeight;

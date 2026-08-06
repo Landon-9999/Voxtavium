@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.IntSupplier;
+import java.nio.IntBuffer;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static com.mitchej123.glsm.RenderSystemService.RENDER_SYSTEM;
@@ -21,6 +22,7 @@ import net.irisshaders.iris.gl.texture.TextureAccess;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.shaderpack.properties.PackRenderTargetDirectives;
 import org.lwjgl.opengl.GL20C;
+import org.lwjgl.BufferUtils;
 
 public class ProgramSamplers {
 	private static ProgramSamplers active;
@@ -148,6 +150,21 @@ public class ProgramSamplers {
 		@Override
 		public boolean hasSampler(String name) {
 			return GL_STATE_MANAGER.glGetUniformLocation(program, name) != -1;
+		}
+
+		@Override
+		public boolean isShadowSampler(String name) {
+			int activeUniforms = GL_STATE_MANAGER.glGetProgrami(program, GL20C.GL_ACTIVE_UNIFORMS);
+			IntBuffer size = BufferUtils.createIntBuffer(1);
+			IntBuffer type = BufferUtils.createIntBuffer(1);
+
+			for (int index = 0; index < activeUniforms; index++) {
+				String uniformName = IrisRenderSystem.getActiveUniform(program, index, 128, size, type);
+				if (name.equals(uniformName)) {
+					return type.get(0) == GL20C.GL_SAMPLER_2D_SHADOW;
+				}
+			}
+			return false;
 		}
 
 		@Override
@@ -280,6 +297,11 @@ public class ProgramSamplers {
 		@Override
 		public boolean hasSampler(String name) {
 			return samplerHolder.hasSampler(name);
+		}
+
+		@Override
+		public boolean isShadowSampler(String name) {
+			return samplerHolder.isShadowSampler(name);
 		}
 
 		@Override

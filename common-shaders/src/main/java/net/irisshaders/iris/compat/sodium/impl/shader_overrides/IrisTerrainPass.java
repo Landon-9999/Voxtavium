@@ -5,7 +5,8 @@ import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 
 public enum IrisTerrainPass {
 	SHADOW("shadow"),
-	SHADOW_CUTOUT("shadow"),
+	SHADOW_CUTOUT("shadow_cutout"),
+	SHADOW_TRANSLUCENT("shadow_translucent"),
 	GBUFFER_SOLID("gbuffers_terrain"),
 	GBUFFER_CUTOUT("gbuffers_terrain_cutout"),
 	GBUFFER_TRANSLUCENT("gbuffers_water");
@@ -21,14 +22,14 @@ public enum IrisTerrainPass {
 	}
 
 	public boolean isShadow() {
-		return this == SHADOW || this == SHADOW_CUTOUT;
+		return this == SHADOW || this == SHADOW_CUTOUT || this == SHADOW_TRANSLUCENT;
 	}
 
 	public TerrainRenderPass toTerrainPass(RenderPassConfiguration<?> configuration) {
         return switch (this) {
             case SHADOW, GBUFFER_SOLID -> configuration.defaultSolidMaterial().pass;
             case SHADOW_CUTOUT, GBUFFER_CUTOUT -> configuration.defaultCutoutMippedMaterial().pass;
-            case GBUFFER_TRANSLUCENT -> configuration.defaultTranslucentMaterial().pass;
+            case SHADOW_TRANSLUCENT, GBUFFER_TRANSLUCENT -> configuration.defaultTranslucentMaterial().pass;
         };
 	}
 }

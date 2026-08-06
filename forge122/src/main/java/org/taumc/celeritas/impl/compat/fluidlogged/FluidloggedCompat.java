@@ -8,6 +8,7 @@ import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.fml.common.Loader;
+import org.taumc.celeritas.impl.render.terrain.BlockRenderToggle;
 import org.taumc.celeritas.impl.render.terrain.compile.VintageChunkBuildContext;
 import org.taumc.celeritas.impl.world.cloned.CeleritasBlockAccess;
 
@@ -27,6 +28,9 @@ public class FluidloggedCompat {
         if (fluidState != FluidState.EMPTY && (!(state.getBlock() instanceof IFluidloggable) || ((IFluidloggable)state.getBlock()).shouldFluidRender(blockAccess, pos, state, fluidState))) {
             IBlockState renderState = fluidState.getState().getActualState(blockAccess, pos);
             var block = renderState.getBlock();
+            if (BlockRenderToggle.isDisabled(block)) {
+                return;
+            }
 
             for (BlockRenderLayer layer : VintageChunkBuildContext.LAYERS) {
                 if (block.canRenderInLayer(renderState, layer)) {

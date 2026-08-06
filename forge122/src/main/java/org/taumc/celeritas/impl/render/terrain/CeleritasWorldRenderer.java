@@ -9,20 +9,25 @@ import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.entity.Entity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraftforge.client.MinecraftForgeClient;
+import net.minecraftforge.fml.common.Loader;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
+import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.render.chunk.ChunkRenderMatrices;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderFogComponent;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkMeshFormats;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.render.terrain.SimpleWorldRenderer;
+import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.joml.Matrix4f;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.entityculling.EntityCullingTileEntityFilter;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 
 import java.util.*;
@@ -32,6 +37,7 @@ import java.util.*;
  */
 public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, VintageRenderSectionManager, BlockRenderLayer, TileEntity, CeleritasWorldRenderer.TileEntityRenderContext>  {
     public record TileEntityRenderContext(Map<Integer, DestroyBlockProgress> damagedBlocks, float partialTicks, Runnable prepareRenderState) {}
+    private int visibleBlockEntityCount;
 
     /**
      * @return The CeleritasWorldRenderer based on the current dimension
@@ -77,6 +83,10 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         GlStateManager.resetColor();
     }
 
+    public void restoreViewport(Viewport viewport) {
+        this.currentViewport = viewport;
+    }
+
     @Override
     protected CameraState captureCameraState(float ticks) {
         Entity viewEntity = Objects.requireNonNull(Minecraft.getMinecraft().getRenderViewEntity(), "Client must have view entity");
@@ -100,13 +110,31 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         int rendered = 0;
 
         for (TileEntity tileEntity : list) {
+            if (TileEntityRenderToggle.isDisabled(tileEntity))
+                continue;
             if(!tileEntity.shouldRenderInPass(pass))
+                continue;
+            boolean shadowPass = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
+            if (shadowPass
+                    ? !EntityCullingTileEntityFilter.shouldRenderShadow(tileEntity, pass)
+                    : !EntityCullingTileEntityFilter.shouldRender(tileEntity, pass))
                 continue;
 
             try {
                 tileEntityRenderContext.prepareRenderState.run();
                 this.prepareBlockEntityLightmapCoordinates(tileEntity);
                 TileEntityRendererDispatcher.instance.render(tileEntity, partialTicks, -1);
+                if (GpuProfiler.isProfiling()) {
+                    GpuProfiler.Counter counter = shadowPass
+                            ? GpuProfiler.Counter.SHADOW_BLOCK_ENTITIES
+                            : GpuProfiler.Counter.BLOCK_ENTITIES;
+                    if (GpuProfiler.areIdCountersEnabled()) {
+                        ResourceLocation id = TileEntity.getKey(tileEntity.getClass());
+                        GpuProfiler.count(counter, id == null ? tileEntity.getClass().getName() : id.toString());
+                    } else {
+                        GpuProfiler.count(counter);
+                    }
+                }
                 rendered++;
             } catch(RuntimeException e) {
                 if(tileEntity.isInvalid()) {
@@ -127,7 +155,24 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         int rendered = super.renderBlockEntities(tileEntityRenderContext);
         tileEntityRenderContext.prepareRenderState.run();
         TileEntityRendererDispatcher.instance.drawBatch(pass);
+        if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+            this.visibleBlockEntityCount += rendered;
+        }
         return rendered;
+    }
+
+    public void resetVisibleBlockEntityCount() {
+        this.visibleBlockEntityCount = 0;
+    }
+
+    public int getVisibleBlockEntityCount() {
+        return this.visibleBlockEntityCount;
+    }
+
+    public void onBlockOcclusionChanged(BlockPos pos, boolean becameOpaque) {
+        if (this.renderSectionManager != null) {
+            this.renderSectionManager.onBlockOcclusionChanged(pos, becameOpaque);
+        }
     }
 
     private void prepareBlockEntityLightmapCoordinates(TileEntity tileEntity) {
@@ -151,7 +196,9 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
      * @return True if the entity is visible, otherwise false
      */
     public boolean isEntityVisible(Entity entity) {
-        if (!CeleritasVintage.options().performance.useEntityCulling || this.renderSectionManager.isInShadowPass()) {
+        if (Loader.isModLoaded("entityculling")
+                || !CeleritasVintage.options().performance.useEntityCulling
+                || this.renderSectionManager.isInShadowPass()) {
             return true;
         }
 

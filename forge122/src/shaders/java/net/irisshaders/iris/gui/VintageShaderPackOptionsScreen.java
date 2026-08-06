@@ -36,7 +36,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
     private static final int ELEMENT_BUTTON_ID_BASE = 100;
 
     private final GuiScreen parent;
-    private final Deque<String> screenHistory = new ArrayDeque<>();
+    private final Deque<ScreenState> screenHistory = new ArrayDeque<>();
     private final List<Integer> visibleElementIndexes = new ArrayList<>();
 
     private ShaderPack shaderPack;
@@ -102,9 +102,9 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
         this.buttonList.add(new GuiButton(DOWN_BUTTON_ID, navX, top + 24, 24, 20, "v"));
 
         int bottomY = this.height - 28;
-        this.buttonList.add(new GuiButton(BACK_BUTTON_ID, this.width / 2 - 154, bottomY, 74, 20, this.currentScreenId == null ? "Cancel" : "Back"));
-        this.buttonList.add(new GuiButton(RESET_BUTTON_ID, this.width / 2 - 76, bottomY, 74, 20, "Reset"));
-        this.buttonList.add(new GuiButton(APPLY_BUTTON_ID, this.width / 2 + 2, bottomY, 74, 20, "Apply"));
+        this.buttonList.add(new GuiButton(BACK_BUTTON_ID, this.width / 2 - 154, bottomY, 74, 20, text("back")));
+        this.buttonList.add(new GuiButton(RESET_BUTTON_ID, this.width / 2 - 76, bottomY, 74, 20, text("reset")));
+        this.buttonList.add(new GuiButton(APPLY_BUTTON_ID, this.width / 2 + 2, bottomY, 74, 20, text("apply")));
         this.buttonList.add(new GuiButton(DONE_BUTTON_ID, this.width / 2 + 80, bottomY, 74, 20, I18n.format("gui.done")));
         this.updateControlButtons();
     }
@@ -112,13 +112,14 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
-        this.drawCenteredString(this.fontRenderer, "Shader Pack Settings", this.width / 2, 16, 0xFFFFFF);
+        this.drawCenteredString(this.fontRenderer, text("settings"), this.width / 2, 16, 0xFFFFFF);
 
-        String packName = IrisCommon.getCurrentPackName() == null ? "(unknown)" : IrisCommon.getCurrentPackName();
-        this.drawCenteredString(this.fontRenderer, packName + " - " + this.getScreenTitle(), this.width / 2, 32, 0xA0A0A0);
+        String packName = IrisCommon.getCurrentPackName() == null ? text("unknown") : IrisCommon.getCurrentPackName();
+        String subtitle = this.currentScreenId == null ? packName : packName + " - " + this.getScreenTitle();
+        this.drawCenteredString(this.fontRenderer, subtitle, this.width / 2, 32, 0xA0A0A0);
 
         if (this.currentScreen == null || this.currentScreen.elements.isEmpty()) {
-            this.drawCenteredString(this.fontRenderer, "This shader pack does not expose shader options.", this.width / 2, 86, 0xA0A0A0);
+            this.drawCenteredString(this.fontRenderer, text("no_options"), this.width / 2, 86, 0xA0A0A0);
         }
 
         if (!this.statusMessage.isEmpty()) {
@@ -136,15 +137,15 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
 
         if (button.id == DONE_BUTTON_ID) {
             if (!IrisCommon.getShaderPackOptionQueue().isEmpty()) {
-                this.applyChanges("Shader settings applied.");
+                this.applyChanges(text("applied"));
             }
             this.mc.displayGuiScreen(this.parent);
         } else if (button.id == RESET_BUTTON_ID) {
             IrisCommon.getShaderPackOptionQueue().clear();
             IrisCommon.resetShaderPackOptionsOnNextReload();
-            this.applyChanges("Shader settings reset.");
+            this.applyChanges(text("reset_applied"));
         } else if (button.id == APPLY_BUTTON_ID) {
-            this.applyChanges("Shader settings applied.");
+            this.applyChanges(text("applied"));
         } else if (button.id == BACK_BUTTON_ID) {
             this.goBack();
         } else if (button.id == UP_BUTTON_ID) {
@@ -201,7 +202,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             OptionMenuBooleanOptionElement booleanElement = (OptionMenuBooleanOptionElement) element;
             boolean currentValue = booleanElement.getPendingOptionValues().getBooleanValueOrDefault(booleanElement.optionId);
             IrisCommon.getShaderPackOptionQueue().put(booleanElement.optionId, Boolean.toString(!currentValue));
-            this.statusMessage = "Changed " + this.getOptionName(booleanElement.optionId, booleanElement.option.getComment().orElse(null)) + ".";
+            this.statusMessage = text("changed", this.getOptionName(booleanElement.optionId));
             this.initGui();
         } else if (element instanceof OptionMenuStringOptionElement) {
             OptionMenuStringOptionElement stringElement = (OptionMenuStringOptionElement) element;
@@ -210,7 +211,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             int index = values.indexOf(currentValue);
             String nextValue = values.get(Math.floorMod(index + 1, values.size()));
             IrisCommon.getShaderPackOptionQueue().put(stringElement.optionId, nextValue);
-            this.statusMessage = "Changed " + this.getOptionName(stringElement.optionId, stringElement.option.getComment().orElse(null)) + ".";
+            this.statusMessage = text("changed", this.getOptionName(stringElement.optionId));
             this.initGui();
         } else if (element instanceof OptionMenuProfileElement) {
             OptionMenuProfileElement profileElement = (OptionMenuProfileElement) element;
@@ -218,13 +219,13 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             Profile nextProfile = result.next;
             if (nextProfile != null) {
                 IrisCommon.queueShaderPackOptionsFromProfile(nextProfile);
-                this.statusMessage = "Selected profile " + nextProfile.name + ".";
+                this.statusMessage = text("profile_selected", nextProfile.name);
                 this.initGui();
             }
         } else if (element instanceof OptionMenuLinkElement) {
             OptionMenuLinkElement linkElement = (OptionMenuLinkElement) element;
             if (this.shaderPack != null && this.shaderPack.getMenuContainer().subScreens.containsKey(linkElement.targetScreenId)) {
-                this.screenHistory.push(this.currentScreenId == null ? "" : this.currentScreenId);
+                this.screenHistory.addLast(new ScreenState(this.currentScreen, this.currentScreenId, this.scrollRowOffset));
                 this.setCurrentScreen(linkElement.targetScreenId);
                 this.statusMessage = "";
                 this.initGui();
@@ -233,14 +234,16 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
     }
 
     private void goBack() {
-        if (this.currentScreenId == null) {
+        if (this.screenHistory.isEmpty()) {
             IrisCommon.getShaderPackOptionQueue().clear();
             this.mc.displayGuiScreen(this.parent);
             return;
         }
 
-        String previousScreen = this.screenHistory.isEmpty() ? "" : this.screenHistory.pop();
-        this.setCurrentScreen(previousScreen.isEmpty() ? null : previousScreen);
+        ScreenState previousScreen = this.screenHistory.removeLast();
+        this.currentScreen = previousScreen.screen;
+        this.currentScreenId = previousScreen.screenId;
+        this.scrollRowOffset = previousScreen.scrollRowOffset;
         this.statusMessage = "";
         this.initGui();
     }
@@ -262,6 +265,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
         if (this.shaderPack == null) {
             this.currentScreen = null;
             this.currentScreenId = null;
+            this.screenHistory.clear();
             return;
         }
 
@@ -289,21 +293,21 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
         if (element instanceof OptionMenuBooleanOptionElement) {
             OptionMenuBooleanOptionElement booleanElement = (OptionMenuBooleanOptionElement) element;
             boolean value = booleanElement.getPendingOptionValues().getBooleanValueOrDefault(booleanElement.optionId);
-            return this.getOptionName(booleanElement.optionId, booleanElement.option.getComment().orElse(null)) + ": " + (value ? "ON" : "OFF");
+            return this.getOptionName(booleanElement.optionId) + ": " + text(value ? "on" : "off");
         }
         if (element instanceof OptionMenuStringOptionElement) {
             OptionMenuStringOptionElement stringElement = (OptionMenuStringOptionElement) element;
             String value = stringElement.getPendingOptionValues().getStringValueOrDefault(stringElement.optionId);
-            return this.getOptionName(stringElement.optionId, stringElement.option.getComment().orElse(null)) + ": " + this.translate("value." + stringElement.optionId + "." + value, value);
+            return this.getOptionName(stringElement.optionId) + ": " + this.getStringValueLabel(stringElement, value);
         }
         if (element instanceof OptionMenuProfileElement) {
             OptionMenuProfileElement profileElement = (OptionMenuProfileElement) element;
             OptionValues values = profileElement.getPendingOptionValues();
-            return "Profile: " + profileElement.profiles.scan(profileElement.options, values).current.map(profile -> profile.name).orElse("Custom");
+            return text("profile", profileElement.profiles.scan(profileElement.options, values).current.map(profile -> profile.name).orElse(text("profile_custom")));
         }
         if (element instanceof OptionMenuLinkElement) {
             OptionMenuLinkElement linkElement = (OptionMenuLinkElement) element;
-            return "> " + this.translate("screen." + linkElement.targetScreenId, this.prettify(linkElement.targetScreenId)) + "...";
+            return "> " + this.translate("screen." + linkElement.targetScreenId, this.prettify(linkElement.targetScreenId));
         }
 
         return "";
@@ -311,14 +315,20 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
 
     private String getScreenTitle() {
         if (this.currentScreenId == null) {
-            return this.translate("screen", "Main");
+            return text("main");
         }
 
         return this.translate("screen." + this.currentScreenId, this.prettify(this.currentScreenId));
     }
 
-    private String getOptionName(String optionId, String fallback) {
-        return this.translate("option." + optionId, fallback == null || fallback.isEmpty() ? this.prettify(optionId) : fallback);
+    private String getOptionName(String optionId) {
+        return this.translate("option." + optionId, optionId);
+    }
+
+    private String getStringValueLabel(OptionMenuStringOptionElement element, String value) {
+        String prefix = this.translate("prefix." + element.optionId, "");
+        String suffix = this.translate("suffix." + element.optionId, "");
+        return prefix + this.translate("value." + element.optionId + "." + value, value) + suffix;
     }
 
     private String translate(String key, String fallback) {
@@ -405,5 +415,21 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
 
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    private static final class ScreenState {
+        private final OptionMenuElementScreen screen;
+        private final String screenId;
+        private final int scrollRowOffset;
+
+        private ScreenState(OptionMenuElementScreen screen, String screenId, int scrollRowOffset) {
+            this.screen = screen;
+            this.screenId = screenId;
+            this.scrollRowOffset = scrollRowOffset;
+        }
+    }
+
+    private static String text(String key, Object... arguments) {
+        return I18n.format("celeritas.shaders." + key, arguments);
     }
 }

@@ -39,6 +39,7 @@ import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.FilledIndirectPointer;
 import net.irisshaders.iris.shaderpack.ImageInformation;
 import net.irisshaders.iris.shaderpack.ShaderPack;
+import net.irisshaders.iris.shaderpack.ShaderCloudDetector;
 import net.irisshaders.iris.shaderpack.loading.ProgramId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.programs.ComputeSource;
@@ -78,6 +79,7 @@ import org.embeddedt.embeddium.compat.mc.MCLevelRenderer;
 import org.embeddedt.embeddium.compat.mc.MCShaderInstance;
 import org.embeddedt.embeddium.compat.mc.MCVertexFormat;
 import org.embeddedt.embeddium.impl.gl.debug.GLDebug;
+import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
@@ -136,9 +138,12 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     protected final boolean frustumCulling;
     protected final boolean occlusionCulling;
     protected final boolean shouldRenderSun;
+    protected final boolean shouldRenderWeather;
+    protected final boolean shouldRenderWeatherParticles;
     protected final boolean shouldRenderMoon;
     protected final boolean allowConcurrentCompute;
     protected final CloudSetting cloudSetting;
+    protected final boolean shaderClouds;
     protected final Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> customTextureMap;
     protected final boolean separateHardwareSamplers;
     protected final ProgramFallbackResolver resolver;
@@ -166,6 +171,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     protected ImmutableList<ClearPass> clearPasses;
     protected ImmutableList<ClearPass> shadowClearPasses;
     protected ImmutableList<ClearPass> shadowClearPassesFull;
+    private final Vector4f fogClearColor = new Vector4f(0.0F, 0.0F, 0.0F, 1.0F);
     protected GlFramebuffer defaultFB;
     protected GlFramebuffer defaultFBAlt;
     protected GlFramebuffer defaultFBShadow;
@@ -177,6 +183,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     protected boolean isRenderingWorld;
     protected boolean isMainBound;
     protected boolean shouldBindPBR;
+    protected PBRTextureHolder currentPbrTextureHolder;
     protected int currentNormalTexture;
     protected int currentSpecularTexture;
     protected ColorSpace currentColorSpace;
@@ -200,6 +207,16 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     @Override
     public boolean shouldRenderSun() {
         return shouldRenderSun;
+    }
+
+    @Override
+    public boolean shouldRenderWeather() {
+        return shouldRenderWeather;
+    }
+
+    @Override
+    public boolean shouldRenderWeatherParticles() {
+        return shouldRenderWeatherParticles;
     }
 
     @Override
@@ -234,11 +251,21 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
     @Override
     public void renderShadows(MCLevelRenderer worldRenderer, MCCamera playerCamera) {
-        if (shadowRenderer != null) {
-            this.shadowRenderer.renderShadows(worldRenderer, playerCamera);
+        GpuProfiler.start(GpuProfiler.Section.SHADOWS);
+        try {
+            if (shadowRenderer != null) {
+                this.shadowRenderer.renderShadows(worldRenderer, playerCamera);
+            }
+        } finally {
+            GpuProfiler.finish(GpuProfiler.Section.SHADOWS);
         }
 
-        prepareRenderer.renderAll();
+        GpuProfiler.start(GpuProfiler.Section.SHADER_PREPARE);
+        try {
+            prepareRenderer.renderAll();
+        } finally {
+            GpuProfiler.finish(GpuProfiler.Section.SHADER_PREPARE);
+        }
     }
 
     @Override
@@ -254,8 +281,18 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     public void finalizeLevelRendering() {
         isRenderingWorld = false;
         removePhaseIfNeeded();
-        compositeRenderer.renderAll();
-        finalPassRenderer.renderFinalPass();
+        GpuProfiler.start(GpuProfiler.Section.SHADER_COMPOSITE);
+        try {
+            compositeRenderer.renderAll();
+        } finally {
+            GpuProfiler.finish(GpuProfiler.Section.SHADER_COMPOSITE);
+        }
+        GpuProfiler.start(GpuProfiler.Section.SHADER_FINAL);
+        try {
+            finalPassRenderer.renderFinalPass();
+        } finally {
+            GpuProfiler.finish(GpuProfiler.Section.SHADER_FINAL);
+        }
     }
 
     @Override
@@ -282,6 +319,11 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     @Override
     public CloudSetting getCloudSetting() {
         return cloudSetting;
+    }
+
+    @Override
+    public boolean hasShaderClouds() {
+        return shaderClouds;
     }
 
     @Override
@@ -391,6 +433,11 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     public void onSetShaderTexture(int id) {
         if (shouldBindPBR && isRenderingWorld) {
             PBRTextureHolder pbrHolder = PBRTextureManager.INSTANCE.getOrLoadHolder(id);
+            if (pbrHolder == currentPbrTextureHolder) {
+                return;
+            }
+
+            currentPbrTextureHolder = pbrHolder;
             currentNormalTexture = pbrHolder.normalTexture().getId();
             currentSpecularTexture = pbrHolder.specularTexture().getId();
 
@@ -412,6 +459,10 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             throw new IllegalStateException("Tried to use a destroyed world rendering pipeline");
         }
 
+        if (!isBeforeTranslucent) {
+            return;
+        }
+
         removePhaseIfNeeded();
 
         isBeforeTranslucent = false;
@@ -420,7 +471,12 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         // all non-translucent content, as required.
         renderTargets.copyPreTranslucentDepth();
 
-        deferredRenderer.renderAll();
+        GpuProfiler.start(GpuProfiler.Section.SHADER_DEFERRED);
+        try {
+            deferredRenderer.renderAll();
+        } finally {
+            GpuProfiler.finish(GpuProfiler.Section.SHADER_DEFERRED);
+        }
 
         RENDER_SYSTEM.enableBlend();
 
@@ -470,6 +526,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 }
             } else {
                 // Clear depth first, regardless of any color clearing.
+                RENDER_SYSTEM.depthMask(true);
                 shadowRenderTargets.getDepthSourceFb().bind();
                 RENDER_SYSTEM.clear(GL21C.GL_DEPTH_BUFFER_BIT, MINECRAFT_SHIM.isOnOSX());
 
@@ -548,7 +605,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
         // NB: The alpha value must be 1.0 here, or else you will get a bunch of bugs. Sildur's Vibrant Shaders
         //     will give you pink reflections and other weirdness if this is zero.
-        Vector4f fogColor = new Vector4f((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
+        Vector4f fogColor = this.fogClearColor.set((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
 
         for (ClearPass clearPass : passes) {
             clearPass.execute(fogColor);
@@ -582,7 +639,12 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
         isBeforeTranslucent = true;
 
-        beginRenderer.renderAll();
+        GpuProfiler.start(GpuProfiler.Section.SHADER_BEGIN);
+        try {
+            beginRenderer.renderAll();
+        } finally {
+            GpuProfiler.finish(GpuProfiler.Section.SHADER_BEGIN);
+        }
 
         setPhase(WorldRenderingPhase.SKY);
 
@@ -675,8 +737,11 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         this.separateHardwareSamplers = programSet.getPack().hasFeature(FeatureFlags.SEPARATE_HARDWARE_SAMPLERS);
         this.shadowDirectives = packDirectives.getShadowDirectives();
         this.cloudSetting = programSet.getPackDirectives().getCloudSetting();
+        this.shaderClouds = ShaderCloudDetector.detect(programSet);
         this.dhCloudSetting = programSet.getPackDirectives().getDHCloudSetting();
         this.shouldRenderSun = programSet.getPackDirectives().shouldRenderSun();
+        this.shouldRenderWeather = programSet.getPackDirectives().shouldRenderWeather();
+        this.shouldRenderWeatherParticles = programSet.getPackDirectives().shouldRenderWeatherParticles();
         this.shouldRenderMoon = programSet.getPackDirectives().shouldRenderMoon();
         this.allowConcurrentCompute = programSet.getPackDirectives().getConcurrentCompute();
         this.frustumCulling = programSet.getPackDirectives().shouldUseFrustumCulling();
@@ -1070,6 +1135,8 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
         // TODO: Create fallback Sodium shaders if the pack doesn't provide terrain shaders
         //       Currently we use Sodium's shaders but they don't support EXP2 fog underwater.
+        Optional<ProgramSource> shadowTranslucentSource = programSet.get(ProgramId.ShadowWater).or(programSet::getShadow);
+
         this.sodiumTerrainPipeline = new SodiumTerrainPipeline(
                 this,
                 programSet,
@@ -1083,6 +1150,12 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 hasUsableShadowRenderer() ? shadowRenderTargets.createShadowFramebuffer(
                         ImmutableSet.of(),
                         programSet.getShadow().filter(source -> !source.getDirectives().hasUnknownDrawBuffers())
+                                .map(source -> source.getDirectives().getDrawBuffers()).orElse(new int[] { 0, 1 })) : null,
+                hasUsableShadowRenderer() ? shadowRenderTargets.createShadowFramebuffer(
+                        ImmutableSet.of(), new int[0]) : null,
+                hasUsableShadowRenderer() ? shadowRenderTargets.createShadowFramebuffer(
+                        ImmutableSet.of(),
+                        shadowTranslucentSource.filter(source -> !source.getDirectives().hasUnknownDrawBuffers())
                                 .map(source -> source.getDirectives().getDrawBuffers()).orElse(new int[] { 0, 1 })) : null,
                 customUniforms);
 
@@ -1104,7 +1177,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
                     // NB: The alpha value must be 1.0 here, or else you will get a bunch of bugs. Sildur's Vibrant Shaders
                     //     will give you pink reflections and other weirdness if this is zero.
-                    Vector4f fogColor = new Vector4f((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
+                    Vector4f fogColor = this.fogClearColor.set((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
 
                     clearPassesFull.forEach(clearPass -> clearPass.execute(fogColor));
                 }

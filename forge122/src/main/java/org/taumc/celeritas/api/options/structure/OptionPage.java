@@ -36,6 +36,7 @@ public class OptionPage {
                 case "sodium.options.pages.quality" -> StandardOptions.Pages.QUALITY;
                 case "sodium.options.pages.advanced" -> StandardOptions.Pages.ADVANCED;
                 case "sodium.options.pages.performance" -> StandardOptions.Pages.PERFORMANCE;
+                case "celeritas.options.pages.compatibility" -> StandardOptions.Pages.COMPATIBILITY;
                 default -> null;
             };
         }

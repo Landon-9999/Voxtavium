@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.objects.Object2BooleanMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import net.irisshaders.iris.gl.IrisLimits;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.blending.AlphaTestFunction;
@@ -58,6 +59,8 @@ import static org.embeddedt.embeddium.compat.mc.PlatformUtilService.PLATFORM_UTI
  * values in here & the values parsed from shader source code.
  */
 public class ShaderProperties {
+	private static final int MAX_RAW_TEXTURE_DIMENSION = 16384;
+	private static final long MAX_RAW_TEXTURE_TEXELS = 268435456L;
 	private final Map<String, List<String>> profiles = new LinkedHashMap<>();
 	private final Map<String, List<String>> subScreenOptions = new HashMap<>();
 	private final Map<String, Integer> subScreenColumnCount = new HashMap<>();
@@ -92,6 +95,8 @@ public class ShaderProperties {
 	private OptionalBoolean shadowLightBlockEntities = OptionalBoolean.DEFAULT;
 	private OptionalBoolean underwaterOverlay = OptionalBoolean.DEFAULT;
 	private OptionalBoolean sun = OptionalBoolean.DEFAULT;
+	private OptionalBoolean weather = OptionalBoolean.DEFAULT;
+	private OptionalBoolean weatherParticles = OptionalBoolean.DEFAULT;
 	private OptionalBoolean moon = OptionalBoolean.DEFAULT;
 	private OptionalBoolean vignette = OptionalBoolean.DEFAULT;
 	private OptionalBoolean backFaceSolid = OptionalBoolean.DEFAULT;
@@ -204,6 +209,13 @@ public class ShaderProperties {
 			handleBooleanDirective(key, value, "underwaterOverlay", bool -> underwaterOverlay = bool);
 			handleBooleanDirective(key, value, "sun", bool -> sun = bool);
 			handleBooleanDirective(key, value, "moon", bool -> moon = bool);
+			if ("weather".equals(key)) {
+				String[] parts = value.split(" ");
+				weather = parts[0].equals("true") ? OptionalBoolean.TRUE : OptionalBoolean.FALSE;
+				if (parts.length > 1) {
+					weatherParticles = parts[1].equals("true") ? OptionalBoolean.TRUE : OptionalBoolean.FALSE;
+				}
+			}
 			handleBooleanDirective(key, value, "vignette", bool -> vignette = bool);
 			handleBooleanDirective(key, value, "backFace.solid", bool -> backFaceSolid = bool);
 			handleBooleanDirective(key, value, "backFace.cutout", bool -> backFaceCutout = bool);
@@ -306,43 +318,28 @@ public class ShaderProperties {
 
 			handlePassDirective("blend.", key, value, pass -> {
 				if (pass.contains(".")) {
-
 					if (!IrisRenderSystem.supportsBufferBlending()) {
-						throw new RuntimeException("Buffer blending is not supported on this platform, however it was attempted to be used!");
-					}
-
-					String[] parts = pass.split("\\.");
-					int index = PackRenderTargetDirectives.LEGACY_RENDER_TARGETS.indexOf(parts[1]);
-
-					if (index == -1 && parts[1].startsWith("colortex")) {
-						String id = parts[1].substring("colortex".length());
-
-						try {
-							index = Integer.parseInt(id);
-						} catch (NumberFormatException e) {
-							throw new RuntimeException("Failed to parse buffer blend!", e);
-						}
-					}
-
-					if (index == -1) {
-						throw new RuntimeException("Failed to parse buffer blend! index = " + index);
-					}
-
-					if ("off".equals(value)) {
-						getOrCreate(bufferBlendOverrides, parts[0], ArrayList::new).add(new BufferBlendInformation(index, null));
+						warnInvalidDirective(key, value, "per-buffer blending is not supported on this platform");
 						return;
 					}
 
-					String[] modeArray = value.split(" ");
-					int[] modes = new int[modeArray.length];
+					Integer index = parseBufferBlendIndex(key, pass, value);
+					if (index == null) {
+						return;
+					}
+					String program = pass.substring(0, pass.indexOf('.'));
 
-					int i = 0;
-					for (String modeName : modeArray) {
-						modes[i] = BlendModeFunction.fromString(modeName).get().getGlId();
-						i++;
+					if ("off".equals(value)) {
+						getOrCreate(bufferBlendOverrides, program, ArrayList::new).add(new BufferBlendInformation(index, null));
+						return;
 					}
 
-					getOrCreate(bufferBlendOverrides, parts[0], ArrayList::new).add(new BufferBlendInformation(index, new BlendMode(modes[0], modes[1], modes[2], modes[3])));
+					BlendMode blendMode = parseBlendMode(key, value);
+					if (blendMode == null) {
+						return;
+					}
+
+					getOrCreate(bufferBlendOverrides, program, ArrayList::new).add(new BufferBlendInformation(index, blendMode));
 
 					return;
 				}
@@ -352,16 +349,12 @@ public class ShaderProperties {
 					return;
 				}
 
-				String[] modeArray = value.split(" ");
-				int[] modes = new int[modeArray.length];
-
-				int i = 0;
-				for (String modeName : modeArray) {
-					modes[i] = BlendModeFunction.fromString(modeName).get().getGlId();
-					i++;
+				BlendMode blendMode = parseBlendMode(key, value);
+				if (blendMode == null) {
+					return;
 				}
 
-				blendModeOverrides.put(pass, new BlendModeOverride(new BlendMode(modes[0], modes[1], modes[2], modes[3])));
+				blendModeOverrides.put(pass, new BlendModeOverride(blendMode));
 			});
 
 			handlePassDirective("indirect.", key, value, pass -> {
@@ -432,7 +425,7 @@ public class ShaderProperties {
 			});
 
 			handleTwoArgDirective("texture.", key, value, (stageName, samplerName) -> {
-				String[] parts = value.split(" ");
+				String[] parts = splitDirectiveValue(value);
 				// TODO: Is there a better way to achieve this?
 				samplerName = samplerName.split("\\.")[0];
 
@@ -446,27 +439,14 @@ public class ShaderProperties {
 				TextureStage stage = optionalTextureStage.get();
 
 				if (parts.length > 1) {
-					String newSamplerName = "customtex" + customTexAmount;
-					customTexAmount++;
-					TextureType type = null;
-					// Raw texture handling
-					if (parts.length == 6) {
-						// 1D texture handling
-						type = TextureType.TEXTURE_1D;
-						irisCustomTextures.put(newSamplerName, new TextureDefinition.RawDefinition(parts[0], TextureType.valueOf(parts[1].toUpperCase(Locale.ROOT)), InternalTextureFormat.fromString(parts[2]).orElseThrow(IllegalArgumentException::new), Integer.parseInt(parts[3]), 0, 0, PixelFormat.fromString(parts[4]).orElseThrow(IllegalArgumentException::new), PixelType.fromString(parts[5]).orElseThrow(IllegalArgumentException::new)));
-					} else if (parts.length == 7) {
-						// 2D texture handling
-						type = TextureType.valueOf(parts[1].toUpperCase(Locale.ROOT));
-						irisCustomTextures.put(newSamplerName, new TextureDefinition.RawDefinition(parts[0], TextureType.valueOf(parts[1].toUpperCase(Locale.ROOT)), InternalTextureFormat.fromString(parts[2]).orElseThrow(IllegalArgumentException::new), Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), 0, PixelFormat.fromString(parts[5]).orElseThrow(IllegalArgumentException::new), PixelType.fromString(parts[6]).orElseThrow(IllegalArgumentException::new)));
-					} else if (parts.length == 8) {
-						// 3D texture handling
-						type = TextureType.TEXTURE_3D;
-						irisCustomTextures.put(newSamplerName, new TextureDefinition.RawDefinition(parts[0], TextureType.valueOf(parts[1].toUpperCase(Locale.ROOT)), InternalTextureFormat.fromString(parts[2]).orElseThrow(IllegalArgumentException::new), Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), Integer.parseInt(parts[5]), PixelFormat.fromString(parts[6]).orElseThrow(IllegalArgumentException::new), PixelType.fromString(parts[7]).orElseThrow(IllegalArgumentException::new)));
-					} else {
-						IRIS_LOGGER.warn("Unknown texture directive for " + key + ": " + value);
+					TextureDefinition.RawDefinition definition = parseRawTexture(key, value);
+					if (definition == null) {
+						return;
 					}
 
-					customTexturePatching.put(new Tri<>(samplerName, type, stage), newSamplerName);
+					String newSamplerName = "customtex" + customTexAmount++;
+					irisCustomTextures.put(newSamplerName, definition);
+					customTexturePatching.put(new Tri<>(samplerName, definition.getTarget(), stage), newSamplerName);
 
 					return;
 				}
@@ -476,22 +456,13 @@ public class ShaderProperties {
 			});
 
 			handlePassDirective("customTexture.", key, value, (samplerName) -> {
-				String[] parts = value.split(" ");
+				String[] parts = splitDirectiveValue(value);
 
 				// TODO: Support raw textures
 				if (parts.length > 1) {
-					// Raw texture handling
-					if (parts.length == 6) {
-						// 1D texture handling
-						irisCustomTextures.put(samplerName, new TextureDefinition.RawDefinition(parts[0], TextureType.valueOf(parts[1].toUpperCase(Locale.ROOT)), InternalTextureFormat.fromString(parts[2]).orElseThrow(IllegalArgumentException::new), Integer.parseInt(parts[3]), 0, 0, PixelFormat.fromString(parts[4]).orElseThrow(IllegalArgumentException::new), PixelType.fromString(parts[5]).orElseThrow(IllegalArgumentException::new)));
-					} else if (parts.length == 7) {
-						// 2D texture handling
-						irisCustomTextures.put(samplerName, new TextureDefinition.RawDefinition(parts[0], TextureType.valueOf(parts[1].toUpperCase(Locale.ROOT)), InternalTextureFormat.fromString(parts[2]).orElseThrow(IllegalArgumentException::new), Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), 0, PixelFormat.fromString(parts[5]).orElseThrow(IllegalArgumentException::new), PixelType.fromString(parts[6]).orElseThrow(IllegalArgumentException::new)));
-					} else if (parts.length == 8) {
-						// 3D texture handling
-						irisCustomTextures.put(samplerName, new TextureDefinition.RawDefinition(parts[0], TextureType.valueOf(parts[1].toUpperCase(Locale.ROOT)), InternalTextureFormat.fromString(parts[2]).orElseThrow(IllegalArgumentException::new), Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), Integer.parseInt(parts[5]), PixelFormat.fromString(parts[6]).orElseThrow(IllegalArgumentException::new), PixelType.fromString(parts[7]).orElseThrow(IllegalArgumentException::new)));
-					} else {
-						IRIS_LOGGER.warn("Unknown texture directive for " + key + ": " + value);
+					TextureDefinition.RawDefinition definition = parseRawTexture(key, value);
+					if (definition != null) {
+						irisCustomTextures.put(samplerName, definition);
 					}
 
 					return;
@@ -684,6 +655,10 @@ public class ShaderProperties {
 	private static void handlePassDirective(String prefix, String key, String value, Consumer<String> handler) {
 		if (key.startsWith(prefix)) {
 			String pass = key.substring(prefix.length());
+			if (pass.isEmpty()) {
+				warnInvalidDirective(key, value, "missing directive target");
+				return;
+			}
 
 			handler.accept(pass);
 		}
@@ -691,7 +666,12 @@ public class ShaderProperties {
 
 	private static void handleProgramEnabledDirective(String prefix, String key, String value, Consumer<String> handler) {
 		if (key.startsWith(prefix)) {
-			String program = key.substring(prefix.length(), key.indexOf(".", prefix.length()));
+			int separator = key.indexOf(".", prefix.length());
+			if (separator <= prefix.length()) {
+				warnInvalidDirective(key, value, "missing program name or property suffix");
+				return;
+			}
+			String program = key.substring(prefix.length(), separator);
 
 			handler.accept(program);
 		}
@@ -719,11 +699,148 @@ public class ShaderProperties {
 	private static void handleTwoArgDirective(String prefix, String key, String value, BiConsumer<String, String> handler) {
 		if (key.startsWith(prefix)) {
 			int endOfPassIndex = key.indexOf(".", prefix.length());
+			if (endOfPassIndex <= prefix.length() || endOfPassIndex == key.length() - 1) {
+				warnInvalidDirective(key, value, "expected two non-empty dotted targets");
+				return;
+			}
 			String stage = key.substring(prefix.length(), endOfPassIndex);
 			String sampler = key.substring(endOfPassIndex + 1);
 
 			handler.accept(stage, sampler);
 		}
+	}
+
+	static BlendMode parseBlendMode(String key, String value) {
+		String[] modeNames = splitDirectiveValue(value);
+		if (modeNames.length != 4) {
+			warnInvalidDirective(key, value, "expected exactly four blend functions");
+			return null;
+		}
+
+		int[] modes = new int[4];
+		for (int i = 0; i < modeNames.length; i++) {
+			try {
+				modes[i] = BlendModeFunction.valueOf(modeNames[i]).getGlId();
+			} catch (IllegalArgumentException e) {
+				warnInvalidDirective(key, value, "unknown blend function " + modeNames[i]);
+				return null;
+			}
+		}
+
+		return new BlendMode(modes[0], modes[1], modes[2], modes[3]);
+	}
+
+	static Integer parseBufferBlendIndex(String key, String pass, String value) {
+		String[] parts = pass.split("\\.", -1);
+		if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
+			warnInvalidDirective(key, value, "expected blend.<program>.<buffer>");
+			return null;
+		}
+
+		int index = PackRenderTargetDirectives.LEGACY_RENDER_TARGETS.indexOf(parts[1]);
+		if (index == -1 && parts[1].startsWith("colortex")) {
+			try {
+				index = Integer.parseInt(parts[1].substring("colortex".length()));
+			} catch (NumberFormatException e) {
+				warnInvalidDirective(key, value, "invalid render target " + parts[1]);
+				return null;
+			}
+		}
+
+		if (index < 0 || index >= IrisLimits.MAX_COLOR_BUFFERS) {
+			warnInvalidDirective(key, value, "unsupported render target " + parts[1]);
+			return null;
+		}
+
+		return index;
+	}
+
+	static TextureDefinition.RawDefinition parseRawTexture(String key, String value) {
+		String[] parts = splitDirectiveValue(value);
+		if (parts.length < 2) {
+			warnInvalidDirective(key, value, "missing raw texture fields");
+			return null;
+		}
+
+		Optional<TextureType> optionalTarget = TextureType.fromString(parts[1].toUpperCase(Locale.ROOT));
+		if (!optionalTarget.isPresent()) {
+			warnInvalidDirective(key, value, "unknown texture type " + parts[1]);
+			return null;
+		}
+
+		TextureType target = optionalTarget.get();
+		int expectedParts = switch (target) {
+			case TEXTURE_1D -> 6;
+			case TEXTURE_2D, TEXTURE_RECTANGLE -> 7;
+			case TEXTURE_3D -> 8;
+		};
+		if (parts.length != expectedParts) {
+			warnInvalidDirective(key, value, "wrong field count for " + target);
+			return null;
+		}
+
+		Optional<InternalTextureFormat> internalFormat = InternalTextureFormat.fromString(parts[2]);
+		int formatIndex = expectedParts - 2;
+		Optional<PixelFormat> pixelFormat = PixelFormat.fromString(parts[formatIndex]);
+		Optional<PixelType> pixelType = PixelType.fromString(parts[formatIndex + 1]);
+		if (!internalFormat.isPresent() || !pixelFormat.isPresent() || !pixelType.isPresent()) {
+			warnInvalidDirective(key, value, "unknown texture format or pixel type");
+			return null;
+		}
+
+		int sizeX;
+		int sizeY = 0;
+		int sizeZ = 0;
+		try {
+			sizeX = Integer.parseInt(parts[3]);
+			if (target != TextureType.TEXTURE_1D) {
+				sizeY = Integer.parseInt(parts[4]);
+			}
+			if (target == TextureType.TEXTURE_3D) {
+				sizeZ = Integer.parseInt(parts[5]);
+			}
+		} catch (NumberFormatException e) {
+			warnInvalidDirective(key, value, "invalid texture dimension");
+			return null;
+		}
+
+		if (!isValidRawTextureSize(sizeX, sizeY, sizeZ, target)) {
+			warnInvalidDirective(key, value, "texture dimensions are non-positive or too large");
+			return null;
+		}
+
+		return new TextureDefinition.RawDefinition(parts[0], target, internalFormat.get(), sizeX, sizeY, sizeZ, pixelFormat.get(), pixelType.get());
+	}
+
+	private static boolean isValidRawTextureSize(int sizeX, int sizeY, int sizeZ, TextureType target) {
+		if (sizeX <= 0 || sizeX > MAX_RAW_TEXTURE_DIMENSION) {
+			return false;
+		}
+		if (target != TextureType.TEXTURE_1D && (sizeY <= 0 || sizeY > MAX_RAW_TEXTURE_DIMENSION)) {
+			return false;
+		}
+		if (target == TextureType.TEXTURE_3D && (sizeZ <= 0 || sizeZ > MAX_RAW_TEXTURE_DIMENSION)) {
+			return false;
+		}
+
+		long texels = sizeX;
+		if (target != TextureType.TEXTURE_1D) {
+			texels *= sizeY;
+		}
+		if (target == TextureType.TEXTURE_3D) {
+			texels *= sizeZ;
+		}
+
+		return texels <= MAX_RAW_TEXTURE_TEXELS;
+	}
+
+	private static String[] splitDirectiveValue(String value) {
+		String trimmed = value.trim();
+		return trimmed.isEmpty() ? new String[0] : trimmed.split("\\s+");
+	}
+
+	private static void warnInvalidDirective(String key, String value, String reason) {
+		IRIS_LOGGER.warn("Ignoring invalid shaders.properties directive {}={}: {}", key, value, reason);
 	}
 
 	public static ShaderProperties empty() {
@@ -780,6 +897,14 @@ public class ShaderProperties {
 
 	public OptionalBoolean getSun() {
 		return sun;
+	}
+
+	public OptionalBoolean getWeather() {
+		return weather;
+	}
+
+	public OptionalBoolean getWeatherParticles() {
+		return weatherParticles;
 	}
 
 	public OptionalBoolean getMoon() {
