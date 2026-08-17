@@ -49,7 +49,7 @@ public class VintageBlockMaterialMapping {
 
     private static void addBlockStates(Block block, ResourceLocation location, IBlockEntry entry,
                                        Object2IntMap<IBlockState> idMap, int intId) {
-        Map<IProperty<?>, String> properties = resolveProperties(block, location, entry.propertyPredicates(), intId);
+        Map<IProperty<?>, String> properties = resolveProperties(block, location, entry, intId);
 
         if (!entry.metadataIds().isEmpty()) {
             for (int metadata : entry.metadataIds()) {
@@ -91,6 +91,9 @@ public class VintageBlockMaterialMapping {
                 case "flowing_water" -> addLocation(locations, namespace, "water");
                 case "lava" -> addLocation(locations, namespace, "flowing_lava");
                 case "flowing_lava" -> addLocation(locations, namespace, "lava");
+                case "oak_leaves", "spruce_leaves", "birch_leaves", "jungle_leaves" ->
+                        addLocation(locations, namespace, "leaves");
+                case "acacia_leaves", "dark_oak_leaves" -> addLocation(locations, namespace, "leaves2");
                 case "grass_block" -> addLocation(locations, namespace, "grass");
                 case "short_grass" -> addLocation(locations, namespace, "tallgrass");
                 case "tall_grass" -> addLocation(locations, namespace, "double_plant");
@@ -125,8 +128,9 @@ public class VintageBlockMaterialMapping {
     }
 
     private static Map<IProperty<?>, String> resolveProperties(Block block, ResourceLocation location,
-                                                               Map<String, String> predicates, int intId) {
+                                                               IBlockEntry entry, int intId) {
         Map<IProperty<?>, String> properties = new HashMap<>();
+        Map<String, String> predicates = entry.propertyPredicates();
 
         predicates.forEach((key, value) -> {
             IProperty<?> property = findProperty(block, key);
@@ -137,7 +141,32 @@ public class VintageBlockMaterialMapping {
             }
         });
 
+        String leafVariant = legacyLeafVariant(entry.id(), location);
+        if (leafVariant != null && !predicates.containsKey("variant")) {
+            IProperty<?> property = findProperty(block, "variant");
+            if (property != null) {
+                properties.put(property, leafVariant);
+            }
+        }
+
         return properties;
+    }
+
+    private static String legacyLeafVariant(NamespacedId id, ResourceLocation location) {
+        if (!"minecraft".equals(id.getNamespace())
+                || !("leaves".equals(location.getPath()) || "leaves2".equals(location.getPath()))) {
+            return null;
+        }
+
+        return switch (id.getName()) {
+            case "oak_leaves" -> "oak";
+            case "spruce_leaves" -> "spruce";
+            case "birch_leaves" -> "birch";
+            case "jungle_leaves" -> "jungle";
+            case "acacia_leaves" -> "acacia";
+            case "dark_oak_leaves" -> "dark_oak";
+            default -> null;
+        };
     }
 
     private static IProperty<?> findProperty(Block block, String key) {

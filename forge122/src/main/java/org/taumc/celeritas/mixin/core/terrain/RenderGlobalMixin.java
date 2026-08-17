@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
@@ -49,6 +50,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
+import org.joml.Vector3d;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL11;
@@ -313,12 +315,52 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             if (irisBlockEntityRendering) {
                 irisEntityPipeline.endVintageBlockEntityRendering();
             }
+            this.celeritas$restoreShadowRenderOrigin(entity, partialTicks);
             GpuProfiler.finish(gpuSection);
         }
 
         this.mc.entityRenderer.disableLightmap();
         this.mc.profiler.endSection();
         ci.cancel();
+    }
+
+    @Redirect(method = "renderEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/entity/RenderManager;setRenderPosition(DDD)V"))
+    private void celeritas$setShadowRenderOrigin(RenderManager renderManager, double x, double y, double z) {
+        if (!CommonShadowRenderer.ACTIVE || !CeleritasVintage.options().advanced.useRenderedCameraShadowOrigins) {
+            renderManager.setRenderPosition(x, y, z);
+            return;
+        }
+
+        Vector3d camera = CapturedRenderingState.INSTANCE.getCameraPosition();
+        renderManager.setRenderPosition(camera.x, camera.y, camera.z);
+        TileEntityRendererDispatcher.staticPlayerX = camera.x;
+        TileEntityRendererDispatcher.staticPlayerY = camera.y;
+        TileEntityRendererDispatcher.staticPlayerZ = camera.z;
+    }
+
+    @Inject(method = "renderEntities", at = @At("RETURN"))
+    private void celeritas$restoreShadowRenderOriginAtReturn(Entity renderViewEntity, ICamera camera,
+            float partialTicks, CallbackInfo ci) {
+        this.celeritas$restoreShadowRenderOrigin(renderViewEntity, partialTicks);
+    }
+
+    @Unique
+    private void celeritas$restoreShadowRenderOrigin(Entity renderViewEntity, float partialTicks) {
+        if (!CommonShadowRenderer.ACTIVE || !CeleritasVintage.options().advanced.useRenderedCameraShadowOrigins) {
+            return;
+        }
+
+        double x = renderViewEntity.lastTickPosX
+                + (renderViewEntity.posX - renderViewEntity.lastTickPosX) * partialTicks;
+        double y = renderViewEntity.lastTickPosY
+                + (renderViewEntity.posY - renderViewEntity.lastTickPosY) * partialTicks;
+        double z = renderViewEntity.lastTickPosZ
+                + (renderViewEntity.posZ - renderViewEntity.lastTickPosZ) * partialTicks;
+        this.renderManager.setRenderPosition(x, y, z);
+        TileEntityRendererDispatcher.staticPlayerX = x;
+        TileEntityRendererDispatcher.staticPlayerY = y;
+        TileEntityRendererDispatcher.staticPlayerZ = z;
     }
 
     /**
@@ -632,7 +674,17 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                     }
                     this.celeritas$prepareEntityLightmapCoordinates(entity, attenuateEntitySkyLight, partialTicks);
                     celeritas$recordEntityDraw(entity, shadowPass);
-                    this.renderManager.renderEntityStatic(entity, partialTicks, false);
+                    boolean maskShadowPlayerColor = shadowPass && entity == renderViewEntity;
+                    if (maskShadowPlayerColor) {
+                        GlStateManager.colorMask(false, false, false, false);
+                    }
+                    try {
+                        this.renderManager.renderEntityStatic(entity, partialTicks, false);
+                    } finally {
+                        if (maskShadowPlayerColor) {
+                            GlStateManager.colorMask(true, true, true, true);
+                        }
+                    }
 
                     if (this.isOutlineActive(entity, renderViewEntity, camera))
                     {

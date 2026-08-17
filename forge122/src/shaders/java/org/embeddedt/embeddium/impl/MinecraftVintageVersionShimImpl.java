@@ -519,11 +519,7 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
 
     @Override
     public Matrix4f getShadowModelView(float sunPathRotation, float intervalSize) {
-        if (CommonShadowRenderer.MODELVIEW != null) {
-            return new Matrix4f(CommonShadowRenderer.MODELVIEW);
-        }
-
-        return VintageShadowRenderer.createModelView(0.0F, intervalSize, sunPathRotation, getUnshiftedCameraPosition());
+        return VintageShadowRenderer.createModelView(CommonShadowRenderer.getShadowAngle(), intervalSize, sunPathRotation, getUnshiftedCameraPosition());
     }
 
     @Override

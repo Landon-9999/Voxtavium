@@ -1,8 +1,11 @@
 package org.taumc.celeritas.mixin.shaders;
 
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.IrisConstants;
 import net.irisshaders.iris.IrisVintage;
+import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.compat.dh.DistantHorizonsEventBridge;
+import net.irisshaders.iris.pathways.VintageHandRenderer;
 import net.irisshaders.iris.pipeline.CommonIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
@@ -12,16 +15,20 @@ import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.uniforms.IrisTimeUniforms;
 import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.ItemRenderer;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.WorldProvider;
 import net.minecraftforge.client.IRenderHandler;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
+import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 import org.lwjgl.BufferUtils;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,17 +38,24 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 import java.nio.FloatBuffer;
 import java.lang.reflect.Method;
 
 @Mixin(EntityRenderer.class)
-public class MixinEntityRenderer_Shaders {
+public abstract class MixinEntityRenderer_Shaders {
     @Unique
     private static Method iris$glGetFloat;
 
     @Shadow
     public Minecraft mc;
+
+    @Shadow
+    private boolean renderHand;
+
+    @Invoker("renderHand")
+    protected abstract void iris$invokeRenderHand(float partialTicks, int pass);
 
     @Unique
     private WorldRenderingPipeline iris$pipeline;
@@ -50,13 +64,28 @@ public class MixinEntityRenderer_Shaders {
     private boolean iris$handBridgeActive;
 
     @Unique
+    private boolean iris$handProjectionActive;
+
+    @Unique
+    private boolean iris$automaticHandPhase;
+
+    @Unique
     private boolean iris$weatherBridgeActive;
 
     @Unique
     private final FloatBuffer iris$modelViewBuffer = BufferUtils.createFloatBuffer(16);
 
     @Unique
+    private final FloatBuffer iris$handProjectionBuffer = BufferUtils.createFloatBuffer(16);
+
+    @Unique
     private final Matrix4f iris$projectionMatrix = new Matrix4f();
+
+    @Unique
+    private final Matrix4f iris$handProjectionMatrix = new Matrix4f();
+
+    @Unique
+    private final Matrix4f iris$handDepthScaleMatrix = new Matrix4f().scaling(1.0F, 1.0F, IrisConstants.DEPTH);
 
     @Unique
     private final Matrix4f iris$modelViewMatrix = new Matrix4f();
@@ -78,11 +107,30 @@ public class MixinEntityRenderer_Shaders {
         double baseX = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partialTicks;
         double baseY = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partialTicks;
         double baseZ = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks;
-        CapturedRenderingState.INSTANCE.setCameraPosition(baseX, baseY + camera.getEyeHeight(), baseZ);
-        DistantHorizonsEventBridge.setCameraEyeHeight(camera.getEyeHeight());
+        Vec3d cameraPosition = ActiveRenderInfo.projectViewFromEntity(camera, partialTicks);
+        CapturedRenderingState.INSTANCE.setCameraPosition(cameraPosition.x, cameraPosition.y, cameraPosition.z);
+        float renderedCameraOffsetX = (float) (cameraPosition.x - baseX);
+        float renderedCameraOffsetY = (float) (cameraPosition.y - baseY);
+        float renderedCameraOffsetZ = (float) (cameraPosition.z - baseZ);
+        boolean useRenderedCameraNormalization = CeleritasVintage.options().advanced.useRenderedCameraMatrixNormalization;
+        if (useRenderedCameraNormalization || this.mc.gameSettings.thirdPersonView > 0) {
+            DistantHorizonsEventBridge.setCameraOffset(
+                    renderedCameraOffsetX,
+                    renderedCameraOffsetY,
+                    renderedCameraOffsetZ);
+        } else {
+            DistantHorizonsEventBridge.setCameraOffset(0.0F, camera.getEyeHeight(), 0.0F);
+        }
 
-        this.iris$inverseModelViewMatrix.set(modelView).invert()
-                .transformPosition(this.iris$cameraOffset.set(0.0F, 0.0F, 0.0F));
+        if (useRenderedCameraNormalization) {
+            this.iris$cameraOffset.set(
+                    renderedCameraOffsetX,
+                    renderedCameraOffsetY,
+                    renderedCameraOffsetZ);
+        } else {
+            this.iris$inverseModelViewMatrix.set(modelView).invert()
+                    .transformPosition(this.iris$cameraOffset.set(0.0F, 0.0F, 0.0F));
+        }
 
         if (Float.isFinite(this.iris$cameraOffset.x)
                 && Float.isFinite(this.iris$cameraOffset.y)
@@ -104,6 +152,29 @@ public class MixinEntityRenderer_Shaders {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Unable to capture the OpenGL camera matrices", e);
         }
+    }
+
+    @Unique
+    private void iris$pushHandProjection() {
+        this.iris$handProjectionBuffer.clear();
+        iris$getFloatMatrix(2983, this.iris$handProjectionBuffer);
+        this.iris$handProjectionMatrix.set(this.iris$handProjectionBuffer)
+                .mulLocal(this.iris$handDepthScaleMatrix);
+        this.iris$handProjectionBuffer.clear();
+        this.iris$handProjectionMatrix.get(this.iris$handProjectionBuffer);
+
+        GlStateManager.matrixMode(5889);
+        GlStateManager.pushMatrix();
+        GlStateManager.loadIdentity();
+        GlStateManager.multMatrix(this.iris$handProjectionBuffer);
+        GlStateManager.matrixMode(5888);
+    }
+
+    @Unique
+    private void iris$popHandProjection() {
+        GlStateManager.matrixMode(5889);
+        GlStateManager.popMatrix();
+        GlStateManager.matrixMode(5888);
     }
 
     @Unique
@@ -212,6 +283,27 @@ public class MixinEntityRenderer_Shaders {
     private void iris$beginTranslucentStageBeforeParticles(int pass, float partialTicks, long finishTimeNano,
             CallbackInfo ci) {
         if (pass == 2 && this.iris$pipeline != null) {
+            if (this.iris$pipeline instanceof VintageIrisRenderingPipeline vintagePipeline
+                    && vintagePipeline.usesSplitHandRendering()) {
+                vintagePipeline.beginHand();
+                if (this.renderHand) {
+                    GlStateManager.matrixMode(5889);
+                    GlStateManager.pushMatrix();
+                    GlStateManager.matrixMode(5888);
+                    GlStateManager.pushMatrix();
+                    VintageHandRenderer.setPhase(VintageHandRenderer.Phase.SOLID);
+                    try {
+                        this.iris$invokeRenderHand(partialTicks, pass);
+                    } finally {
+                        VintageHandRenderer.clearPhase();
+                        GlStateManager.matrixMode(5888);
+                        GlStateManager.popMatrix();
+                        GlStateManager.matrixMode(5889);
+                        GlStateManager.popMatrix();
+                        GlStateManager.matrixMode(5888);
+                    }
+                }
+            }
             this.iris$pipeline.beginTranslucents();
         }
     }
@@ -229,6 +321,7 @@ public class MixinEntityRenderer_Shaders {
             return;
         }
 
+        DHCompat.checkFrame();
         DistantHorizonsEventBridge.reloadIfPending();
 
         if (!this.iris$areShadersActive()) {
@@ -284,21 +377,53 @@ public class MixinEntityRenderer_Shaders {
     @Inject(method = "renderHand(FI)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItemInFirstPerson(F)V"))
     private void iris$beginHandShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
         VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
-        this.iris$handBridgeActive = pipeline != null && pipeline.beginVintageHandRendering();
+        if (pipeline == null) {
+            return;
+        }
+
+        VintageHandRenderer.Phase phase = VintageHandRenderer.getPhase();
+        if (phase == VintageHandRenderer.Phase.NONE) {
+            phase = pipeline.usesSplitHandRendering()
+                    ? VintageHandRenderer.Phase.TRANSLUCENT
+                    : VintageHandRenderer.Phase.LEGACY;
+            VintageHandRenderer.setPhase(phase);
+            this.iris$automaticHandPhase = true;
+        }
+
+        this.iris$handBridgeActive = pipeline.beginVintageHandRendering(phase);
+        if (this.iris$handBridgeActive && CeleritasVintage.options().advanced.useShaderHandDepth) {
+            this.iris$pushHandProjection();
+            this.iris$handProjectionActive = true;
+        }
     }
 
     @Inject(method = "renderHand(FI)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItemInFirstPerson(F)V", shift = At.Shift.AFTER))
     private void iris$endHandShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
-        if (!this.iris$handBridgeActive) {
-            return;
+        if (this.iris$handBridgeActive) {
+            VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
+            if (pipeline != null) {
+                pipeline.endVintageHandRendering();
+            }
+
+            if (this.iris$handProjectionActive) {
+                this.iris$popHandProjection();
+                this.iris$handProjectionActive = false;
+            }
         }
 
-        VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
-        if (pipeline != null) {
-            pipeline.endVintageHandRendering();
+        if (this.iris$automaticHandPhase) {
+            VintageHandRenderer.clearPhase();
+            this.iris$automaticHandPhase = false;
         }
-
         this.iris$handBridgeActive = false;
+    }
+
+    @Redirect(method = "renderHand(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/ItemRenderer;renderOverlays(F)V"))
+    private void iris$renderOverlaysOnce(ItemRenderer itemRenderer, float partialTicks) {
+        if (VintageHandRenderer.getPhase() != VintageHandRenderer.Phase.SOLID) {
+            itemRenderer.renderOverlays(partialTicks);
+        }
     }
 
     @Redirect(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",

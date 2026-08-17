@@ -205,10 +205,10 @@ public class IrisSamplers {
 
 	public static void addLevelSamplers(SamplerHolder samplers, WorldRenderingPipeline pipeline, MCAbstractTexture whitePixel, boolean hasTexture, boolean hasLightmap, boolean hasOverlay) {
 		if (hasTexture) {
-			samplers.addExternalSampler(ALBEDO_TEXTURE_UNIT, "tex", "texture", "gtexture");
+			samplers.addExternalSampler(ALBEDO_TEXTURE_UNIT, "tex", "texture", "gtexture", "iris_renamed_texture");
 		} else {
 			// TODO: Rebind unbound sampler IDs instead of hardcoding a list...
-			samplers.addDynamicSampler(whitePixel::getId, "tex", "texture", "gtexture",
+			samplers.addDynamicSampler(whitePixel::getId, "tex", "texture", "gtexture", "iris_renamed_texture",
 				"gcolor", "colortex0");
 		}
 

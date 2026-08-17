@@ -120,7 +120,7 @@ public abstract class CommonShadowRenderer {
 		}
 	}
 
-    protected static float getShadowAngle() {
+    public static float getShadowAngle() {
 		float shadowAngle = getSunAngle();
 
 		if (!CelestialUniforms.isDay()) {

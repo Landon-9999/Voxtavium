@@ -44,7 +44,7 @@ public final class DHTerrainTransformer {
             translationUnit.injectFunction("uniform mat4 iris_ModelViewMatrix;");
             translationUnit.injectFunction("vec4 getVertexPosition() { return vec4(modelOffset + _vert_position, 1.0); }");
             translationUnit.replaceExpression("gl_Vertex", "getVertexPosition()");
-            injectVertexState(translationUnit);
+            injectVertexState(translationUnit, parameters);
         } else {
             translationUnit.injectVariable("uniform mat4 iris_ModelViewMatrix;");
             translationUnit.injectVariable("uniform mat4 iris_ProjectionMatrix;");
@@ -54,7 +54,7 @@ public final class DHTerrainTransformer {
         ShaderTransformer.applyIntelHd4000Workaround(translationUnit);
     }
 
-    private static void injectVertexState(Transformer translationUnit) {
+    private static void injectVertexState(Transformer translationUnit, DHParameters parameters) {
         translationUnit.injectVariable("vec3 _vert_position;");
         translationUnit.injectVariable("vec2 _vert_tex_light_coord;");
         translationUnit.injectVariable("int dhMaterialId;");
@@ -62,8 +62,14 @@ public final class DHTerrainTransformer {
         translationUnit.injectVariable("vec3 _vert_normal;");
         translationUnit.injectVariable("uniform float mircoOffset;");
         translationUnit.injectVariable("uniform vec3 modelOffset;");
+        if (parameters.normalizeLegacyWaterTint) {
+            translationUnit.injectVariable("uniform vec3 dhWaterColorScale;");
+        }
         translationUnit.injectVariable("const vec3 irisNormals[6] = vec3[](vec3(0.0, -1.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, -1.0), vec3(0.0, 0.0, 1.0), vec3(-1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0));");
-        translationUnit.injectFunction("""
+        String waterTintNormalization = parameters.normalizeLegacyWaterTint
+                ? "_vert_color.rgb = dhMaterialId == 12 ? clamp(iris_color.rgb / dhWaterColorScale, 0.0, 1.0) : iris_color.rgb;"
+                : "";
+        translationUnit.injectFunction(("""
                 void _vert_init() {
                     uint meta = vPosition.a;
                     uint micro = (meta & 0xFF00u) >> 8u;
@@ -79,8 +85,9 @@ public final class DHTerrainTransformer {
                     dhMaterialId = int(irisExtra.x);
                     _vert_tex_light_coord = vec2((float(lights / 16u) + 0.5) / 16.0, (mod(float(lights), 16.0) + 0.5) / 16.0);
                     _vert_color = iris_color;
+                    %s
                 }
-                """);
+                """).formatted(waterTintNormalization));
         ShaderTransformer.addIfNotExists(translationUnit, "vPosition", "layout(location = 0) in uvec4 vPosition;");
         ShaderTransformer.addIfNotExists(translationUnit, "iris_color", "layout(location = 1) in vec4 iris_color;");
         ShaderTransformer.addIfNotExists(translationUnit, "irisExtra", "layout(location = 2) in uvec4 irisExtra;");

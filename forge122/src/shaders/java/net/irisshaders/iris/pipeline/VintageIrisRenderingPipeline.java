@@ -4,7 +4,9 @@ import com.google.common.primitives.Ints;
 import com.google.common.collect.ImmutableSet;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
 import net.irisshaders.iris.gl.blending.AlphaTest;
+import net.irisshaders.iris.gl.blending.AlphaTests;
 import net.irisshaders.iris.gl.blending.BufferBlendOverride;
+import net.irisshaders.iris.gl.blending.VintageAlphaTestStorage;
 import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.program.Program;
@@ -13,6 +15,8 @@ import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.gl.state.FogMode;
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
 import net.irisshaders.iris.layer.GbufferPrograms;
+import net.irisshaders.iris.pathways.VintageHandRenderer;
+import net.irisshaders.iris.pipeline.foss_transform.TransformPatcherBridge;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.loading.ProgramId;
@@ -108,6 +112,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private BlendModeOverride vintageEntityBlendOverride;
     private List<BufferBlendOverride> vintageEntityBufferBlendOverrides = Collections.emptyList();
     private boolean vintageEntityRenderingActive;
+
     private int vintageEntityCustomUniformFrame = -1;
 
     @Nullable
@@ -199,6 +204,13 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private boolean vintageBeaconBeamBridgeLogged;
 
     @Nullable
+    private VintageStageProgram vintageHandSolidProgram;
+    @Nullable
+    private VintageStageProgram vintageHandTranslucentProgram;
+    @Nullable
+    private VintageStageProgram vintageActiveHandProgram;
+
+    @Nullable
     private Program vintageHandCompatProgram;
     @Nullable
     private GlFramebuffer vintageHandCompatFramebufferBeforeTranslucent;
@@ -241,9 +253,39 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.createVintageShadowProgram(ProgramId.ShadowBlock);
         this.createVintageParticleCompatibilityProgram();
         this.createVintageBeaconBeamProgram();
-        this.createVintageHandCompatibilityProgram();
+        if (CeleritasVintage.options().advanced.useShaderHandDepth) {
+            this.vintageHandSolidProgram = this.celeritas$createVintageStageProgram(
+                    ProgramId.Hand, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA);
+            this.vintageHandTranslucentProgram = this.celeritas$createVintageStageProgram(
+                    ProgramId.HandWater, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA);
+        }
+        if (!this.usesSplitHandRendering()) {
+            this.celeritas$deleteVintageStage(this.vintageHandSolidProgram);
+            this.celeritas$deleteVintageStage(this.vintageHandTranslucentProgram);
+            this.vintageHandSolidProgram = null;
+            this.vintageHandTranslucentProgram = null;
+            this.createVintageHandCompatibilityProgram();
+        }
         this.createVintageLineProgram();
         this.vintageEntityFallbackFramebuffer = this.renderTargets.createGbufferFramebuffer(this.flippedAfterPrepare, new int[] {0});
+    }
+
+    @Override
+    public void onSetShaderTexture(int id) {
+        if (CeleritasVintage.options().advanced.enablePbrTerrainTextures) {
+            super.onSetShaderTexture(id);
+            return;
+        }
+
+        PBRTextureHolder defaultPbrTextures = PBRTextureManager.INSTANCE.getHolder(0);
+        if (this.currentPbrTextureHolder == defaultPbrTextures) {
+            return;
+        }
+
+        this.currentPbrTextureHolder = defaultPbrTextures;
+        this.currentNormalTexture = defaultPbrTextures.normalTexture().getId();
+        this.currentSpecularTexture = defaultPbrTextures.specularTexture().getId();
+        PBRTextureManager.notifyPBRTexturesChanged();
     }
 
     @Nullable
@@ -272,6 +314,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     @Nullable
     private VintageStageProgram celeritas$createVintageStageProgram(ProgramId programId, FogMode fogMode,
             boolean hasTexture, boolean hasLightmap) {
+        return this.celeritas$createVintageStageProgram(programId, fogMode, hasTexture, hasLightmap, AlphaTest.ALWAYS);
+    }
+
+    @Nullable
+    private VintageStageProgram celeritas$createVintageStageProgram(ProgramId programId, FogMode fogMode,
+            boolean hasTexture, boolean hasLightmap, AlphaTest fallbackAlpha) {
         ProgramSource source = this.resolver.resolve(programId).orElse(null);
         if (source == null || !source.isValid()) {
             return null;
@@ -279,11 +327,18 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program program = null;
         try {
+            String fragmentSource = celeritas$normalizeVintageShaderSource(
+                    source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT);
+            fragmentSource = TransformPatcherBridge.patchAlphaTest(
+                    fragmentSource,
+                    source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha));
+            String vertexSource = celeritas$normalizeVintageShaderSource(
+                    source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX);
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName(),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX),
+                    vertexSource,
                     celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT),
+                    fragmentSource,
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
 
             CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, fogMode);
@@ -359,11 +414,18 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         }
 
         try {
+            String fragmentSource = celeritas$normalizeVintageShaderSource(
+                    source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT);
+            if (CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
+                fragmentSource = TransformPatcherBridge.patchAlphaTest(
+                        fragmentSource,
+                        source.getDirectives().getAlphaTestOverride().orElse(AlphaTests.ONE_TENTH_ALPHA));
+            }
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName(),
                     celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX),
                     celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT),
+                    fragmentSource,
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
 
             CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, FogMode.PER_VERTEX);
@@ -660,10 +722,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     private void createVintageHandCompatibilityProgram() {
         ProgramSource source = this.resolver.resolve(ProgramId.HandWater).orElse(null);
-        boolean usingHandWaterSource = source != null && source.isValid();
-        if (source == null || !source.isValid()) {
-            source = this.resolver.resolve(ProgramId.Hand).orElse(null);
-        }
+        boolean usingHandWaterSource = this.resolver.has(ProgramId.HandWater);
 
         if (source == null || !source.isValid()) {
             return;
@@ -839,6 +898,18 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private void celeritas$restoreBlendOverrides(@Nullable BlendModeOverride blendOverride, List<BufferBlendOverride> bufferBlendOverrides) {
         if (blendOverride != null || !bufferBlendOverrides.isEmpty()) {
             BlendModeOverride.restore();
+        }
+    }
+
+    private void celeritas$applySourceAlphaTestOverride() {
+        if (CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
+            VintageAlphaTestStorage.overrideOff();
+        }
+    }
+
+    private void celeritas$restoreSourceAlphaTest() {
+        if (CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
+            VintageAlphaTestStorage.restore();
         }
     }
 
@@ -1164,6 +1235,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         GbufferPrograms.beginEntities();
         GbufferPrograms.runPhaseChangeNotifier();
         this.celeritas$applyBlendOverrides(this.vintageEntityBlendOverride, this.vintageEntityBufferBlendOverrides);
+        this.celeritas$applySourceAlphaTestOverride();
 
         this.vintageEntityProgram.use();
         this.bindVintageEntityLightmap();
@@ -1328,6 +1400,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         } else if (this.vintageEntityRenderingActive) {
             this.celeritas$restoreBlendOverrides(this.vintageEntityBlendOverride,
                     this.vintageEntityBufferBlendOverrides);
+            this.celeritas$restoreSourceAlphaTest();
         }
     }
 
@@ -1356,6 +1429,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             this.vintageEntityFramebuffer.bind();
             this.celeritas$applyBlendOverrides(this.vintageEntityBlendOverride,
                     this.vintageEntityBufferBlendOverrides);
+            this.celeritas$applySourceAlphaTestOverride();
             this.vintageEntityProgram.use();
             this.bindVintageEntityLightmap();
             this.celeritas$pushVintageEntityCustomUniforms(this.vintageEntityProgram, false);
@@ -1564,7 +1638,40 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.bindDefault();
     }
 
-    public boolean beginVintageHandRendering() {
+    public boolean usesSplitHandRendering() {
+        return this.vintageHandSolidProgram != null && this.vintageHandTranslucentProgram != null;
+    }
+
+    public boolean beginVintageHandRendering(VintageHandRenderer.Phase phase) {
+        if (!this.vintageHandCompatBridgeLogged) {
+            IRIS_LOGGER.info(this.usesSplitHandRendering()
+                    ? "Using split solid and translucent first-person hand programs on 1.12."
+                    : "Using the 1.12 legacy first-person hand compatibility shader bridge.");
+            this.vintageHandCompatBridgeLogged = true;
+        }
+
+        if (this.usesSplitHandRendering()) {
+            VintageStageProgram program = phase == VintageHandRenderer.Phase.SOLID
+                    ? this.vintageHandSolidProgram
+                    : phase == VintageHandRenderer.Phase.TRANSLUCENT
+                            ? this.vintageHandTranslucentProgram
+                            : null;
+            if (program == null) {
+                return false;
+            }
+            this.removePhaseIfNeeded();
+            WorldRenderingPhase worldPhase = phase == VintageHandRenderer.Phase.SOLID
+                    ? WorldRenderingPhase.HAND_SOLID
+                    : WorldRenderingPhase.HAND_TRANSLUCENT;
+            if (!this.celeritas$bindVintageStage(program, worldPhase)) {
+                return false;
+            }
+            this.celeritas$applySourceAlphaTestOverride();
+            this.vintageActiveHandProgram = program;
+            this.celeritas$prepareVintageHandDepthState();
+            return true;
+        }
+
         if (this.vintageHandCompatProgram == null) {
             return false;
         }
@@ -1572,14 +1679,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         GlFramebuffer framebuffer = this.isBeforeTranslucent
                 ? this.vintageHandCompatFramebufferBeforeTranslucent
                 : this.vintageHandCompatFramebufferAfterTranslucent;
-
         if (framebuffer == null) {
             return false;
-        }
-
-        if (!this.vintageHandCompatBridgeLogged) {
-            IRIS_LOGGER.info("Using the 1.12 legacy first-person hand compatibility shader bridge.");
-            this.vintageHandCompatBridgeLogged = true;
         }
 
         this.beginHand();
@@ -1587,6 +1688,15 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         framebuffer.bind();
         this.setPhase(this.isBeforeTranslucent ? WorldRenderingPhase.HAND_SOLID : WorldRenderingPhase.HAND_TRANSLUCENT);
         GbufferPrograms.runPhaseChangeNotifier();
+        this.celeritas$applyBlendOverrides(this.vintageHandCompatBlendOverride, this.vintageHandCompatBufferBlendOverrides);
+        this.vintageHandCompatProgram.use();
+        this.bindVintageEntityLightmap();
+        this.vintageHandCompatRenderingActive = true;
+        this.celeritas$prepareVintageHandDepthState();
+        return true;
+    }
+
+    private void celeritas$prepareVintageHandDepthState() {
         GlStateManager.colorMask(true, true, true, true);
         GlStateManager.depthMask(true);
         GlStateManager.enableDepth();
@@ -1594,14 +1704,19 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         GL11.glDepthMask(true);
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         GL11.glDepthFunc(GL11.GL_LEQUAL);
-        this.celeritas$applyBlendOverrides(this.vintageHandCompatBlendOverride, this.vintageHandCompatBufferBlendOverrides);
-        this.vintageHandCompatProgram.use();
-        this.bindVintageEntityLightmap();
-        this.vintageHandCompatRenderingActive = true;
-        return true;
     }
 
     public void endVintageHandRendering() {
+        if (this.vintageActiveHandProgram != null) {
+            this.celeritas$unbindVintageStage(this.vintageActiveHandProgram);
+            this.celeritas$restoreSourceAlphaTest();
+            this.vintageActiveHandProgram = null;
+            this.setPhase(WorldRenderingPhase.NONE);
+            GbufferPrograms.runPhaseChangeNotifier();
+            this.bindDefault();
+            return;
+        }
+
         if (!this.vintageHandCompatRenderingActive) {
             return;
         }
@@ -1752,6 +1867,17 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             }
         }
 
+        if (this.vintageActiveHandProgram != null) {
+            GlFramebuffer framebuffer = this.isBeforeTranslucent
+                    ? this.vintageActiveHandProgram.framebufferBeforeTranslucent
+                    : this.vintageActiveHandProgram.framebufferAfterTranslucent;
+            framebuffer.bind();
+            this.vintageActiveHandProgram.program.use();
+            this.bindVintageEntityLightmap();
+            this.customUniforms.push(this.vintageActiveHandProgram.program);
+            return;
+        }
+
         if (this.vintageHandCompatRenderingActive) {
             GlFramebuffer framebuffer = this.isBeforeTranslucent
                     ? this.vintageHandCompatFramebufferBeforeTranslucent
@@ -1809,6 +1935,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program.unbind();
         this.celeritas$restoreBlendOverrides(this.vintageEntityBlendOverride, this.vintageEntityBufferBlendOverrides);
+        this.celeritas$restoreSourceAlphaTest();
 
         GbufferPrograms.endEntities();
         GbufferPrograms.runPhaseChangeNotifier();
@@ -1857,10 +1984,15 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.celeritas$deleteVintageStage(this.vintageSkyTexturedProgram);
         this.celeritas$deleteVintageStage(this.vintageCloudProgram);
         this.celeritas$deleteVintageStage(this.vintageWeatherProgram);
+        this.celeritas$deleteVintageStage(this.vintageHandSolidProgram);
+        this.celeritas$deleteVintageStage(this.vintageHandTranslucentProgram);
         this.vintageSkyBasicProgram = null;
         this.vintageSkyTexturedProgram = null;
         this.vintageCloudProgram = null;
         this.vintageWeatherProgram = null;
+        this.vintageHandSolidProgram = null;
+        this.vintageHandTranslucentProgram = null;
+        this.vintageActiveHandProgram = null;
 
         if (this.vintageEntityProgram != null) {
             this.vintageEntityProgram.delete();

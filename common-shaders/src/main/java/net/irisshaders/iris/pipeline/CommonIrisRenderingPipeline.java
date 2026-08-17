@@ -17,6 +17,7 @@ import net.irisshaders.iris.gl.program.ComputeProgram;
 import net.irisshaders.iris.gl.program.ProgramBuilder;
 import net.irisshaders.iris.gl.program.ProgramImages;
 import net.irisshaders.iris.gl.program.ProgramSamplers;
+import net.irisshaders.iris.gl.program.ProgramUniforms;
 import net.irisshaders.iris.gl.sampler.SamplerHolder;
 import net.irisshaders.iris.gl.sampler.SamplerLimits;
 import net.irisshaders.iris.gl.shader.ShaderCompileException;
@@ -402,6 +403,10 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
     public CustomUniforms getCustomUniforms() {
         return customUniforms;
+    }
+
+    public void addDHCommonUniforms(ProgramUniforms.Builder uniforms, FogMode fogMode) {
+        CommonUniforms.addCommonUniforms(uniforms, pack.getIdMap(), packDirectives, updateNotifier, fogMode);
     }
 
     public GlFramebuffer createDHFramebuffer(ProgramSource sources, boolean trans) {

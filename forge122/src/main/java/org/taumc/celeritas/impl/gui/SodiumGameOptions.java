@@ -161,9 +161,15 @@ public class SodiumGameOptions {
         public boolean useEntityShaderStateCache = true;
         public boolean enablePbrTerrainTextures = true;
         public boolean useShadowFrustumCache = true;
+        public boolean useRenderedCameraShadowOrigins = true;
+        public boolean useRenderedCameraMatrixNormalization = true;
+        public boolean useShadowCameraSnapping = true;
+        public boolean useModernShadowDepthRange = true;
         public boolean useBiomeIdCache = true;
         public boolean useRLFoliageCompatibility = true;
         public boolean useDistantHorizonsCompatibility = true;
+        public boolean useShaderHandDepth = true;
+        public boolean useSourceShaderAlphaTest = true;
         public boolean useCpuCameraMatrices = false;
 
         public static int clampCpuRenderAheadLimit(int value) {

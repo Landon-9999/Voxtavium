@@ -35,7 +35,6 @@ import net.irisshaders.iris.pipeline.foss_transform.TransformPatcherBridge;
 import net.irisshaders.iris.pipeline.transform.ShaderPrinter;
 import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
-import net.irisshaders.iris.uniforms.CommonUniforms;
 import net.irisshaders.iris.uniforms.builtin.BuiltinReplacementUniforms;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import org.embeddedt.embeddium.impl.gl.shader.GlShader;
@@ -125,7 +124,7 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 		blend = override;
 		ProgramUniforms.Builder uniformBuilder = ProgramUniforms.builder(name, id);
 		ProgramSamplers.Builder samplerBuilder = ProgramSamplers.builder(id, IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
-		CommonUniforms.addDynamicUniforms(uniformBuilder, FogMode.PER_VERTEX);
+		pipeline.addDHCommonUniforms(uniformBuilder, FogMode.PER_VERTEX);
 		customUniforms.assignTo(uniformBuilder);
 		BuiltinReplacementUniforms.addBuiltinReplacementUniforms(uniformBuilder);
 		ProgramImages.Builder builder = ProgramImages.builder(id);

@@ -374,7 +374,10 @@ public class IrisVintage implements CeleritasShaderVersionService {
     }
 
     public static NamespacedId getCurrentDimension() {
-        WorldClient world = Minecraft.getMinecraft().world;
+        return getDimensionId(Minecraft.getMinecraft().world);
+    }
+
+    public static NamespacedId getDimensionId(WorldClient world) {
         if (world == null) {
             return DimensionId.OVERWORLD;
         }

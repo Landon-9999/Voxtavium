@@ -9,11 +9,17 @@ import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.util.ResourceLocation;
+import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.compat.entityculling.EntityCullingTileEntityFilter;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -60,6 +66,14 @@ public abstract class EntityCullingRenderLibMixin {
 
     @Unique
     private int celeritas$entityBridgeDepth;
+
+    @Unique
+    private boolean celeritas$shadowEntityBatchStatePrepared;
+
+    @Inject(method = "renderEntities(F)V", at = @At("HEAD"), remap = false, require = 0)
+    private void celeritas$beginShadowEntityBatch(float partialTicks, CallbackInfo ci) {
+        this.celeritas$shadowEntityBatchStatePrepared = false;
+    }
 
     @Inject(method = "preRenderEntity", at = @At("HEAD"), remap = false, require = 0)
     private void celeritas$prepareEntityShaderBridge(Entity entity, CallbackInfo ci) {
@@ -112,6 +126,13 @@ public abstract class EntityCullingRenderLibMixin {
             return false;
         }
 
+        if (CommonShadowRenderer.ACTIVE) {
+            boolean cacheBatchState = CeleritasVintage.options().advanced.useEntityShaderStateCache;
+            this.celeritas$prepareShadowEntityRenderState(
+                    !cacheBatchState || !this.celeritas$shadowEntityBatchStatePrepared);
+            this.celeritas$shadowEntityBatchStatePrepared = true;
+        }
+
         if (this.celeritas$entityBridgeDepth > 0) {
             this.celeritas$entityBridgeDepth++;
             if (this.celeritas$entityShaderActive) {
@@ -141,6 +162,51 @@ public abstract class EntityCullingRenderLibMixin {
         return true;
     }
 
+    @Unique
+    private void celeritas$prepareShadowEntityRenderState(boolean resetVertexInputs) {
+        GlStateManager.colorMask(true, true, true, true);
+        GlStateManager.depthMask(true);
+        GlStateManager.enableDepth();
+        GlStateManager.depthFunc(GL11.GL_LEQUAL);
+        GlStateManager.enableAlpha();
+        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
+        GlStateManager.disableBlend();
+        GlStateManager.disableFog();
+        GlStateManager.disableLighting();
+        GlStateManager.disableColorMaterial();
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+
+        if (resetVertexInputs) {
+            GL30.glBindVertexArray(0);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0);
+
+            OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
+            GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+            OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
+            GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+            OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
+            GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
+            GL11.glDisableClientState(GL11.GL_NORMAL_ARRAY);
+            GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
+
+            for (int attribute = 0; attribute < 16; attribute++) {
+                GL20.glDisableVertexAttribArray(attribute);
+            }
+        }
+
+        GL30.glVertexAttribI3i(11, 0, 0, 0);
+
+        GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+        GlStateManager.enableTexture2D();
+        GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
+        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        GlStateManager.enableTexture2D();
+        GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
     @Inject(method = "postRenderEntity", at = @At("HEAD"), remap = false, require = 0)
     private void celeritas$endEntityShaderBridge(CallbackInfo ci) {
         boolean bridgeStarted = !this.celeritas$entityBridgeFrames.isEmpty()
@@ -149,6 +215,14 @@ public abstract class EntityCullingRenderLibMixin {
         if (bridgeStarted) {
             this.celeritas$stopEntityShaderBridge();
         }
+    }
+
+    @Inject(method = "renderEntities(F)V", at = @At("RETURN"), remap = false, require = 0)
+    private void celeritas$finishShadowEntityBatch(float partialTicks, CallbackInfo ci) {
+        if (CommonShadowRenderer.ACTIVE) {
+            this.celeritas$prepareShadowEntityRenderState(true);
+        }
+        this.celeritas$shadowEntityBatchStatePrepared = false;
     }
 
     @Unique

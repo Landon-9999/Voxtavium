@@ -15,12 +15,32 @@ import net.irisshaders.iris.pipeline.transform.parameter.VanillaParameters;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
+import org.taumc.glsl.ShaderParser;
+import org.taumc.glsl.Transformer;
 
 import java.util.Map;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public class TransformPatcherBridge {
+
+    public static String patchAlphaTest(String source, AlphaTest alpha) {
+        if (alpha.equals(AlphaTest.ALWAYS)) {
+            return source;
+        }
+
+        var parsedShader = ShaderParser.parseShader(source);
+        var transformer = new Transformer(parsedShader.full());
+        transformer.appendMain(alpha.toExpression(
+                "gl_FragData[0].a",
+                Float.toString(alpha.reference()),
+                ""));
+
+        String[] result = new String[1];
+        String header = ShaderTransformer.getFormattedShader(parsedShader.pre(), "").trim();
+        transformer.mutateTree(tree -> result[0] = ShaderTransformer.getFormattedShader(tree, header));
+        return result[0];
+    }
 
     private static Map<ShaderType, String> transform(String name, Map<ShaderType, String> sources,
                                                      Parameters parameters) {
@@ -46,8 +66,15 @@ public class TransformPatcherBridge {
     public static Map<ShaderType, String> patchDHTerrain(
             String name, Map<ShaderType, String> sources,
             Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
+        return patchDHTerrain(name, sources, textureMap, false);
+    }
+
+    public static Map<ShaderType, String> patchDHTerrain(
+            String name, Map<ShaderType, String> sources,
+            Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap,
+            boolean normalizeLegacyWaterTint) {
         return transform(name, sources,
-                new DHParameters(Patch.DH_TERRAIN, textureMap));
+                new DHParameters(Patch.DH_TERRAIN, textureMap, normalizeLegacyWaterTint));
     }
 
 
@@ -55,7 +82,7 @@ public class TransformPatcherBridge {
             String name, Map<ShaderType, String> sources,
             Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
         return transform(name, sources,
-                new DHParameters(Patch.DH_GENERIC, textureMap));
+                new DHParameters(Patch.DH_GENERIC, textureMap, false));
     }
 
     public static Map<ShaderType, String> patchSodium(String name, Map<ShaderType, String> sources,

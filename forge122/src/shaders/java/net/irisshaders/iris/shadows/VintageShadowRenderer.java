@@ -49,6 +49,8 @@ import org.taumc.celeritas.impl.compat.entityculling.EntityCullingTileEntityFilt
 import java.nio.FloatBuffer;
 
 public class VintageShadowRenderer extends CommonShadowRenderer {
+    private static final float MODERN_DEFAULT_NEAR_PLANE = -100.05F;
+    private static final float MODERN_DEFAULT_FAR_PLANE = 156.0F;
     private final CommonIrisRenderingPipeline pipeline;
     private final ShadowCompositeRenderer compositeRenderer;
     private final CelestialUniforms celestialUniforms;
@@ -180,7 +182,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         }
         String distanceInfo;
         String cullingInfo;
-
         if ((this.packCullingState == ShadowCullState.DEFAULT && this.packHasVoxelization)
                 || this.packCullingState == ShadowCullState.DISTANCE) {
             double distance = this.halfPlaneLength * renderMultiplier;
@@ -495,14 +496,32 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
 
     public static Matrix4f createModelView(float shadowAngle, float intervalSize, float sunPathRotation, Vector3d camera) {
         float skyAngle = shadowAngle < 0.25F ? shadowAngle + 0.75F : shadowAngle - 0.25F;
-        return new Matrix4f()
-                .translate(0.0F, 0.0F, -100.0F)
-                .rotateX((float) Math.toRadians(90.0F))
+        Matrix4f modelView = new Matrix4f();
+        if (!CeleritasVintage.options().advanced.useModernShadowDepthRange) {
+            modelView.translate(0.0F, 0.0F, -100.0F);
+        }
+        modelView.rotateX((float) Math.toRadians(90.0F))
                 .rotateZ((float) Math.toRadians(skyAngle * -360.0F))
                 .rotateX((float) Math.toRadians(sunPathRotation));
+
+        if (CeleritasVintage.options().advanced.useShadowCameraSnapping && Math.abs(intervalSize) != 0.0F) {
+            float halfInterval = intervalSize * 0.5F;
+            modelView.translate(
+                    (float) camera.x % intervalSize - halfInterval,
+                    (float) camera.y % intervalSize - halfInterval,
+                    (float) camera.z % intervalSize - halfInterval);
+        }
+
+        return modelView;
     }
 
     public static Matrix4f createOrtho(float halfPlaneLength, float nearPlane, float farPlane) {
+        if (CeleritasVintage.options().advanced.useModernShadowDepthRange
+                && nearPlane == 0.05F
+                && farPlane == 256.0F) {
+            nearPlane = MODERN_DEFAULT_NEAR_PLANE;
+            farPlane = MODERN_DEFAULT_FAR_PLANE;
+        }
         return new Matrix4f(
                 1.0F / halfPlaneLength, 0.0F, 0.0F, 0.0F,
                 0.0F, 1.0F / halfPlaneLength, 0.0F, 0.0F,

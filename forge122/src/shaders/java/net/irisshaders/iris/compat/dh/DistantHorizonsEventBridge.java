@@ -10,7 +10,7 @@ public final class DistantHorizonsEventBridge {
     private static boolean unavailable;
     private static Method configureForWorldRender;
     private static Method reloadIfPending;
-    private static Method setCameraEyeHeight;
+    private static Method setCameraOffset;
 
     private DistantHorizonsEventBridge() {
     }
@@ -27,9 +27,9 @@ public final class DistantHorizonsEventBridge {
         }
     }
 
-    public static void setCameraEyeHeight(float eyeHeight) {
+    public static void setCameraOffset(float x, float y, float z) {
         if (resolve()) {
-            invoke(setCameraEyeHeight, eyeHeight);
+            invoke(setCameraOffset, x, y, z);
         }
     }
 
@@ -46,7 +46,7 @@ public final class DistantHorizonsEventBridge {
             Class<?> events = Class.forName(EVENTS_CLASS, false, DistantHorizonsEventBridge.class.getClassLoader());
             configureForWorldRender = events.getMethod("configureForWorldRender", boolean.class);
             reloadIfPending = events.getMethod("reloadIfPending");
-            setCameraEyeHeight = events.getMethod("setCameraEyeHeight", float.class);
+            setCameraOffset = events.getMethod("setCameraOffset", float.class, float.class, float.class);
             return true;
         } catch (ClassNotFoundException | LinkageError e) {
             unavailable = true;

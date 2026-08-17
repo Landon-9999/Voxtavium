@@ -8,8 +8,9 @@ plugins {
     id("org.taumc.gradle.publishing")
 }
 
-project.version = tau.versioning.version(rootProject.properties["project_base_version"].toString(), rootProject.properties["release_channel"])
-println("Celeritas: ${tau.versioning.version}")
+tau.versioning.version(rootProject.properties["project_base_version"].toString(), rootProject.properties["release_channel"])
+project.version = rootProject.properties["project_version"].toString()
+println("Celeritas: ${project.version}")
 
 //project(":forge1710")
 
@@ -44,7 +45,7 @@ val publishTask = tau.publishing.publish {
 
             accessToken = System.getenv("GITEA_TOKEN")
             repository = "embeddedt/celeritas"
-            tagName = tau.versioning.releaseTag
+            tagName = "release/${project.version}"
         }
     }
 

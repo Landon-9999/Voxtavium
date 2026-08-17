@@ -1,12 +1,23 @@
-## Contribution Guidelines
+# Contribution guidelines
 
-### Developer Certificate of Origin
+## Developer Certificate of Origin
 
-We require contributors to Embeddium to acknowledge they have followed the terms of the [Developer Certificate of Origin](https://github.com/embeddedt/embeddium/blob/dco/DCO.txt) when making contributions. This is a simple mechanism for us to ensure all contributions are appropriately licensed and attributed.
+Contributors to Celeritas must certify their work under the
+[Developer Certificate of Origin](https://developercertificate.org/). Sign each commit with `git commit -s` so it
+contains a `Signed-off-by` line.
 
-When you open a PR, our CI will automatically check if you have previously affirmed the DCO, and if you have not, give you a prompt to read & acknowledge it.
+## Licensing and provenance
 
-### Code Style
+- Release new Celeritas-authored code under GNU LGPL version 3.0.
+- Preserve the copyright, license, and attribution of inherited or third-party files.
+- Use modern Iris as a behavioral reference. Do not copy or port its implementation; write Forge 1.12.2 adapters in
+  Celeritas-owned code.
+- Do not copy, port, vendor, or add dependencies on modern Sodium code or APIs.
+- Record dependency licenses and include required notices before distributing a binary.
+- Give shader, mod, pack, driver, or rendering changes with meaningful regression risk a persistent menu fallback that
+  restores the prior behavior. Do not add a toggle without an implemented consumer.
+
+## Code style
 
 When contributing source code to the project, ensure that you make consistent use of our code style guidelines. These
 guidelines are based on the [Google code style guidelines for Java](https://google.github.io/styleguide/javaguide.html),
@@ -16,13 +27,13 @@ with some minor changes, as described below.
 - Avoid deeply nested conditional logic, and prefer breaking out to separate functions when possible.
     - If you are using more than three levels of indentation, you should likely consider restructuring your code.
     - Branches which are only exceptionally or very rarely taken should remain concise. When this is not possible,
-      prefer breaking out to a new method (where it makes sense) as this helps the compiler better optimize the code.
+      prefer breaking out to a new method when it helps the compiler optimize the code.
 - Use `this` to qualify member and field access, as it avoids some ambiguity in certain contexts.
 
 We also provide these code styles as [EditorConfig](https://editorconfig.org/) files, which most Java IDEs will
 automatically detect and make use of.
 
-#### Unsafe code
+### Unsafe code
 
 There are some additional guidelines for using unsafe code in Java, which are aimed at improving code readability and
 debugging. Most developers will not need to read this section unless they are working with bindings to native libraries.
@@ -36,20 +47,20 @@ debugging. Most developers will not need to read this section unless they are wo
 - The invariants of public methods which expose unsafe operations MUST be documented.
     - An example of a safety invariant would be if passing a null pointer value or invalid array index to a method which
       uses unsafe operations would cause an invalid memory access.
-    - The caller of your method should know exactly what is needed to avoid undefined or invalid behavior. 
+    - The caller of your method should know exactly what is needed to avoid undefined or invalid behavior.
 - The invariants of unsafe methods SHOULD be checked where possible. The use of runtime checking SHOULD be configurable
   at application launch.
     - The typical way to implement these checks is to keep a `private static final boolean CHECKS = /* ... */;` field in
       the class which controls the use of runtime checking.
     - These checks can then be wrapped within an if-statement which allows them to be skipped if runtime error checking
       is disabled. This also allows the compiler to easily optimize them away.
-- When plain integer types are used to store pointers to memory addresses, their variables MUST be prefixed, and a 
+- When plain integer types are used to store pointers to memory addresses, their variables MUST be prefixed, and a
   comment MUST be added to indicate their underlying type.
     - For example, the declaration `int* value;` in C code would be represented as `long pValue; // int*` in Java code.
     - For chains of pointers, multiple prefixes should be used. For example, `char** strings;` in C code would become
       `long ppStrings; // char**` in Java code.
 
-### Pull Requests
+## Pull requests
 
 Your pull request should include a brief description of the changes it makes and link to any open issues which it
 resolves. You should also ensure that your code is well documented where it is non-trivial, and that it follows our code

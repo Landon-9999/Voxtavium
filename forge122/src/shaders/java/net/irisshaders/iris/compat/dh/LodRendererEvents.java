@@ -33,9 +33,11 @@ import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.minecraft.client.renderer.GlStateManager;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL43C;
 
 public class LodRendererEvents {
@@ -45,9 +47,11 @@ public class LodRendererEvents {
 	private static volatile boolean reloadAfterDhInit = false;
 	private static int textureWidth;
 	private static int textureHeight;
-	private static float cameraEyeHeight;
+	private static float cameraOffsetX;
+	private static float cameraOffsetY;
+	private static float cameraOffsetZ;
+	private static boolean alphaTestEnabledBeforeTranslucent;
 	private static final DhApiVec3f correctedModelPos = new DhApiVec3f();
-
 
 	// constructor //
 
@@ -134,8 +138,10 @@ public class LodRendererEvents {
 		}
 	}
 
-	public static void setCameraEyeHeight(float eyeHeight) {
-		cameraEyeHeight = eyeHeight;
+	public static void setCameraOffset(float x, float y, float z) {
+		cameraOffsetX = x;
+		cameraOffsetY = y;
+		cameraOffsetZ = z;
 	}
 
 	private static void setupGenericEvent() {
@@ -211,6 +217,13 @@ public class LodRendererEvents {
 			public void beforeCleanup(DhApiEventParam<DhApiRenderParam> event) {
 					DHCompatInternal instance = getInstance();
 					if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
+						if (event.value.renderPass == EDhApiRenderPass.TRANSPARENT && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+							if (alphaTestEnabledBeforeTranslucent) {
+								GlStateManager.enableAlpha();
+							} else {
+								GlStateManager.disableAlpha();
+							}
+						}
 						if (ShadowRenderingState.areShadowsCurrentlyBeingRendered() && instance.getShadowShader() != null) {
 							instance.getShadowShader().unbind();
 						} else if (instance.getSolidShader() != null) {
@@ -254,9 +267,9 @@ public class LodRendererEvents {
 							instance.getShadowShader().setModelPos(modelPos);
 						}
 					} else {
-						correctedModelPos.x = modelPos.x;
-						correctedModelPos.y = modelPos.y - cameraEyeHeight;
-						correctedModelPos.z = modelPos.z;
+						correctedModelPos.x = modelPos.x - cameraOffsetX;
+						correctedModelPos.y = modelPos.y - cameraOffsetY;
+						correctedModelPos.z = modelPos.z - cameraOffsetZ;
 						if (atTranslucent) {
 							instance.getTranslucentShader().bind();
 							instance.getTranslucentShader().setModelPos(correctedModelPos);
@@ -348,12 +361,6 @@ public class LodRendererEvents {
 								partialTicks);
 						} else {
 							Matrix4fc projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
-							//float nearClip = DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(partialTicks);
-							//float farClip = (float) ((double) (DHCompatInternal.getDhBlockRenderDistance() + 512) * Math.sqrt(2.0));
-
-							//IRIS_LOGGER.info("event near clip: "+event.value.nearClipPlane+" event far clip: "+event.value.farClipPlane+
-							//	" \niris near clip: "+nearClip+" iris far clip: "+farClip);
-
 							instance.getSolidShader().fillUniformData(
 								new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
 								getDhCameraModelView(),
@@ -367,8 +374,13 @@ public class LodRendererEvents {
 				// transparent
 				if (event.value.renderPass == EDhApiRenderPass.TRANSPARENT) {
 					float partialTicks = event.value.partialTicks;
+					boolean shadowPass = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
 
-					if (instance.shouldOverrideShadow && ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+					if (shadowPass && !instance.shouldOverrideShadow) {
+						return;
+					}
+
+					if (instance.shouldOverrideShadow && shadowPass) {
 						instance.getShadowShader().bind();
 						instance.getShadowFB().bind();
 						atTranslucent = true;
@@ -379,12 +391,10 @@ public class LodRendererEvents {
 					if (instance.shouldOverride && instance.getTranslucentFB() != null) {
 						instance.copyTranslucents(textureWidth, textureHeight);
 						instance.getTranslucentShader().bind();
+						alphaTestEnabledBeforeTranslucent = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+						GlStateManager.disableAlpha();
 						Matrix4fc projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
-						//float nearClip = DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(partialTicks);
-						//float farClip = (float) ((double) (DHCompatInternal.getDhBlockRenderDistance() + 512) * Math.sqrt(2.0));
                         GL_STATE_MANAGER.disableCullFace();
-						//IRIS_LOGGER.info("event near clip: "+event.value.nearClipPlane+" event far clip: "+event.value.farClipPlane+
-						//	" \niris near clip: "+nearClip+" iris far clip: "+farClip);
 
 						instance.getTranslucentShader().fillUniformData(
 							new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),

@@ -2,7 +2,9 @@ package org.taumc.celeritas.impl.util;
 
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.ModContainer;
 import net.minecraftforge.fml.relauncher.FMLInjectionData;
+import org.taumc.celeritas.CeleritasVintage;
 
 import java.io.File;
 
@@ -22,7 +24,13 @@ public class PlatformUtil {
     }
 
     public static String getModName(String modId) {
-        return Loader.instance().getIndexedModList().get(modId).getName();
+        ModContainer mod = Loader.instance().getIndexedModList().get(modId);
+
+        if (mod == null && modId.equals("celeritas")) {
+            mod = Loader.instance().getIndexedModList().get(CeleritasVintage.MODID);
+        }
+
+        return mod != null ? mod.getName() : modId;
     }
 
     public static File getConfigDir() {

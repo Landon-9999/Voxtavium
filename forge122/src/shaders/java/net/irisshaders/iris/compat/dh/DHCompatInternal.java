@@ -146,16 +146,16 @@ public class DHCompatInternal {
 	}
 
 	public static boolean checkFrame() {
-		if (guiScale == -1) {
-			guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
-		}
-
 		if (DhApi.Delayed.configs == null) return dhEnabled;
 
-		if ((dhEnabled != DhApi.Delayed.configs.graphics().renderingEnabled().getValue() || guiScale != Minecraft.getMinecraft().gameSettings.guiScale)
-			&& IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
-			guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
-			dhEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
+		boolean renderingEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
+		int currentGuiScale = Minecraft.getMinecraft().gameSettings.guiScale;
+		boolean changed = dhEnabled != renderingEnabled || (guiScale != -1 && guiScale != currentGuiScale);
+
+		dhEnabled = renderingEnabled;
+		guiScale = currentGuiScale;
+
+		if (changed && IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
 			CeleritasShaderVersionService.INSTANCE.reload();
 		}
 

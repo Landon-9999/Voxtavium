@@ -14,7 +14,7 @@ and features they find useful. That said, expect minimal support, and many possi
 **Important note:** There are currently no official Celeritas binary releases. If you download a precompiled
 Celeritas .jar file from any 3rd party source, we cannot provide any support for such files, and you do so at your own
 risk. As of writing, the only official distribution of Celeritas available is the original source code
-at https://git.taumc.org/embeddedt/celeritas, 
+at https://git.taumc.org/embeddedt/celeritas,
 
 ## Project layout
 
@@ -56,11 +56,21 @@ or 21 are not required, unless the underlying Minecraft version itself requires 
 
 ## License
 
-Celeritas is licensed under the Lesser GNU General Public License version 3, as it only uses code from Iris 1.7,
-Sodium 0.5.11-, and other FOSS projects.
+Celeritas-authored code is released under the GNU Lesser General Public License version 3. The repository also contains
+inherited Embeddium, Oculus/Iris 1.7, Sodium 0.5.11 and earlier, and other third-party code. Those components remain
+under their applicable terms; the repository-wide LGPL-3.0 metadata does not replace them. The full GNU license texts
+are in `COPYING` and `COPYING.LESSER`.
+
+The `reference/iris-upstream` checkout is used for behavioral compatibility comparisons with modern Iris. It is not
+permission to copy or port source code. New changes must keep the original attribution and license terms for any
+third-party code they modify or reuse. Verify dependency licenses and notices from their upstream distributions before
+redistributing binaries.
+
+The current Forge 1.12.2 development package is not release-ready until the shaded TauMC GLSL library, Odysseus
+digraph sources, ANTLR, and JCPP license and notice requirements are recorded and included where required.
 
 Portions of the option screen code are based on Reese's Sodium Options by FlashyReese, and are used under the terms of
-the [MIT license](https://opensource.org/license/mit), located in `src/main/resources/licenses/rso.txt`.
+the [MIT license](https://opensource.org/license/mit), located in `modern/src/main/resources/licenses/rso.txt`.
 
 This project does not include and has no plans to include any code from Sodium 0.6+ or 0.5.12+, as these versions of
 Sodium are not available under a free and open-source license.
@@ -68,7 +78,7 @@ Please reach out to @embeddedt on Discord if you have concerns regarding the lic
 
 ## Credits
 
-* The CaffeineMC team, for developing Sodium 0.5.11 & older, and making it open source
+* The CaffeineMC team, for developing Sodium 0.5.11 and older, and making it open source
 * Asek3, for developing Rubidium, the original port of Sodium 0.5 to Forge
 * CelestialAbyss, for developing the Embeddium logo (which is reused here aside from recoloring), and input-Here for some very good visual touchups
 * Ven ([@basdxz](https://github.com/basdxz)), for help with translucency sorting, suggesting the general approach for async occlusion culling, and other suggestions during development

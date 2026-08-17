@@ -181,7 +181,15 @@ val shadeDowngradedShadowRemapJar = tasks.register<ShadeJar>("shadeDowngradedSha
     archiveClassifier.set("")
 }
 
+val prismJar = tasks.register<Copy>("prismJar") {
+    from(shadeDowngradedShadowRemapJar.get().archiveFile) {
+        rename { "${base.archivesName.get()}-prism.jar" }
+    }
+    into(layout.buildDirectory.dir("libs"))
+}
+
 tasks.register("packageJar", Copy::class) {
+    dependsOn(prismJar)
     from(shadeDowngradedShadowRemapJar.get().archiveFile)
     into("${rootProject.layout.buildDirectory.get()}/libs/${project.version}")
 }

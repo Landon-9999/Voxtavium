@@ -2,16 +2,15 @@ package net.irisshaders.iris.compat.sodium.impl.shader_overrides;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static com.mitchej123.glsm.RenderSystemService.RENDER_SYSTEM;
-import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINECRAFT_SHIM;
 
-import java.nio.FloatBuffer;
 import java.util.List;
 
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
 import net.irisshaders.iris.gl.blending.BufferBlendOverride;
+import net.irisshaders.iris.gl.blending.VintageAlphaTestStorage;
 import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 import net.irisshaders.iris.gl.program.ProgramImages;
 import net.irisshaders.iris.gl.program.ProgramSamplers;
@@ -41,8 +40,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL32C;
 
 public class IrisChunkShaderInterface implements ChunkShaderInterface {
@@ -72,8 +69,6 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
     private final boolean isTess;
     private final boolean isShadowPass;
     private final CustomUniforms customUniforms;
-    private final int handle;
-    private boolean shadowMatricesLogged;
 
     public IrisChunkShaderInterface(int handle, ShaderBindingContext contextExt, SodiumTerrainPipeline pipeline,
                                     ChunkShaderOptions options, boolean isTess, boolean isShadowPass,
@@ -87,7 +82,6 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
         this.uniformNormalMatrix = contextExt.bindUniformIfPresent("iris_NormalMatrix", GlUniformMatrix3f::new);
         this.uniformBlockDrawParameters = contextExt.bindUniformBlockIfPresent("ubo_DrawParameters", 0);
         this.customUniforms = customUniforms;
-        this.handle = handle;
         this.isTess = isTess;
         this.isShadowPass = isShadowPass;
         this.alpha = alpha;
@@ -105,6 +99,10 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
 
     @Override
     public void setupState(TerrainRenderPass pass) {
+        if (this.isShadowPass && CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
+            VintageAlphaTestStorage.overrideOff();
+        }
+
         bindFramebuffer(pass);
         setRenderingPhase(pass);
 
@@ -114,7 +112,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
 
         int blockTextureId = getBlockTextureId();
         WorldRenderingPipeline worldPipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        if (worldPipeline != null && CeleritasVintage.options().advanced.enablePbrTerrainTextures) {
+        if (worldPipeline != null) {
             worldPipeline.onSetShaderTexture(blockTextureId);
         }
         IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.ALBEDO_TEXTURE_UNIT, blockTextureId);
@@ -136,6 +134,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
         irisProgramSamplers.update();
         irisProgramImages.update();
         customUniforms.push(this);
+
     }
 
     @Override
@@ -152,6 +151,10 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
         }
 
         GL_STATE_MANAGER.glActiveTexture(GL32C.GL_TEXTURE0);
+
+        if (this.isShadowPass && CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
+            VintageAlphaTestStorage.restore();
+        }
     }
 
     @Override
@@ -194,49 +197,6 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
             this.uniformNormalMatrix.set(normalMatrix);
         }
 
-        if (this.isShadowPass && !this.shadowMatricesLogged) {
-            this.shadowMatricesLogged = true;
-            Matrix4f irisModelView = getMatrixUniform("iris_ModelViewMatrix");
-            Matrix4f shadowModelView = getMatrixUniform("shadowModelView");
-            Matrix4f shadowModelViewInverse = getMatrixUniform("shadowModelViewInverse");
-            IRIS_LOGGER.info("Shadow chunk matrix alignment: modelViewMaxDelta={}, inverseResidual={}",
-                    maxDifference(irisModelView, shadowModelView),
-                    identityResidual(shadowModelView, shadowModelViewInverse));
-        }
-    }
-
-    private Matrix4f getMatrixUniform(String name) {
-        int location = GL20C.glGetUniformLocation(this.handle, name);
-        if (location < 0) {
-            return null;
-        }
-
-        FloatBuffer values = BufferUtils.createFloatBuffer(16);
-        GL20C.glGetUniformfv(this.handle, location, values);
-        return new Matrix4f(values);
-    }
-
-    private static float maxDifference(Matrix4f left, Matrix4f right) {
-        if (left == null || right == null) {
-            return Float.NaN;
-        }
-
-        float[] leftValues = new float[16];
-        float[] rightValues = new float[16];
-        left.get(leftValues);
-        right.get(rightValues);
-        float result = 0.0F;
-        for (int i = 0; i < 16; i++) {
-            result = Math.max(result, Math.abs(leftValues[i] - rightValues[i]));
-        }
-        return result;
-    }
-
-    private static float identityResidual(Matrix4f matrix, Matrix4f inverse) {
-        if (matrix == null || inverse == null) {
-            return Float.NaN;
-        }
-        return maxDifference(new Matrix4f(matrix).mul(inverse), new Matrix4f());
     }
 
     @Override

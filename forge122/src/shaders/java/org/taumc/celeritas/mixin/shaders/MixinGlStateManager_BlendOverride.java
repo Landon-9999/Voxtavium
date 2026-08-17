@@ -1,6 +1,7 @@
 package org.taumc.celeritas.mixin.shaders;
 
 import net.irisshaders.iris.gl.blending.BlendModeStorage;
+import net.irisshaders.iris.gl.blending.VintageAlphaTestStorage;
 import net.minecraft.client.renderer.GlStateManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -9,6 +10,30 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GlStateManager.class)
 public class MixinGlStateManager_BlendOverride {
+    @Inject(method = "disableAlpha", at = @At("HEAD"), cancellable = true)
+    private static void celeritas$deferDisableAlpha(CallbackInfo ci) {
+        if (VintageAlphaTestStorage.isLocked()) {
+            VintageAlphaTestStorage.deferToggle(false);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "enableAlpha", at = @At("HEAD"), cancellable = true)
+    private static void celeritas$deferEnableAlpha(CallbackInfo ci) {
+        if (VintageAlphaTestStorage.isLocked()) {
+            VintageAlphaTestStorage.deferToggle(true);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "alphaFunc(IF)V", at = @At("HEAD"), cancellable = true)
+    private static void celeritas$deferAlphaFunc(int function, float reference, CallbackInfo ci) {
+        if (VintageAlphaTestStorage.isLocked()) {
+            VintageAlphaTestStorage.deferFunction(function, reference);
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "disableBlend", at = @At("HEAD"), cancellable = true)
     private static void celeritas$deferDisableBlend(CallbackInfo ci) {
         if (BlendModeStorage.isBlendLocked()) {

@@ -5,6 +5,7 @@ import net.irisshaders.iris.compat.dh.DistantHorizonsDeferredRenderer;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GLAllocation;
@@ -380,6 +381,7 @@ public class MixinRenderGlobal_Shaders {
             Entity entityIn, CallbackInfoReturnable<Integer> cir) {
         if (blockLayerIn == BlockRenderLayer.TRANSLUCENT
                 && Loader.isModLoaded("distanthorizons")
+                && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()
                 && this.celeritas$getVintagePipeline() != null) {
             DistantHorizonsDeferredRenderer.render();
         }
