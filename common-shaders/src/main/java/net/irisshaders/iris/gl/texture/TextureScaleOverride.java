@@ -24,18 +24,10 @@ public class TextureScaleOverride {
 	}
 
 	public int getX(int originalX) {
-		if (isXRelative) {
-			return (int) (originalX * relativeX);
-		} else {
-			return sizeX;
-		}
+		return Math.max(1, isXRelative ? (int) (originalX * relativeX) : sizeX);
 	}
 
 	public int getY(int originalY) {
-		if (isYRelative) {
-			return (int) (originalY * relativeY);
-		} else {
-			return sizeY;
-		}
+		return Math.max(1, isYRelative ? (int) (originalY * relativeY) : sizeY);
 	}
 }
