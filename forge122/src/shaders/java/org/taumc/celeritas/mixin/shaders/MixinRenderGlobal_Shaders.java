@@ -3,6 +3,7 @@ package org.taumc.celeritas.mixin.shaders;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.compat.dh.DistantHorizonsDeferredRenderer;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
+import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
@@ -20,10 +21,12 @@ import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.cloud.CloudGeometryRenderer;
 import org.taumc.celeritas.impl.render.sky.SmoothSkyRenderer;
 import org.taumc.celeritas.impl.render.sky.ShaderCloudRendering;
 import net.minecraftforge.fml.common.Loader;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -36,6 +39,9 @@ import java.nio.FloatBuffer;
 
 @Mixin(RenderGlobal.class)
 public class MixinRenderGlobal_Shaders {
+    @Shadow
+    private int cloudTickCounter;
+
     @Unique
     private boolean celeritas$selectionOutlineShaderBridgeActive;
 
@@ -80,7 +86,7 @@ public class MixinRenderGlobal_Shaders {
             to = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F")))
     private void celeritas$replaceUpperSkyVbo(VertexBuffer vertexBuffer, int mode) {
-        if (!this.celeritas$useSmoothSky() || !this.celeritas$skyShaderBridgeActive) {
+        if (!this.celeritas$useSmoothSky()) {
             vertexBuffer.drawArrays(mode);
         }
     }
@@ -92,7 +98,7 @@ public class MixinRenderGlobal_Shaders {
             to = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F")))
     private void celeritas$replaceUpperSkyList(int list) {
-        if (!this.celeritas$useSmoothSky() || !this.celeritas$skyShaderBridgeActive) {
+        if (!this.celeritas$useSmoothSky()) {
             GlStateManager.callList(list);
         }
     }
@@ -276,6 +282,11 @@ public class MixinRenderGlobal_Shaders {
         this.celeritas$skyShaderBridgeActive = false;
     }
 
+    @Inject(method = "deleteAllDisplayLists", at = @At("RETURN"))
+    private void celeritas$destroyCachedEnvironmentGeometry(CallbackInfo ci) {
+        CloudGeometryRenderer.destroy();
+    }
+
     @Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
     private void celeritas$beginCloudShaderBridge(float partialTicks, int pass, double x, double y, double z,
             CallbackInfo ci) {
@@ -290,9 +301,42 @@ public class MixinRenderGlobal_Shaders {
                 && ((VintageIrisRenderingPipeline) pipeline).beginVintageCloudRendering();
     }
 
+    @Inject(method = "renderClouds", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;renderCloudsFancy(FIDDD)V"), cancellable = true)
+    private void celeritas$renderCachedFancyClouds(float partialTicks, int pass, double x, double y, double z,
+            CallbackInfo ci) {
+        if (!CeleritasVintage.options().quality.useFastCloudCache
+                || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline)) {
+            return;
+        }
+
+        CloudGeometryRenderer.renderFancy(partialTicks, pass, x, y, z, this.cloudTickCounter);
+        this.celeritas$finishCloudShaderBridge();
+        ci.cancel();
+    }
+
+    @Inject(method = "renderClouds", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;disableCull()V", ordinal = 0), cancellable = true)
+    private void celeritas$renderCachedFastClouds(float partialTicks, int pass, double x, double y, double z,
+            CallbackInfo ci) {
+        if (!CeleritasVintage.options().quality.useFastCloudCache
+                || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline)) {
+            return;
+        }
+
+        CloudGeometryRenderer.renderFast(partialTicks, pass, x, y, z, this.cloudTickCounter);
+        this.celeritas$finishCloudShaderBridge();
+        ci.cancel();
+    }
+
     @Inject(method = "renderClouds", at = @At("RETURN"))
     private void celeritas$endCloudShaderBridge(float partialTicks, int pass, double x, double y, double z,
             CallbackInfo ci) {
+        this.celeritas$finishCloudShaderBridge();
+    }
+
+    @Unique
+    private void celeritas$finishCloudShaderBridge() {
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
         if (this.celeritas$cloudShaderBridgeActive && pipeline != null) {
             pipeline.endVintageCloudRendering();

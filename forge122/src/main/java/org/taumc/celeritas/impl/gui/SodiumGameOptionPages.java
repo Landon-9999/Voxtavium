@@ -197,15 +197,6 @@ public class SodiumGameOptionPages {
                                 opts -> opts.quality.useSmoothSky)
                         .setImpact(OptionImpact.LOW)
                         .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.DETECT_SHADER_CLOUDS)
-                        .setName(ComponentUtil.translatable("celeritas.options.detect_shader_clouds.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.detect_shader_clouds.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.quality.detectShaderClouds = value,
-                                opts -> opts.quality.detectShaderClouds)
-                        .setImpact(OptionImpact.LOW)
-                        .build())
                 .add(OptionImpl.createBuilder(ParticleMode.class, vanillaOpts)
                         .setId(StandardOptions.Option.PARTICLES)
                         .setName(ComponentUtil.translatable("options.particles"))
@@ -520,6 +511,15 @@ public class SodiumGameOptionPages {
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.EXPERIMENTAL_CACHES)
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FAST_CLOUD_CACHE)
+                        .setName(ComponentUtil.translatable("celeritas.options.fast_cloud_cache.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_cloud_cache.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.quality.useFastCloudCache = value,
+                                opts -> opts.quality.useFastCloudCache)
+                        .setImpact(OptionImpact.LOW)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.ENTITY_SHADER_STATE_CACHE)
                         .setName(ComponentUtil.translatable("celeritas.options.entity_shader_state_cache.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.entity_shader_state_cache.tooltip"))
@@ -549,11 +549,20 @@ public class SodiumGameOptionPages {
         boolean entityCullingLoaded = Loader.isModLoaded("entityculling");
         boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
         boolean distantHorizonsLoaded = Loader.isModLoaded("distanthorizons");
+        boolean biomesOPlentyLoaded = Loader.isModLoaded("biomesoplenty");
 
-        if (entityCullingLoaded || betterFoliageLoaded || distantHorizonsLoaded) {
-            groups.add(OptionGroup.createBuilder()
-                    .setId(StandardOptions.Group.MOD_COMPATIBILITY)
-                    .addConditionally(entityCullingLoaded, () ->
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.MOD_COMPATIBILITY)
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.DETECT_SHADER_CLOUDS)
+                        .setName(ComponentUtil.translatable("celeritas.options.detect_shader_clouds.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.detect_shader_clouds.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.quality.detectShaderClouds = value,
+                                opts -> opts.quality.detectShaderClouds)
+                        .setImpact(OptionImpact.LOW)
+                        .build())
+                .addConditionally(entityCullingLoaded, () ->
                             OptionImpl.createBuilder(boolean.class, sodiumOpts)
                                     .setId(StandardOptions.Option.SHADER_ENTITY_CULLING_COMPATIBILITY)
                                     .setName(ComponentUtil.translatable("celeritas.options.shader_entity_culling_compatibility.name"))
@@ -563,7 +572,7 @@ public class SodiumGameOptionPages {
                                     .setBinding((opts, value) -> opts.advanced.useShaderEntityCullingCompatibility = value,
                                             opts -> opts.advanced.useShaderEntityCullingCompatibility)
                                     .build())
-                    .addConditionally(entityCullingLoaded, () ->
+                .addConditionally(entityCullingLoaded, () ->
                             OptionImpl.createBuilder(boolean.class, sodiumOpts)
                                     .setId(StandardOptions.Option.SHADER_ENTITY_SHADOW_CULLING)
                                     .setName(ComponentUtil.translatable("celeritas.options.shader_entity_shadow_culling.name"))
@@ -577,7 +586,7 @@ public class SodiumGameOptionPages {
                                                 }
                                             }, opts -> opts.advanced.cullShaderEntityShadows)
                                     .build())
-                    .addConditionally(entityCullingLoaded, () ->
+                .addConditionally(entityCullingLoaded, () ->
                             OptionImpl.createBuilder(boolean.class, sodiumOpts)
                                     .setId(StandardOptions.Option.SHADER_BLOCK_ENTITY_SHADOW_CULLING)
                                     .setName(ComponentUtil.translatable("celeritas.options.shader_block_entity_shadow_culling.name"))
@@ -591,7 +600,7 @@ public class SodiumGameOptionPages {
                                                 }
                                             }, opts -> opts.advanced.cullShaderBlockEntityShadows)
                                     .build())
-                    .addConditionally(betterFoliageLoaded, () ->
+                .addConditionally(betterFoliageLoaded, () ->
                             OptionImpl.createBuilder(boolean.class, sodiumOpts)
                                     .setId(StandardOptions.Option.RLFOLIAGE_COMPATIBILITY)
                                     .setName(ComponentUtil.translatable("celeritas.options.rlfoliage_compatibility.name"))
@@ -602,7 +611,7 @@ public class SodiumGameOptionPages {
                                             opts -> opts.advanced.useRLFoliageCompatibility)
                                     .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                                     .build())
-                    .addConditionally(distantHorizonsLoaded, () ->
+                .addConditionally(distantHorizonsLoaded, () ->
                             OptionImpl.createBuilder(boolean.class, sodiumOpts)
                                     .setId(StandardOptions.Option.DISTANT_HORIZONS_COMPATIBILITY)
                                     .setName(ComponentUtil.translatable("celeritas.options.distant_horizons_compatibility.name"))
@@ -613,8 +622,17 @@ public class SodiumGameOptionPages {
                                             opts -> opts.advanced.useDistantHorizonsCompatibility)
                                     .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                                     .build())
-                    .build());
-        }
+                .addConditionally(biomesOPlentyLoaded, () ->
+                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                                    .setId(StandardOptions.Option.BIOMES_O_PLENTY_FOG_BIOME_CACHE)
+                                    .setName(ComponentUtil.translatable("celeritas.options.biomes_o_plenty_fog_biome_cache.name"))
+                                    .setTooltip(ComponentUtil.translatable("celeritas.options.biomes_o_plenty_fog_biome_cache.tooltip"))
+                                    .setControl(TickBoxControl::new)
+                                    .setImpact(OptionImpact.HIGH)
+                                    .setBinding((opts, value) -> opts.advanced.useBiomesOPlentyFogBiomeCache = value,
+                                            opts -> opts.advanced.useBiomesOPlentyFogBiomeCache)
+                                    .build())
+                .build());
 
         return new OptionPage(StandardOptions.Pages.COMPATIBILITY,
                 ComponentUtil.translatable("celeritas.options.pages.compatibility"),

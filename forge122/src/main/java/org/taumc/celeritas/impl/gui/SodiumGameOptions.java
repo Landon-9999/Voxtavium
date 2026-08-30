@@ -166,6 +166,7 @@ public class SodiumGameOptions {
         public boolean useShadowCameraSnapping = true;
         public boolean useModernShadowDepthRange = true;
         public boolean useBiomeIdCache = true;
+        public boolean useBiomesOPlentyFogBiomeCache = true;
         public boolean useRLFoliageCompatibility = true;
         public boolean useDistantHorizonsCompatibility = true;
         public boolean useShaderHandDepth = true;
@@ -182,6 +183,7 @@ public class SodiumGameOptions {
         public GraphicsQuality leavesQuality;
         public boolean enableVignette;
         public boolean useSmoothSky;
+        public boolean useFastCloudCache;
         public boolean detectShaderClouds;
 
         public QualitySettings() {
@@ -189,6 +191,7 @@ public class SodiumGameOptions {
             this.leavesQuality = SodiumGameOptions.GraphicsQuality.DEFAULT;
             this.enableVignette = true;
             this.useSmoothSky = true;
+            this.useFastCloudCache = true;
             this.detectShaderClouds = true;
         }
     }

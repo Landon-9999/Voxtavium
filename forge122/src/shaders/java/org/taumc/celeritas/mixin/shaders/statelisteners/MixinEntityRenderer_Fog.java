@@ -1,10 +1,15 @@
 package org.taumc.celeritas.mixin.shaders.statelisteners;
 
+import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
+import org.lwjgl.util.glu.Project;
+import org.taumc.celeritas.CeleritasVintage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -12,8 +17,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityRenderer.class)
 public class MixinEntityRenderer_Fog {
+    @Unique
+    private boolean celeritas$cloudProjectionActive;
+
     @Shadow
     public float fogColorRed, fogColorGreen, fogColorBlue;
+
+    @Shadow
+    private void setupFog(int startCoords, float partialTicks) {
+    }
 
     @Inject(method = "updateFogColor", at = @At("RETURN"))
     private void celeritas$captureFogColor(float partialTicks, CallbackInfo ci) {
@@ -29,5 +41,59 @@ public class MixinEntityRenderer_Fog {
     private void celeritas$captureFogDensity(float density) {
         CapturedRenderingState.INSTANCE.setFogDensity(density);
         GlStateManager.setFogDensity(density);
+    }
+
+    @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/EntityRenderer;setupFog(IF)V"))
+    private void celeritas$reusePreparedCloudFog(EntityRenderer renderer, int startCoords, float partialTicks) {
+        if (!this.celeritas$useCloudRenderCache()
+                || !GlStateManager.fogState.fog.currentState) {
+            this.setupFog(startCoords, partialTicks);
+        }
+    }
+
+    @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;loadIdentity()V", ordinal = 0))
+    private void celeritas$beginCloudProjection() {
+        this.celeritas$cloudProjectionActive = this.celeritas$useCloudRenderCache();
+        if (this.celeritas$cloudProjectionActive) {
+            GlStateManager.pushMatrix();
+        } else {
+            GlStateManager.loadIdentity();
+        }
+    }
+
+    @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",
+            target = "Lorg/lwjgl/util/glu/Project;gluPerspective(FFFF)V", ordinal = 0, remap = false))
+    private void celeritas$loadCloudProjection(float fov, float aspect, float near, float far) {
+        if (this.celeritas$cloudProjectionActive) {
+            GlStateManager.loadIdentity();
+        }
+        Project.gluPerspective(fov, aspect, near, far);
+    }
+
+    @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;loadIdentity()V", ordinal = 1))
+    private void celeritas$restoreCloudProjection() {
+        if (this.celeritas$cloudProjectionActive) {
+            GlStateManager.popMatrix();
+        } else {
+            GlStateManager.loadIdentity();
+        }
+    }
+
+    @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",
+            target = "Lorg/lwjgl/util/glu/Project;gluPerspective(FFFF)V", ordinal = 1, remap = false))
+    private void celeritas$finishCloudProjection(float fov, float aspect, float near, float far) {
+        if (!this.celeritas$cloudProjectionActive) {
+            Project.gluPerspective(fov, aspect, near, far);
+        }
+        this.celeritas$cloudProjectionActive = false;
+    }
+
+    @Unique
+    private boolean celeritas$useCloudRenderCache() {
+        return CeleritasVintage.options().quality.useFastCloudCache
+                && IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline;
     }
 }

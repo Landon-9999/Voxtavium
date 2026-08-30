@@ -1,0 +1,39 @@
+package org.taumc.celeritas.mixin.shaders.compat;
+
+import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraftforge.client.CloudRenderer;
+import org.taumc.celeritas.CeleritasVintage;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+@Mixin(value = CloudRenderer.class, remap = false)
+public class MixinForgeCloudRenderer {
+    @Unique
+    private DynamicTexture celeritas$lastCloudColorTexture;
+
+    @Unique
+    private int celeritas$lastCloudColor;
+
+    @Redirect(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/texture/DynamicTexture;updateDynamicTexture()V", remap = true),
+            remap = false)
+    private void celeritas$uploadChangedCloudColor(DynamicTexture texture) {
+        if (!CeleritasVintage.options().quality.useFastCloudCache
+                || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline)) {
+            this.celeritas$lastCloudColorTexture = null;
+            texture.updateDynamicTexture();
+            return;
+        }
+
+        int color = texture.getTextureData()[0];
+        if (texture != this.celeritas$lastCloudColorTexture || color != this.celeritas$lastCloudColor) {
+            texture.updateDynamicTexture();
+            this.celeritas$lastCloudColorTexture = texture;
+            this.celeritas$lastCloudColor = color;
+        }
+    }
+}
