@@ -3,13 +3,17 @@ package org.taumc.celeritas.mixin.core;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
+import net.minecraft.client.settings.GameSettings;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
+import org.taumc.celeritas.impl.compat.shouldersurfing.ShoulderSurfingCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.world.biome.BiomeIdCache;
 
@@ -31,6 +35,21 @@ public class MinecraftMixin {
     @Inject(method = "runGameLoop", at = @At("RETURN"))
     private void celeritas$endBenchmarkFrame(CallbackInfo ci) {
         BenchmarkRecorder.onGameLoopEnd();
+    }
+
+    @Redirect(method = "processKeyBinds", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/settings/GameSettings;thirdPersonView:I",
+            opcode = Opcodes.PUTFIELD, ordinal = 0))
+    private void celeritas$cycleShoulderSurfingPerspective(GameSettings settings, int perspective) {
+        if (!ShoulderSurfingCompat.consumeHandledPerspectiveCycle()
+                && !ShoulderSurfingCompat.cyclePerspective()) {
+            settings.thirdPersonView = perspective;
+        }
+    }
+
+    @Inject(method = "processKeyBinds", at = @At("RETURN"))
+    private void celeritas$clearShoulderSurfingPerspectiveCycles(CallbackInfo ci) {
+        ShoulderSurfingCompat.clearHandledPerspectiveCycles();
     }
 
     @Inject(method = "runGameLoop", at = @At(value = "INVOKE",
