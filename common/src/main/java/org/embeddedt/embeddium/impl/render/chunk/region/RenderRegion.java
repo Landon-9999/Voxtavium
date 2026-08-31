@@ -1,6 +1,7 @@
 package org.embeddedt.embeddium.impl.render.chunk.region;
 
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
+import lombok.Getter;
 import org.embeddedt.embeddium.impl.gl.arena.GlBufferArena;
 import org.embeddedt.embeddium.impl.gl.arena.staging.StagingBuffer;
 import org.embeddedt.embeddium.impl.gl.attribute.GlVertexFormat;
@@ -23,13 +24,17 @@ public class RenderRegion {
     public static final int REGION_HEIGHT = 4;
     public static final int REGION_LENGTH = 8;
 
+    public static final int REGION_BLOCK_WIDTH = REGION_WIDTH * 16;
+    public static final int REGION_BLOCK_HEIGHT = REGION_HEIGHT * 16;
+    public static final int REGION_BLOCK_LENGTH = REGION_LENGTH * 16;
+
     private static final int REGION_WIDTH_M = RenderRegion.REGION_WIDTH - 1;
     private static final int REGION_HEIGHT_M = RenderRegion.REGION_HEIGHT - 1;
     private static final int REGION_LENGTH_M = RenderRegion.REGION_LENGTH - 1;
 
-    protected static final int REGION_WIDTH_SH = Integer.bitCount(REGION_WIDTH_M);
-    protected static final int REGION_HEIGHT_SH = Integer.bitCount(REGION_HEIGHT_M);
-    protected static final int REGION_LENGTH_SH = Integer.bitCount(REGION_LENGTH_M);
+    public static final int REGION_WIDTH_SH = Integer.bitCount(REGION_WIDTH_M);
+    public static final int REGION_HEIGHT_SH = Integer.bitCount(REGION_HEIGHT_M);
+    public static final int REGION_LENGTH_SH = Integer.bitCount(REGION_LENGTH_M);
 
     public static final int REGION_SIZE = REGION_WIDTH * REGION_HEIGHT * REGION_LENGTH;
 
@@ -42,7 +47,15 @@ public class RenderRegion {
     private final StagingBuffer stagingBuffer;
     private final int x, y, z;
 
+    @Getter
+    private final int id;
+
     private final RenderSection[] sections = new RenderSection[RenderRegion.REGION_SIZE];
+    @Getter
+    private final long[] sectionLoadTimes = new long[RenderRegion.REGION_SIZE];
+    @Getter
+    private long newestSectionLoadTime;
+
     private int sectionCount;
 
     private final Map<TerrainRenderPass, SectionRenderDataStorage> sectionRenderData = new Reference2ReferenceOpenHashMap<>();
@@ -50,11 +63,18 @@ public class RenderRegion {
     @Unmodifiable
     private List<DeviceResources> allDeviceResources = List.of();
 
-    public RenderRegion(int x, int y, int z, StagingBuffer stagingBuffer) {
+    /**
+     * Incremented each time the set of render passes in the region is changed.
+     */
+    @Getter
+    private int passSetUpdateCount = 0;
+
+    RenderRegion(int x, int y, int z, int id, StagingBuffer stagingBuffer) {
         this.x = x;
         this.y = y;
         this.z = z;
 
+        this.id = id;
         this.stagingBuffer = stagingBuffer;
     }
 
@@ -109,6 +129,7 @@ public class RenderRegion {
         this.allDeviceResources = List.of();
 
         Arrays.fill(this.sections, null);
+        Arrays.fill(this.sectionLoadTimes, 0);
     }
 
     public boolean isEmpty() {
@@ -123,7 +144,8 @@ public class RenderRegion {
         var storage = this.sectionRenderData.get(pass);
 
         if (storage == null) {
-            this.sectionRenderData.put(pass, storage = new SectionRenderDataStorage(renderPassConfiguration.getPrimitiveTypeForPass(pass)));
+            this.sectionRenderData.put(pass, storage = new SectionRenderDataStorage(renderPassConfiguration.getPrimitiveTypeForPass(pass), pass.isSorted()));
+            this.passSetUpdateCount++;
         }
 
         return storage;
@@ -134,7 +156,7 @@ public class RenderRegion {
             return;
         }
 
-        this.sectionRenderData.values().removeIf(s -> {
+        boolean anyRemoved = this.sectionRenderData.values().removeIf(s -> {
             if (s.isEmpty()) {
                 s.delete();
                 return true;
@@ -142,6 +164,10 @@ public class RenderRegion {
                 return false;
             }
         });
+
+        if (anyRemoved) {
+            this.passSetUpdateCount++;
+        }
     }
 
     public void removeMeshes(int sectionIndex) {
@@ -178,6 +204,7 @@ public class RenderRegion {
         }
 
         this.sections[sectionIndex] = section;
+        this.sectionLoadTimes[sectionIndex] = 0;
         this.sectionCount++;
     }
 
@@ -196,7 +223,14 @@ public class RenderRegion {
         }
 
         this.sections[sectionIndex] = null;
+        this.sectionLoadTimes[sectionIndex] = 0;
         this.sectionCount--;
+    }
+
+    public void updateSectionLoadTime(RenderSection section) {
+        long timestamp = System.nanoTime();
+        this.sectionLoadTimes[section.getSectionIndex()] = timestamp;
+        this.newestSectionLoadTime = timestamp;
     }
 
     @Nullable

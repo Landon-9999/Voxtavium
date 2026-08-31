@@ -18,7 +18,6 @@ import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.render.chunk.ChunkRenderMatrices;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderFogComponent;
-import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkMeshFormats;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.render.terrain.SimpleWorldRenderer;
@@ -51,6 +50,16 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
      */
     public static CeleritasWorldRenderer instanceNullable() {
         return SimpleWorldRenderer.Provider.getWorldRendererNullable(Minecraft.getMinecraft().renderGlobal);
+    }
+
+    @Override
+    public int getMinimumBuildHeight() {
+        return 0;
+    }
+
+    @Override
+    public int getMaximumBuildHeight() {
+        return this.world.getHeight();
     }
 
     @Override
@@ -87,8 +96,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         this.currentViewport = viewport;
     }
 
-    @Override
-    protected CameraState captureCameraState(float ticks) {
+    public static CameraState captureCameraState(float ticks) {
         Entity viewEntity = Objects.requireNonNull(Minecraft.getMinecraft().getRenderViewEntity(), "Client must have view entity");
 
         double x = viewEntity.lastTickPosX + (viewEntity.posX - viewEntity.lastTickPosX) * ticks;

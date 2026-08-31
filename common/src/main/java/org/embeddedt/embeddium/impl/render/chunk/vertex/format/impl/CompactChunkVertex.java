@@ -5,17 +5,18 @@ import org.embeddedt.embeddium.impl.gl.attribute.GlVertexFormat;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexExtendedData;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexEncoder;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
-import org.lwjgl.system.MemoryUtil;
+import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
 
 import java.util.List;
 import java.util.Map;
 
 public class CompactChunkVertex implements ChunkVertexType {
-    public static final GlVertexFormat VERTEX_FORMAT = GlVertexFormat.builder(40)
+    public static final GlVertexFormat VERTEX_FORMAT = GlVertexFormat.builder(44)
             .addElement("a_PosId", 0, GlVertexAttributeFormat.UNSIGNED_SHORT, 4, false, true)
             .addElement("a_Color", 8, GlVertexAttributeFormat.UNSIGNED_BYTE, 4, true, false)
             .addElement("a_TexCoord", 12, GlVertexAttributeFormat.UNSIGNED_SHORT, 2, false, false)
             .addElement("a_LightCoord", 16, GlVertexAttributeFormat.UNSIGNED_SHORT, 2, false, true)
+            .addElement("a_RdhFactor", 20, GlVertexAttributeFormat.BYTE, 4, true, false)
             .addElement("mc_midTexCoord", GlVertexFormat.NEXT_ALIGNED_POINTER, GlVertexAttributeFormat.UNSIGNED_SHORT, 2, false, false)
             .addElement("at_tangent", GlVertexFormat.NEXT_ALIGNED_POINTER, GlVertexAttributeFormat.BYTE, 4, true, false)
             .addElement("iris_Normal", GlVertexFormat.NEXT_ALIGNED_POINTER, GlVertexAttributeFormat.BYTE, 3, true, false)
@@ -23,7 +24,7 @@ public class CompactChunkVertex implements ChunkVertexType {
             .addElement("at_midBlock", GlVertexFormat.NEXT_ALIGNED_POINTER, GlVertexAttributeFormat.BYTE, 4, false, false)
             .build();
 
-    public static final int STRIDE = 40;
+    public static final int STRIDE = 44;
 
     private static final int MID_TEX_OFFSET = VERTEX_FORMAT.getAttribute("mc_midTexCoord").getPointer();
     private static final int TANGENT_OFFSET = VERTEX_FORMAT.getAttribute("at_tangent").getPointer();
@@ -64,19 +65,20 @@ public class CompactChunkVertex implements ChunkVertexType {
     @Override
     public ChunkVertexEncoder createEncoder() {
         return (ptr, material, vertex, sectionIndex) -> {
-            MemoryUtil.memPutShort(ptr + 0, encodePosition(vertex.x));
-            MemoryUtil.memPutShort(ptr + 2, encodePosition(vertex.y));
-            MemoryUtil.memPutShort(ptr + 4, encodePosition(vertex.z));
+            LWJGL.memPutShort(ptr + 0, encodePosition(vertex.x));
+            LWJGL.memPutShort(ptr + 2, encodePosition(vertex.y));
+            LWJGL.memPutShort(ptr + 4, encodePosition(vertex.z));
 
-            MemoryUtil.memPutByte(ptr + 6, (byte) (material.bits() & 0xFF));
-            MemoryUtil.memPutByte(ptr + 7, (byte) (sectionIndex & 0xFF));
+            LWJGL.memPutByte(ptr + 6, (byte) (material.bits() & 0xFF));
+            LWJGL.memPutByte(ptr + 7, (byte) (sectionIndex & 0xFF));
 
-            MemoryUtil.memPutInt(ptr + 8, vertex.color);
+            LWJGL.memPutInt(ptr + 8, vertex.color);
 
-            MemoryUtil.memPutShort(ptr + 12, encodeTexture(vertex.u));
-            MemoryUtil.memPutShort(ptr + 14, encodeTexture(vertex.v));
+            LWJGL.memPutShort(ptr + 12, encodeTexture(vertex.u));
+            LWJGL.memPutShort(ptr + 14, encodeTexture(vertex.v));
 
-            MemoryUtil.memPutInt(ptr + 16, vertex.light);
+            LWJGL.memPutInt(ptr + 16, vertex.light);
+            LWJGL.memPutInt(ptr + 20, vertex.rdhFactor);
 
             writeExtendedData(ptr, vertex);
 
@@ -87,13 +89,13 @@ public class CompactChunkVertex implements ChunkVertexType {
     private static void writeExtendedData(long ptr, ChunkVertexEncoder.Vertex vertex) {
         ChunkVertexExtendedData.Data data = ChunkVertexExtendedData.current();
 
-        MemoryUtil.memPutInt(ptr + MID_TEX_OFFSET, data.midTexCoord);
-        MemoryUtil.memPutInt(ptr + TANGENT_OFFSET, data.tangent);
-        MemoryUtil.memPutInt(ptr + NORMAL_OFFSET, data.normal);
-        MemoryUtil.memPutShort(ptr + MC_ENTITY_OFFSET, data.blockId);
-        MemoryUtil.memPutShort(ptr + MC_ENTITY_OFFSET + 2, data.renderType);
-        MemoryUtil.memPutInt(ptr + MID_BLOCK_OFFSET, ChunkVertexExtendedData.computeMidBlock(vertex.x, vertex.y, vertex.z, data.localX, data.localY, data.localZ));
-        MemoryUtil.memPutByte(ptr + MID_BLOCK_OFFSET + 3, data.lightValue);
+        LWJGL.memPutInt(ptr + MID_TEX_OFFSET, data.midTexCoord);
+        LWJGL.memPutInt(ptr + TANGENT_OFFSET, data.tangent);
+        LWJGL.memPutInt(ptr + NORMAL_OFFSET, data.normal);
+        LWJGL.memPutShort(ptr + MC_ENTITY_OFFSET, data.blockId);
+        LWJGL.memPutShort(ptr + MC_ENTITY_OFFSET + 2, data.renderType);
+        LWJGL.memPutInt(ptr + MID_BLOCK_OFFSET, ChunkVertexExtendedData.computeMidBlock(vertex.x, vertex.y, vertex.z, data.localX, data.localY, data.localZ));
+        LWJGL.memPutByte(ptr + MID_BLOCK_OFFSET + 3, data.lightValue);
     }
 
     @Override

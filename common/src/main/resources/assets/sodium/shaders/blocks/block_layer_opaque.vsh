@@ -5,23 +5,26 @@
 #import <sodium:include/chunk_matrices.glsl>
 #import <sodium:include/chunk_material.glsl>
 
-out VS_OUT
-{
-    vec4 v_Color;
-    vec2 v_TexCoord;
+out vec4 v_Color;
+out vec4 v_RdhFactor;
+out vec2 v_QuadCoord;
+out vec2 v_TexCoord;
 
-    float v_MaterialMipBias;
+#if defined(USE_FOG) && defined(CHUNK_FADE_IN_DURATION_MS) && CHUNK_FADE_IN_DURATION_MS > 0
+out float v_ChunkAgeMs;
+#endif
+
+out float v_MaterialMipBias;
 #ifdef USE_FRAGMENT_DISCARD
-    float v_MaterialAlphaCutoff;
+out float v_MaterialAlphaCutoff;
 #endif
 
 #if defined(USE_FOG_POSTMODERN)
-    float v_SphericalFragDistance;
-    float v_CylindricalFragDistance;
+out float v_SphericalFragDistance;
+out float v_CylindricalFragDistance;
 #elif defined(USE_FOG)
-    float v_FragDistance;
+out float v_FragDistance;
 #endif
-} vs_out;
 
 uniform int u_FogShape;
 
@@ -35,6 +38,10 @@ vec4 _sample_lightmap(sampler2D lightMap, ivec2 uv) {
 }
 #endif
 
+#if defined(USE_FOG) && defined(CHUNK_FADE_IN_DURATION_MS) && CHUNK_FADE_IN_DURATION_MS > 0
+uniform float celeritas_ChunkAges[REGION_SIZE];
+#endif
+
 void main() {
     _vert_init();
 
@@ -43,25 +50,35 @@ void main() {
     vec3 position = _vert_position + translation;
 
 #if defined(USE_FOG_POSTMODERN)
-    vs_out.v_SphericalFragDistance = getFragDistance(FOG_SHAPE_SPHERICAL, position);
-    vs_out.v_CylindricalFragDistance = getFragDistance(FOG_SHAPE_CYLINDRICAL, position);
+    v_SphericalFragDistance = getFragDistance(FOG_SHAPE_SPHERICAL, position);
+    v_CylindricalFragDistance = getFragDistance(FOG_SHAPE_CYLINDRICAL, position);
 #elif defined(USE_FOG)
-    vs_out.v_FragDistance = getFragDistance(u_FogShape, position);
+    v_FragDistance = getFragDistance(u_FogShape, position);
 #endif
 
     // Transform the vertex position into model-view-projection space
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
 
     // Add the light color to the vertex color, and pass the texture coordinates to the fragment shader
+    v_RdhFactor = _vert_rdh_factor * 2.0;
 #ifdef CELERITAS_NO_LIGHTMAP
-    vs_out.v_Color = _vert_color;
+    v_Color = _vert_color;
 #else
-    vs_out.v_Color = _vert_color * _sample_lightmap(u_LightTex, _vert_tex_light_coord);
+    vec4 lightColor = _sample_lightmap(u_LightTex, _vert_tex_light_coord);
+    v_Color = _vert_color * lightColor;
+    v_RdhFactor.rgb *= lightColor.rgb;
 #endif
-    vs_out.v_TexCoord = _vert_tex_diffuse_coord;
 
-    vs_out.v_MaterialMipBias = _material_mip_bias(_material_params);
+    int corner = gl_VertexID & 3;
+    v_QuadCoord = vec2(corner >= 2 ? 1.0 : 0.0,
+            corner == 1 || corner == 2 ? 1.0 : 0.0);
+    v_TexCoord = _vert_tex_diffuse_coord;
+
+    v_MaterialMipBias = _material_mip_bias(_material_params);
 #ifdef USE_FRAGMENT_DISCARD
-    vs_out.v_MaterialAlphaCutoff = _material_alpha_cutoff(_material_params);
+    v_MaterialAlphaCutoff = _material_alpha_cutoff(_material_params);
+#endif
+#if defined(USE_FOG) && defined(CHUNK_FADE_IN_DURATION_MS) && CHUNK_FADE_IN_DURATION_MS > 0
+    v_ChunkAgeMs = celeritas_ChunkAges[_draw_id];
 #endif
 }

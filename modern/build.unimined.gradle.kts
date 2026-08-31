@@ -3,7 +3,7 @@ import org.embeddedt.embeddium.gradle.build.extensions.versionedProperty
 import org.embeddedt.embeddium.gradle.stonecutter.ModDependencyCollector
 
 plugins {
-    id("xyz.wagyourtail.unimined") version "1.3.15-SNAPSHOT"
+    id("xyz.wagyourtail.unimined") version "1.3.16-SNAPSHOT"
     id("celeritas.platform-conventions")
 }
 

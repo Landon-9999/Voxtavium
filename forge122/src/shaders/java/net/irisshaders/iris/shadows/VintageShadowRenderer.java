@@ -120,11 +120,11 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
             try {
                 client.renderChunksMany = false;
                 renderer.getRenderSectionManager().markShadowGraphDirty();
-                renderer.setupTerrain(
+                renderer.setupShadowTerrain(
+                        normalViewport,
                         this.terrainFrustumHolder.getFrustum().sodium$createViewport(),
-                        CapturedRenderingState.INSTANCE.getTickDelta(),
+                        CeleritasWorldRenderer.captureCameraState(CapturedRenderingState.INSTANCE.getTickDelta()),
                         SystemTimeUniforms.COUNTER.getAsInt(),
-                        false,
                         false);
                 if (!this.renderListLogged && renderListFrame >= 60) {
                     this.renderListLogged = true;

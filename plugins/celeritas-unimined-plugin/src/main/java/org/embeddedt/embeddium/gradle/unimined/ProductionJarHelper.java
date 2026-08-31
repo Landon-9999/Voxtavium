@@ -33,32 +33,34 @@ public class ProductionJarHelper {
     }
 
     public static void createShadowRemapJar(Project project) {
+        var remapJarTask = project.getTasks().named("remapJar", RemapJarTask.class);
         project.getTasks().named("shadowJar").configure(task -> {
             if (task instanceof ShadowJar shadowJar) {
-                shadowJar.setConfigurations(List.of());
+                shadowJar.getConfigurations().set(List.of());
             }
         });
         project.getTasks().register("shadowRemapJar", ShadowJar.class).configure(shadowJar -> {
             shadowJar.getArchiveClassifier().set("");
-            shadowJar.setConfigurations(List.of(project.getConfigurations().getByName("shadow")));
-            shadowJar.from(project.getTasks().named("remapJar"));
-            shadowJar.getManifest().inheritFrom(((Jar)project.getTasks().getByName("jar")).getManifest());
+            shadowJar.getConfigurations().set(List.of(project.getConfigurations().getByName("shadow")));
+            shadowJar.from(project.zipTree(remapJarTask.flatMap(remapJar -> remapJar.getAsJar().getArchiveFile())));
+            shadowJar.getManifest().inheritFrom(((Jar) project.getTasks().getByName("jar")).getManifest());
             shadowJar.relocate("org.joml", "org.embeddedt.embeddium.impl.shadow.joml");
             shadowJar.mergeServiceFiles();
-
             shadowJar.from("COPYING", "COPYING.LESSER", "README.md");
         });
-        var remapJarTask = project.getTasks().named("remapJar");
+        configureRemapJar(project);
+    }
+
+    public static void configureRemapJar(Project project) {
+        var remapJarTask = project.getTasks().named("remapJar", RemapJarTask.class);
         remapJarTask.configure(task -> {
-            if (task instanceof RemapJarTask remapJar) {
-                remapJar.mixinRemap(m -> {
-                    m.enableBaseMixin();
-                    m.enableMixinExtra();
-                    m.disableRefmap();
-                    return Unit.INSTANCE;
-                });
-                remapJar.getAsJar().getArchiveClassifier().set("remapped-thin");
-            }
+            task.mixinRemap(m -> {
+                m.enableBaseMixin();
+                m.enableMixinExtra();
+                m.disableRefmap();
+                return Unit.INSTANCE;
+            });
+            task.getAsJar().getArchiveClassifier().set("remapped-thin");
         });
         project.getTasks().named("assemble").configure(task -> task.dependsOn(remapJarTask));
     }

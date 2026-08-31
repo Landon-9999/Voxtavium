@@ -1,10 +1,12 @@
 package org.embeddedt.embeddium.impl.gl.profiling;
 
+import org.taumc.celeritas.lwjgl.GL32;
+import org.taumc.celeritas.lwjgl.GL33;
+import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
+
 import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
 import it.unimi.dsi.fastutil.objects.ObjectArrayFIFOQueue;
 import lombok.Getter;
-import org.lwjgl.opengl.GL32C;
-import org.lwjgl.opengl.GL33C;
 
 import java.io.Closeable;
 
@@ -15,16 +17,13 @@ public class TimerQueryManager implements Closeable {
      */
     private static final int QUERY_FRAME_LAG_COUNT = 3;
 
-    private record InFlightQuery(int startTime, int endTime) {
+    private record InFlightQuery(int id) {
         long getTimeDelta() {
-            long startTime = GL33C.glGetQueryObjectui64(this.startTime, GL32C.GL_QUERY_RESULT);
-            long endTime = GL33C.glGetQueryObjectui64(this.endTime, GL32C.GL_QUERY_RESULT);
-            return endTime - startTime;
+            return LWJGL.glGetQueryObjectui64(this.id, GL32.GL_QUERY_RESULT);
         }
 
         void delete() {
-            releaseQuery(startTime);
-            releaseQuery(endTime);
+            releaseQuery(id);
         }
     }
 
@@ -40,7 +39,7 @@ public class TimerQueryManager implements Closeable {
         if (!QUERY_POOL.isEmpty()) {
             return QUERY_POOL.dequeueInt();
         } else {
-            return GL32C.glGenQueries();
+            return LWJGL.glGenQueries();
         }
     }
 
@@ -53,7 +52,7 @@ public class TimerQueryManager implements Closeable {
             throw new IllegalStateException("Query already started but not ended");
         }
         int id = allocateQuery();
-        GL33C.glQueryCounter(id, GL33C.GL_TIMESTAMP);
+        LWJGL.glBeginQuery(GL33.GL_TIME_ELAPSED, id);
         startQueryId = id;
     }
 
@@ -61,9 +60,8 @@ public class TimerQueryManager implements Closeable {
         if (startQueryId == INVALID_ID) {
             throw new IllegalStateException("Trying to end query that hasn't started yet");
         }
-        int id = allocateQuery();
-        GL33C.glQueryCounter(id, GL33C.GL_TIMESTAMP);
-        inFlightQueries.enqueue(new InFlightQuery(startQueryId, id));
+        LWJGL.glEndQuery(GL33.GL_TIME_ELAPSED);
+        inFlightQueries.enqueue(new InFlightQuery(startQueryId));
         startQueryId = -1;
     }
 
@@ -82,6 +80,7 @@ public class TimerQueryManager implements Closeable {
             inFlightQueries.dequeue().delete();
         }
         if (startQueryId != -1) {
+            LWJGL.glEndQuery(GL33.GL_TIME_ELAPSED);
             releaseQuery(startQueryId);
             startQueryId = -1;
         }

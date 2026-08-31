@@ -14,6 +14,11 @@ public class ReversedAdvancedShadowCullingFrustum extends AdvancedShadowCullingF
 	}
 
 	@Override
+	public boolean supportsOcclusionSearch() {
+		return false;
+	}
+
+	@Override
 	public void prepare(double cameraX, double cameraY, double cameraZ) {
 		if (this.distanceCuller != null) {
 			this.distanceCuller.setPosition(cameraX, cameraY, cameraZ);
@@ -57,5 +62,26 @@ public class ReversedAdvancedShadowCullingFrustum extends AdvancedShadowCullingF
 		}
 
 		return this.checkCornerVisibility(minX, minY, minZ, maxX, maxY, maxZ) > 0;
+	}
+
+	@Override
+	public int intersectAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+		if (distanceCuller != null && distanceCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ)) {
+			return OUTSIDE;
+		}
+
+		if (boxCuller != null && !boxCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ)) {
+			boolean fullyInside = boxCuller.isFullyInsideSodium(minX, minY, minZ, maxX, maxY, maxZ)
+				&& (distanceCuller == null || distanceCuller.isFullyInsideSodium(minX, minY, minZ, maxX, maxY, maxZ));
+			return fullyInside ? FULLY_INSIDE : PARTIALLY_INSIDE;
+		}
+
+		int result = intersectCorners(minX, minY, minZ, maxX, maxY, maxZ);
+		if (result == FULLY_INSIDE && distanceCuller != null
+				&& !distanceCuller.isFullyInsideSodium(minX, minY, minZ, maxX, maxY, maxZ)) {
+			return PARTIALLY_INSIDE;
+		}
+
+		return result;
 	}
 }

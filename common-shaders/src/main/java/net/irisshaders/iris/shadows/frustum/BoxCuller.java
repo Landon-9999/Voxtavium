@@ -52,6 +52,12 @@ public class BoxCuller {
 		return maxZ < -this.maxDistance || minZ > this.maxDistance;
 	}
 
+	public boolean isFullyInsideSodium(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+		return minX >= -this.maxDistance && maxX <= this.maxDistance
+			&& minY >= -this.maxDistance && maxY <= this.maxDistance
+			&& minZ >= -this.maxDistance && maxZ <= this.maxDistance;
+	}
+
 	@Override
 	public String toString() {
 		return "Box Culling active; max distance " + maxDistance;

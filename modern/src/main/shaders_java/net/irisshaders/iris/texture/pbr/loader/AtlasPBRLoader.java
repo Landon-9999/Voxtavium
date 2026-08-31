@@ -1,7 +1,6 @@
 package net.irisshaders.iris.texture.pbr.loader;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.mixin.texture.AnimationMetadataSectionAccessor;
 import net.irisshaders.iris.mixin.texture.TextureAtlasAccessor;
 import net.irisshaders.iris.texture.format.TextureFormat;
@@ -30,6 +29,7 @@ import org.embeddedt.embeddium.compat.mc.MCResourceLocation;
 import org.embeddedt.embeddium.compat.mc.MCResourceManager;
 import org.embeddedt.embeddium.impl.util.ResourceLocationUtil;
 import org.jetbrains.annotations.Nullable;
+import org.taumc.celeritas.shaders.CeleritasShaders;
 
 import java.io.IOException;
 import java.io.InputStream;

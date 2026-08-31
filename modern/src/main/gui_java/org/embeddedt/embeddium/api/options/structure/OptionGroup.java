@@ -1,22 +1,19 @@
-package org.embeddedt.embeddium.api.options.structure;
+package org.taumc.celeritas.api.options.structure;
 
-import com.google.common.collect.ImmutableList;
-import org.embeddedt.embeddium.impl.Celeritas;
-import net.minecraft.resources.ResourceLocation;
-import org.embeddedt.embeddium.api.OptionGroupConstructionEvent;
-import org.embeddedt.embeddium.api.options.OptionIdentifier;
+import org.taumc.celeritas.api.OptionGroupConstructionEvent;
+import org.taumc.celeritas.api.options.OptionIdentifier;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
 public class OptionGroup {
-    public static final OptionIdentifier<Void> DEFAULT_ID = OptionIdentifier.create(Celeritas.MODID, "empty");
+    public static final OptionIdentifier<Void> DEFAULT_ID = OptionIdentifier.create("celeritas", "empty");
 
-    private final ImmutableList<Option<?>> options;
+    private final List<Option<?>> options;
 
     public final OptionIdentifier<Void> id;
-    private OptionGroup(OptionIdentifier<Void> id, ImmutableList<Option<?>> options) {
+    private OptionGroup(OptionIdentifier<Void> id, List<Option<?>> options) {
         this.id = id;
         this.options = options;
     }
@@ -29,7 +26,7 @@ public class OptionGroup {
         return new Builder();
     }
 
-    public ImmutableList<Option<?>> getOptions() {
+    public List<Option<?>> getOptions() {
         return this.options;
     }
 
@@ -37,11 +34,6 @@ public class OptionGroup {
         private final List<Option<?>> options = new ArrayList<>();
 
         private OptionIdentifier<Void> id;
-
-        public Builder setId(ResourceLocation id) {
-            this.id = OptionIdentifier.create(id);
-            return this;
-        }
 
         public Builder setId(OptionIdentifier<Void> id) {
             this.id = id;
@@ -64,10 +56,6 @@ public class OptionGroup {
         }
 
         public OptionGroup build() {
-            if (this.options.isEmpty()) {
-                Celeritas.logger().warn("OptionGroup must contain at least one option. ignoring empty group...");
-            }
-
             if (this.id == null) {
                 this.id = OptionGroup.DEFAULT_ID;
                 // FIXME Actually enforce IDs on groups
@@ -76,7 +64,7 @@ public class OptionGroup {
 
             OptionGroupConstructionEvent.BUS.post(new OptionGroupConstructionEvent(this.id, this.options));
 
-            return new OptionGroup(this.id, ImmutableList.copyOf(this.options));
+            return new OptionGroup(this.id, List.copyOf(this.options));
         }
     }
 }

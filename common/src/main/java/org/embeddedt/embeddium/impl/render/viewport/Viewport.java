@@ -58,6 +58,14 @@ public final class Viewport {
         );
     }
 
+    public int intersectCameraRelativeBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        return this.frustum.intersectAab(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    public Frustum getFrustum() {
+        return this.frustum;
+    }
+
     public CameraTransform getTransform() {
         return this.transform;
     }

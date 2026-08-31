@@ -1,15 +1,13 @@
-package org.embeddedt.embeddium.impl.gui.options;
+package org.embeddedt.embeddium.impl.gui.modern;
 
 import com.mojang.blaze3d.platform.Monitor;
 import com.mojang.blaze3d.platform.Window;
-import org.embeddedt.embeddium.api.options.structure.OptionImpl;
-import org.embeddedt.embeddium.impl.gui.SodiumGameOptionPages;
-import org.embeddedt.embeddium.api.options.control.ControlValueFormatter;
-import org.embeddedt.embeddium.api.options.control.SliderControl;
+import org.taumc.celeritas.api.options.structure.OptionImpl;
+import org.taumc.celeritas.api.options.control.ControlValueFormatter;
+import org.taumc.celeritas.api.options.control.SliderControl;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import org.embeddedt.embeddium.api.options.structure.StandardOptions;
-import org.embeddedt.embeddium.impl.util.ComponentUtil;
+import org.taumc.celeritas.api.options.structure.StandardOptions;
+import org.embeddedt.embeddium.impl.gui.framework.TextComponent;
 
 import java.util.Optional;
 
@@ -32,17 +30,17 @@ public class FullscreenResolutionHelper {
         }
         ControlValueFormatter formatter = value -> {
             if (monitor == null) {
-                return ComponentUtil.translatable("options.fullscreen.unavailable");
+                return TextComponent.translatable("options.fullscreen.unavailable");
             } else if (value == -1) {
-                return ComponentUtil.translatable("options.fullscreen.current");
+                return TextComponent.translatable("options.fullscreen.current");
             } else {
-                return ComponentUtil.literal(monitor.getMode(value).toString());
+                return TextComponent.literal(monitor.getMode(value).toString());
             }
         };
         return OptionImpl.createBuilder(int.class, SodiumGameOptionPages.getVanillaOpts())
-                .setId(StandardOptions.Option.FULLSCREEN_RESOLUTION)
-                .setName(ComponentUtil.translatable("options.fullscreen.resolution"))
-                .setTooltip(ComponentUtil.translatable("embeddium.options.fullscreen.resolution.tooltip"))
+                .setId(StandardOptions.Option.FULLSCREEN_RESOLUTION.cast())
+                .setName(TextComponent.translatable("options.fullscreen.resolution"))
+                .setTooltip(TextComponent.translatable("embeddium.options.fullscreen.resolution.tooltip"))
                 .setControl(option -> new SliderControl(option, -1, maxMode, 1, formatter))
                 .setBinding((opts, value) -> {
                     if (monitor != null) {

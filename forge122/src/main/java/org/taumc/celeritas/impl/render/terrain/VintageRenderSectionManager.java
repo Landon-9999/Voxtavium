@@ -8,6 +8,7 @@ import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
@@ -17,6 +18,8 @@ import org.embeddedt.embeddium.impl.render.ShaderModBridge;
 import org.embeddedt.embeddium.impl.render.chunk.*;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildOutput;
 import org.embeddedt.embeddium.impl.render.chunk.compile.tasks.ChunkBuilderTask;
+import org.embeddedt.embeddium.impl.render.chunk.data.BuiltRenderSectionData;
+import org.embeddedt.embeddium.impl.render.chunk.data.MinecraftBuiltRenderSectionData;
 import org.embeddedt.embeddium.impl.render.chunk.lists.SectionTicker;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.GraphDirection;
@@ -42,6 +45,8 @@ import org.taumc.celeritas.mixin.core.terrain.ChunkProviderClientAccessor;
 
 import java.util.Collection;
 import java.util.concurrent.TimeUnit;
+
+import java.util.List;
 
 public class VintageRenderSectionManager extends RenderSectionManager {
     private static final int CAMERA_REGION_BLOCK_LIMIT = 524288;
@@ -129,7 +134,6 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         return useOcclusionCulling;
     }
 
-    @Override
     protected int getCameraSectionDirections(Viewport viewport) {
         if (!CeleritasVintage.options().performance.useCameraSectionOcclusion
                 || !ShaderModBridge.areShadersEnabled()
@@ -154,7 +158,6 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         return this.cachedCameraDirections;
     }
 
-    @Override
     protected @Nullable LongSet getCameraOcclusionSections(Viewport viewport) {
         if (!CeleritasVintage.options().performance.useCameraSectionOcclusion
                 || !ShaderModBridge.areShadersEnabled()
@@ -484,6 +487,29 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     public void updateChunks(boolean updateImmediately) {
         this.sectionCache.cleanup();
         super.updateChunks(updateImmediately);
+    }
+
+    /**
+     * This ridiculous workaround is needed because some mods rely on side effects of calling getRenderBoundingBox
+     * to initialize tile entity state. It can be removed if we start using getRenderBoundingBox for TE rendering
+     * again.
+     */
+    @SuppressWarnings("unchecked")
+    private static void retrieveBBForList(List<?> blockEntities) {
+        if (!blockEntities.isEmpty()) {
+            for (var be : (List<TileEntity>)blockEntities) {
+                be.getRenderBoundingBox();
+            }
+        }
+    }
+
+    @Override
+    protected boolean updateSectionInfo(RenderSection render, @Nullable BuiltRenderSectionData info) {
+        if (info instanceof MinecraftBuiltRenderSectionData<?,?> mcData) {
+            retrieveBBForList(mcData.culledBlockEntities);
+            retrieveBBForList(mcData.globalBlockEntities);
+        }
+        return super.updateSectionInfo(render, info);
     }
 
     @Override

@@ -5,11 +5,16 @@ import org.embeddedt.embeddium.impl.render.chunk.terrain.material.Material;
 public interface ChunkVertexEncoder {
     long write(long ptr, Material material, Vertex vertex, int sectionIndex);
 
+    default boolean supportsBilinearCorrection() {
+        return true;
+    }
+
     class Vertex {
         public float x;
         public float y;
         public float z;
         public int color;
+        public int rdhFactor;
         public float u;
         public float v;
         public int light;
@@ -31,6 +36,11 @@ public interface ChunkVertexEncoder {
             }
 
             return vertices;
+        }
+
+        @Override
+        public String toString() {
+            return String.format("XYZ: (%.02f, %.02f, %.02f), C: %08x, L: %08x", x, y, z, color, light);
         }
     }
 }

@@ -78,6 +78,7 @@ public class PlatformUtilImpl implements PlatformUtilService {
 
     public boolean modPresent(String modid) {
         return FMLLoader.getLoadingModList().getModFileById(modid) != null;
+        //?}
     }
 
     public String getModName(String modId) {

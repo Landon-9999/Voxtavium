@@ -4,6 +4,7 @@ import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.api.v0.IrisApiConfig;
 import net.irisshaders.iris.config.IrisConfig;
+import org.taumc.celeritas.shaders.CeleritasShaders;
 
 import java.io.IOException;
 

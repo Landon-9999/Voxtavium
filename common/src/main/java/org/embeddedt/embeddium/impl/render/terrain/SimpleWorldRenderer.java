@@ -96,45 +96,40 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
         return this.renderSectionManager.getBuilder().isBuildQueueEmpty();
     }
 
-    protected abstract CameraState captureCameraState(float ticks);
-
     public abstract int getEffectiveRenderDistance();
+
+    /**
+     * Whether terrain is currently being set up or rendered for a shadow pass.
+     */
+    public boolean isInShadowPass() {
+        return this.renderSectionManager.isInShadowPass();
+    }
 
     /**
      * Called prior to any chunk rendering in order to update necessary state.
      */
     public void setupTerrain(Viewport viewport,
-                             float ticks,
+                             CameraState cameraState,
                              @Deprecated(forRemoval = true) int frame,
                              boolean spectator,
                              boolean updateChunksImmediately) {
         NativeBuffer.reclaim(false);
 
-        if (this.renderSectionManager != null) {
+        // When a shadow pass preceded this one, it joined the previous frame's searches, applied the chunk events
+        // and submitted this frame's searches; joining again here would stall on those, and chunk events must
+        // be applied while no search is in flight.
+        if (!this.renderSectionManager.didShadowPassRunThisFrame()) {
             this.renderSectionManager.finishAllGraphUpdates();
+            this.processChunkEvents();
         }
 
-        this.processChunkEvents();
+        this.renderSectionManager.runAsyncTasks();
 
         if (getEffectiveRenderDistance() != this.renderDistance) {
             this.reload();
         }
 
-        var cameraState = captureCameraState(ticks);
-
-        boolean dirty = this.lastCameraState == null || !this.lastCameraState.equals(cameraState);
-
-        if (dirty) {
-            this.renderSectionManager.markGraphDirty();
-        }
-
-        this.currentViewport = viewport;
-
-        this.lastCameraState = cameraState;
-
-        this.renderSectionManager.runAsyncTasks();
-
-        this.renderSectionManager.updateChunks(updateChunksImmediately);
+        this.prepareFrame(viewport, cameraState, updateChunksImmediately);
 
         this.renderSectionManager.uploadChunks();
 
@@ -147,6 +142,49 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
         }
 
         this.renderSectionManager.tickVisibleRenders();
+    }
+
+    /**
+     * Shadow-pass counterpart of {@link #setupTerrain}. The shadow pass precedes the terrain pass in a frame, so
+     * this joins the previous frame's searches, applies chunk load/unload events while the lattice is quiescent,
+     * and runs the terrain search for {@code playerViewport} when one is due; the terrain pass then reuses it.
+     * Render-distance reloads and uploads are left to the terrain pass.
+     *
+     * @param playerViewport the player camera's viewport for this frame
+     * @param shadowViewport the shadow frustum, centred on the player camera
+     */
+    public void setupShadowTerrain(Viewport playerViewport,
+                                   Viewport shadowViewport,
+                                   CameraState cameraState,
+                                   @Deprecated(forRemoval = true) int frame,
+                                   boolean spectator) {
+        NativeBuffer.reclaim(false);
+
+        this.renderSectionManager.finishAllGraphUpdates();
+
+        this.processChunkEvents();
+
+        this.prepareFrame(shadowViewport, cameraState, false);
+
+        this.renderSectionManager.updateForShadowPass(playerViewport, shadowViewport, frame, spectator);
+
+        this.renderSectionManager.tickVisibleRenders();
+    }
+
+    // Steps common to both passes: camera-change detection, async task draining and chunk build scheduling.
+    private void prepareFrame(Viewport viewport, CameraState cameraState, boolean updateChunksImmediately) {
+        boolean dirty = this.lastCameraState == null || !this.lastCameraState.equals(cameraState);
+
+        if (dirty) {
+            this.renderSectionManager.markGraphDirty();
+            this.lastCameraState = cameraState;
+        }
+
+        this.currentViewport = viewport;
+
+        this.renderSectionManager.runAsyncTasks();
+
+        this.renderSectionManager.updateChunks(updateChunksImmediately);
     }
 
     private void processChunkEvents() {
@@ -189,7 +227,7 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
 
     protected abstract SECTIONMANAGER createRenderSectionManager(CommandList commandList);
 
-    private void initRenderer(CommandList commandList) {
+    protected void initRenderer(CommandList commandList) {
         if (this.renderSectionManager != null) {
             this.renderSectionManager.destroy();
             this.renderSectionManager = null;
@@ -205,10 +243,6 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
 
     /**
      * {@return an iterator over all visible block entities}
-     * <p>
-     * Note that this method performs significantly more allocations and will generally be less efficient than
-     * {@link SimpleWorldRenderer#forEachVisibleBlockEntity(Consumer)}. It is intended only for situations where using
-     * that method is not feasible.
      */
     public Iterator<BLOCKENTITY> blockEntityIterator() {
         return MinecraftBuiltRenderSectionData.generateBlockEntityIterator(this.renderSectionManager.getRenderLists(), this.renderSectionManager.getSectionsWithGlobalEntities());
@@ -289,12 +323,27 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
     }
 
     // the volume of a section multiplied by the number of sections to be checked at most
-    private static final double MAX_ENTITY_CHECK_VOLUME = 16 * 16 * 16 * 15;
+    public static final double MAX_ENTITY_CHECK_VOLUME = 16 * 16 * 16 * 15;
+
+    public abstract int getMinimumBuildHeight();
+    public abstract int getMaximumBuildHeight();
+
+    public boolean isPointVisible(double x, double y, double z) {
+        if (y < getMinimumBuildHeight() + 0.5D || y > getMaximumBuildHeight() - 0.5D) {
+            return true;
+        }
+
+        return this.renderSectionManager.isSectionVisible(
+                PositionUtil.posToSectionCoord(x),
+                PositionUtil.posToSectionCoord(y),
+                PositionUtil.posToSectionCoord(z)
+        );
+    }
 
     public boolean isBoxVisible(double x1, double y1, double z1, double x2, double y2, double z2) {
         // Boxes outside the valid world height will never map to a rendered chunk
         // Always render these boxes or they'll be culled incorrectly!
-        if (y2 < 0.5D || y1 > 255 - 0.5D) {
+        if (y2 < getMinimumBuildHeight() + 0.5D || y1 > getMaximumBuildHeight() - 0.5D) {
             return true;
         }
 
@@ -326,8 +375,9 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
 
     public String getChunksDebugString() {
         // C: visible/total D: distance
-        // TODO: add dirty and queued counts
-        return String.format("C: %d/%d D: %d", this.renderSectionManager.getVisibleChunkCount(), this.renderSectionManager.getTotalSections(), this.renderDistance);
+        return String.format("C: %d/%d D: %d %s", this.renderSectionManager.getVisibleChunkCount(),
+                this.renderSectionManager.getTotalSections(), this.renderDistance,
+                this.renderSectionManager.getTickerDebugString());
     }
 
     public RenderPassConfiguration<?> getRenderPassConfiguration() {
@@ -362,7 +412,15 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
     }
 
     public Collection<String> getDebugStrings() {
-        return this.renderSectionManager.getDebugStrings();
+        var debugStrings = new ArrayList<String>();
+        if (this.currentViewport != null) {
+            var transform = this.currentViewport.getTransform();
+            debugStrings.add("Viewport: %.02f %.02f %.02f".formatted(transform.x, transform.y, transform.z));
+        }
+        if (this.renderSectionManager != null) {
+            debugStrings.addAll(this.renderSectionManager.getDebugStrings());
+        }
+        return debugStrings;
     }
 
     public boolean isSectionReady(int x, int y, int z) {

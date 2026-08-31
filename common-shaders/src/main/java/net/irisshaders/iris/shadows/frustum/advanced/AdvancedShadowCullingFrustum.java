@@ -5,6 +5,7 @@ import net.irisshaders.iris.shadows.frustum.CommonFrustum;
 import net.irisshaders.iris.shadows.frustum.MCAABB;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.render.viewport.ViewportProvider;
+import org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowSearchFrustum;
 import org.joml.*;
 import org.joml.Math;
 
@@ -28,7 +29,7 @@ import org.joml.Math;
  * are not sensitive to the specific internal ordering of planes and corners, in order to avoid potential bugs at the
  * cost of slightly more computations.</p>
  */
-public class AdvancedShadowCullingFrustum extends CommonFrustum implements ViewportProvider, org.embeddedt.embeddium.impl.render.viewport.frustum.Frustum {
+public class AdvancedShadowCullingFrustum extends CommonFrustum implements ViewportProvider, org.embeddedt.embeddium.impl.render.viewport.frustum.Frustum, ShadowSearchFrustum {
 	private static final int MAX_CLIPPING_PLANES = 13;
 	protected final BoxCuller boxCuller;
 	/**
@@ -384,10 +385,67 @@ public class AdvancedShadowCullingFrustum extends CommonFrustum implements Viewp
         return (boxCuller == null || !boxCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ)) && this.checkCornerVisibility(minX, minY, minZ, maxX, maxY, maxZ) > 0;
     }
 
+    protected int intersectCorners(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        boolean inside = true;
+
+        for (int i = 0; i < planeCount; ++i) {
+            Vector4f plane = this.planes[i];
+            float px = plane.x();
+            float py = plane.y();
+            float pz = plane.z();
+            float pw = plane.w();
+
+            if (Math.fma(px, px < 0 ? minX : maxX, Math.fma(py, py < 0 ? minY : maxY, pz * (pz < 0 ? minZ : maxZ))) < -pw) {
+                return OUTSIDE;
+            }
+
+            if (Math.fma(px, px < 0 ? maxX : minX, Math.fma(py, py < 0 ? maxY : minY, pz * (pz < 0 ? maxZ : minZ))) < -pw) {
+                inside = false;
+            }
+        }
+
+        return inside ? FULLY_INSIDE : PARTIALLY_INSIDE;
+    }
+
+    @Override
+    public int intersectAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        if (boxCuller != null && boxCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ)) {
+            return OUTSIDE;
+        }
+
+        int result = intersectCorners(minX, minY, minZ, maxX, maxY, maxZ);
+        if (result == FULLY_INSIDE && boxCuller != null
+                && !boxCuller.isFullyInsideSodium(minX, minY, minZ, maxX, maxY, maxZ)) {
+            return PARTIALLY_INSIDE;
+        }
+
+        return result;
+    }
+
     private final Vector3d position = new Vector3d();
 
     @Override
     public Viewport sodium$createViewport() {
         return new Viewport(this, position.set(x, y, z));
+    }
+
+    @Override
+    public boolean supportsOcclusionSearch() {
+        return true;
+    }
+
+    @Override
+    public float shadowLightX() {
+        return this.shadowLightVectorFromOrigin.x();
+    }
+
+    @Override
+    public float shadowLightY() {
+        return this.shadowLightVectorFromOrigin.y();
+    }
+
+    @Override
+    public float shadowLightZ() {
+        return this.shadowLightVectorFromOrigin.z();
     }
 }

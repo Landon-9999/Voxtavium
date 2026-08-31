@@ -29,4 +29,9 @@ public class CullEverythingFrustum extends CommonFrustum implements ViewportProv
     public boolean testAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         return false;
     }
+
+    @Override
+    public int intersectAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        return OUTSIDE;
+    }
 }

@@ -1,7 +1,6 @@
-package org.embeddedt.embeddium.api.options;
+package org.taumc.celeritas.api.options;
 
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -36,20 +35,15 @@ public final class OptionIdentifier<T> {
         return this.clz;
     }
 
-    public static OptionIdentifier<Void> create(ResourceLocation location) {
-        return create(location, void.class);
-    }
-
-    public static <T> OptionIdentifier<T> create(ResourceLocation location, Class<T> clz) {
-        return create(location.getNamespace(), location.getPath(), clz);
-    }
-
     public static OptionIdentifier<Void> create(String modId, String path) {
         return create(modId, path, void.class);
     }
 
     @SuppressWarnings("unchecked")
     public static synchronized <T> OptionIdentifier<T> create(String modId, String path, Class<T> clz) {
+        if (modId.equals("embeddium")) {
+            modId = "celeritas";
+        }
         OptionIdentifier<T> ourIdentifier = new OptionIdentifier<>(modId, path, clz);
         OptionIdentifier<T> oldIdentifier = (OptionIdentifier<T>)IDENTIFIERS.addOrGet(ourIdentifier);
         if(oldIdentifier != null && oldIdentifier.clz != ourIdentifier.clz) {
@@ -65,10 +59,10 @@ public final class OptionIdentifier<T> {
     public boolean matches(OptionIdentifier<?> other) {
         return this == other;
     }
-    
-    public boolean matches(ResourceLocation other) {
-        return this.modId.equals(other.getNamespace()) && 
-               this.path.equals(other.getPath());
+
+    @SuppressWarnings("unchecked")
+    public <U> OptionIdentifier<U> cast() {
+        return (OptionIdentifier<U>)this;
     }
 
     @Override

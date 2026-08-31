@@ -21,6 +21,8 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
 import org.embeddedt.embeddium.impl.Celeritas;
 import org.embeddedt.embeddium.impl.gl.debug.GLDebug;
 import org.embeddedt.embeddium.impl.loader.common.EarlyLoaderServices;
@@ -97,7 +99,7 @@ public class Iris {
 			try {
 				toggleShaders(minecraft, !IrisCommon.getIrisConfig().areShadersEnabled());
 			} catch (Exception e) {
-				logger.error("Error while toggling shaders!", e);
+				CeleritasShaders.logger().error("Error while toggling shaders!", e);
 
 				if (minecraft.player != null) {
 					minecraft.player.displayClientMessage(Component.translatable("iris.shaders.toggled.failure", Throwables.getRootCause(e).getMessage()).withStyle(ChatFormatting.RED), false);
@@ -145,7 +147,7 @@ public class Iris {
 			success = 1;
 		}
 
-		logger.info("Debug functionality is " + (enable ? "enabled, logging will be more verbose!" : "disabled."));
+		CeleritasShaders.logger().info("Debug functionality is " + (enable ? "enabled, logging will be more verbose!" : "disabled."));
 		if (Minecraft.getInstance().player != null) {
 			Minecraft.getInstance().player.displayClientMessage(Component.translatable(success != 0 ? (enable ? "iris.shaders.debug.enabled" : "iris.shaders.debug.disabled") : "iris.shaders.debug.failure"), false);
 			if (success == 2) {
@@ -196,7 +198,31 @@ public class Iris {
 		ClientLevel level = Minecraft.getInstance().level;
 
 		if (level != null) {
-			return new NamespacedId(level.dimension().location().getNamespace(), level.dimension().location().getPath());
+            NamespacedId dimensionId = new NamespacedId(level.dimension().location().getNamespace(), level.dimension().location().getPath());
+
+            ShaderPack pack = getCurrentPack().orElse(null);
+
+            // If there is an exact match in dimension.properties, don't override using dimension type effects
+            if (pack != null && pack.getDimensionMap().containsKey(dimensionId)) {
+                return dimensionId;
+            }
+
+            // Check if the dimension type of the current level has custom effects set (end sky or nether).
+            // This is minecraft:overworld by default, but can also be minecraft:the_nether or minecraft:the_end.
+            // The appropriate shader for the dimension should be used by default in order to prevent buggy results.
+            // More information at https://minecraft.wiki/w/Dimension_type
+            // https://github.com/IrisShaders/Iris/issues/2200
+            ResourceLocation effects = level.dimensionType().effectsLocation();
+
+            if (Level.END.location().equals(effects)) {
+                return DimensionId.END;
+            }
+
+            if (Level.NETHER.location().equals(effects)) {
+                return DimensionId.NETHER;
+            }
+
+            return dimensionId;
 		} else {
 			// This prevents us from reloading the shaderpack unless we need to. Otherwise, if the player is in the
 			// nether and quits the game, we might end up reloading the shaders on exit and on entry to the level

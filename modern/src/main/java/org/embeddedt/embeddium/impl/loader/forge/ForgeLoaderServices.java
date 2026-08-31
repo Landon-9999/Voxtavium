@@ -43,7 +43,11 @@ public final class ForgeLoaderServices implements LoaderServices {
 
     @Override
     public int getFluidTintColor(BlockAndTintGetter world, FluidState state, BlockPos pos) {
-        //? if >=1.19 {
+        //? if >=26.1 {
+        /*var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state);
+        var tintSource = model.fluidTintSource();
+        return tintSource != null ? tintSource.colorInWorld(state, world.getBlockState(pos), world, pos) : -1;
+        *///?} else if >=1.19 {
         return IClientFluidTypeExtensions.of(state).getTintColor(state, world, pos);
         //?} else
         /*return state.getType().getAttributes().getColor(world, pos);*/

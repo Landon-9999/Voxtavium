@@ -3,7 +3,6 @@ package net.irisshaders.iris.mixin;
 import com.google.common.collect.ImmutableSet;
 import com.google.gson.JsonObject;
 import com.llamalad7.mixinextras.sugar.Local;
-//? if <1.21.2
 import com.mojang.blaze3d.shaders.Program;
 import com.mojang.blaze3d.shaders.Uniform;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -18,9 +17,6 @@ import net.irisshaders.iris.pipeline.programs.FallbackShader;
 import net.irisshaders.iris.pipeline.programs.ShaderInstanceInterface;
 import net.irisshaders.iris.shadows.ModernShadowRenderer;
 import net.minecraft.client.Minecraft;
-//? if >=1.21.2
-/*import net.minecraft.client.renderer.CompiledShaderProgram;*/
-//? if <1.21.2
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceProvider;
@@ -46,7 +42,6 @@ import java.util.Map;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
-//? if <1.21.2
 @Mixin(ShaderInstance.class)
 //? if >=1.21.2
 /*@Mixin(CompiledShaderProgram.class)*/
@@ -69,7 +64,6 @@ public abstract class MixinShaderInstance implements ShaderInstanceInterface, MC
     @Final
     private int programId;
 
-    //? if <1.21.2 {
     @Shadow
     public abstract int getId();
 
@@ -102,7 +96,6 @@ public abstract class MixinShaderInstance implements ShaderInstanceInterface, MC
             Uniform.glBindAttribLocation(i, j, charSequence);
         }
     }
-    //?}
 
 
     @Unique
@@ -189,7 +182,6 @@ public abstract class MixinShaderInstance implements ShaderInstanceInterface, MC
         DepthColorStorage.unlockDepthColor();
     }
 
-    //? if <1.21.2 {
     @Redirect(method = "/<init>/", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/GsonHelper;parse(Ljava/io/Reader;)Lcom/google/gson/JsonObject;"))
     public JsonObject iris$setupGeometryShader(Reader reader, @Local(ordinal = 0, argsOnly = true) ResourceProvider resourceProvider, @Local(ordinal = 0) ResourceLocation name) {
         this.iris$createExtraShaders(resourceProvider, name);
@@ -203,7 +195,6 @@ public abstract class MixinShaderInstance implements ShaderInstanceInterface, MC
         GLDebug.nameObject(KHRDebug.GL_SHADER, this.vertexProgram.getId(), name);
         GLDebug.nameObject(KHRDebug.GL_SHADER, this.fragmentProgram.getId(), name);
     }
-    //?}
 
     @Override
     public void iris$createExtraShaders(ResourceProvider provider, ResourceLocation name) {

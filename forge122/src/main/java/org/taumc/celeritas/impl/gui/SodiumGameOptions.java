@@ -179,6 +179,8 @@ public class SodiumGameOptions {
     }
 
     public static class QualitySettings {
+        public int chunkFadeInDuration = 0;
+        public int legacyBiomeBlendRadius = 0;
         public GraphicsQuality weatherQuality;
         public GraphicsQuality leavesQuality;
         public boolean enableVignette;

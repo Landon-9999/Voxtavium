@@ -27,13 +27,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
+import org.taumc.celeritas.shaders.CeleritasShaders;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -281,7 +281,7 @@ public class ShaderPackScreen extends Screen implements HudHideable {
             //? if <1.20.6 {
 			showHideButton.setTooltipDelay(10);
             //?} else
-            /*showHideButton.setTooltipDelay(Duration.ofSeconds(10));*/
+            /*showHideButton.setTooltipDelay(java.time.Duration.ofSeconds(10));*/
 
 			this.addRenderableWidget(showHideButton);
 		}

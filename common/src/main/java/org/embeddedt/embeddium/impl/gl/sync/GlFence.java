@@ -1,7 +1,10 @@
 package org.embeddedt.embeddium.impl.gl.sync;
 
-import org.lwjgl.opengl.GL32C;
-import org.lwjgl.system.MemoryStack;
+import org.taumc.celeritas.lwjgl.GL32;
+import org.taumc.celeritas.lwjgl.MemoryStack;
+
+import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
+
 
 import java.nio.IntBuffer;
 
@@ -20,28 +23,28 @@ public class GlFence {
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer count = stack.callocInt(1);
-            result = GL32C.glGetSynci(this.id, GL32C.GL_SYNC_STATUS, count);
+            result = LWJGL.glGetSynci(this.id, GL32.GL_SYNC_STATUS, count);
 
             if (count.get(0) != 1) {
                 throw new RuntimeException("glGetSync returned more than one value");
             }
         }
 
-        return result == GL32C.GL_SIGNALED;
+        return result == GL32.GL_SIGNALED;
     }
 
     public void sync() {
-        this.checkDisposed();
-        this.sync(Long.MAX_VALUE);
+        this.sync(GL32.GL_TIMEOUT_IGNORED);
     }
 
+    @Deprecated
     public void sync(long timeout) {
         this.checkDisposed();
-        GL32C.glWaitSync(this.id, GL32C.GL_SYNC_FLUSH_COMMANDS_BIT, timeout);
+        LWJGL.glWaitSync(this.id, 0, timeout);
     }
 
     public void delete() {
-        GL32C.glDeleteSync(this.id);
+        LWJGL.glDeleteSync(this.id);
         this.disposed = true;
     }
 

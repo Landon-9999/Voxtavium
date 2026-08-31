@@ -2,10 +2,10 @@ package org.embeddedt.embeddium.impl.gui.frame;
 
 import org.embeddedt.embeddium.impl.gui.widgets.AbstractWidget;
 import org.embeddedt.embeddium.impl.util.Dim2i;
-import org.apache.commons.lang3.Validate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 public class BasicFrame extends AbstractFrame {
@@ -54,7 +54,7 @@ public class BasicFrame extends AbstractFrame {
         }
 
         public BasicFrame build() {
-            Validate.notNull(this.dim, "Dimension must be specified");
+            Objects.requireNonNull(this.dim, "Dimension must be specified");
 
             return new BasicFrame(this.dim, this.renderOutline, this.functions);
         }

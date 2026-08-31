@@ -1,7 +1,6 @@
 package net.irisshaders.iris.texture.pbr;
 
 import com.mojang.blaze3d.platform.TextureUtil;
-import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.mixin.texture.SpriteContentsAnimatedTextureAccessor;
 import net.irisshaders.iris.mixin.texture.SpriteContentsFrameInfoAccessor;
 import net.irisshaders.iris.mixin.texture.SpriteContentsTickerAccessor;
@@ -20,6 +19,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import org.embeddedt.embeddium.compat.mc.MCResourceLocation;
 import org.embeddedt.embeddium.impl.util.ResourceLocationUtil;
 import org.jetbrains.annotations.Nullable;
+import org.taumc.celeritas.shaders.CeleritasShaders;
 
 import java.io.BufferedWriter;
 import java.io.IOException;

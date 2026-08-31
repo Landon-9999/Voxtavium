@@ -45,6 +45,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.ARBTextureSwizzle;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengl.KHRDebug;
+import org.taumc.celeritas.shaders.CeleritasShaders;
 
 public class ExtendedShader extends ShaderInstance implements ShaderInstanceInterface, MCShaderInstance {
 	private static final Matrix4f identity;

@@ -12,16 +12,30 @@ import java.util.Map;
  * @param byUpdateType a map from update type to the appropriate list of sections
  * @param hasAdditionalUpdates whether there were additional updates not queued for efficiency reasons
  */
-public record ChunkRebuildLists(Map<ChunkUpdateType, ArrayDeque<RenderSection>> byUpdateType, boolean hasAdditionalUpdates) {
-    public static final ChunkRebuildLists EMPTY;
+public record ChunkRebuildLists(Map<ChunkUpdateType, ArrayDeque<RenderSection>> byUpdateType, boolean hasAdditionalUpdates, Map<ChunkUpdateType, Integer> queueOverflowCounts) {
+    public int getUpdateCount(ChunkUpdateType type) {
+        return byUpdateType.get(type).size() + queueOverflowCounts.getOrDefault(type, 0);
+    }
 
-    static {
+    public boolean isEmpty() {
+        if (hasAdditionalUpdates) {
+            return false;
+        }
+        for (var queue : byUpdateType.values()) {
+            if (!queue.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static ChunkRebuildLists empty() {
         Map<ChunkUpdateType, ArrayDeque<RenderSection>> rebuildLists = new EnumMap<>(ChunkUpdateType.class);
 
         for (var type : ChunkUpdateType.values()) {
             rebuildLists.put(type, new ArrayDeque<>());
         }
 
-        EMPTY = new ChunkRebuildLists(rebuildLists, false);
+        return new ChunkRebuildLists(rebuildLists, false, new EnumMap<>(ChunkUpdateType.class));
     }
 }

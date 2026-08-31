@@ -6,20 +6,21 @@ import org.embeddedt.embeddium.impl.render.chunk.terrain.material.Material;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexExtendedData;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexEncoder;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
-import org.lwjgl.system.MemoryUtil;
+import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
 
 /**
  * This vertex format is less performant and uses more VRAM than {@link CompactChunkVertex}, but should be completely
  * compatible with mods & resource packs that need high precision for models.
  */
 public class VanillaLikeChunkVertex implements ChunkVertexType {
-    public static final int STRIDE = 48;
+    public static final int STRIDE = 52;
 
     public static final GlVertexFormat VERTEX_FORMAT = GlVertexFormat.builder(STRIDE)
             .addElement("a_PosId", 0, GlVertexAttributeFormat.FLOAT, 3, false, false)
             .addElement("a_Color", 12, GlVertexAttributeFormat.UNSIGNED_BYTE, 4, true, false)
             .addElement("a_TexCoord", 16, GlVertexAttributeFormat.FLOAT, 2, false, false)
             .addElement("a_LightCoord", 24, GlVertexAttributeFormat.UNSIGNED_INT, 1, false, true)
+            .addElement("a_RdhFactor", 28, GlVertexAttributeFormat.BYTE, 4, true, false)
             .addElement("mc_midTexCoord", GlVertexFormat.NEXT_ALIGNED_POINTER, GlVertexAttributeFormat.UNSIGNED_SHORT, 2, false, false)
             .addElement("at_tangent", GlVertexFormat.NEXT_ALIGNED_POINTER, GlVertexAttributeFormat.BYTE, 4, true, false)
             .addElement("iris_Normal", GlVertexFormat.NEXT_ALIGNED_POINTER, GlVertexAttributeFormat.BYTE, 3, true, false)
@@ -56,13 +57,14 @@ public class VanillaLikeChunkVertex implements ChunkVertexType {
     @Override
     public ChunkVertexEncoder createEncoder() {
         return (ptr, material, vertex, sectionIndex) -> {
-            MemoryUtil.memPutFloat(ptr + 0, vertex.x);
-            MemoryUtil.memPutFloat(ptr + 4, vertex.y);
-            MemoryUtil.memPutFloat(ptr + 8, vertex.z);
-            MemoryUtil.memPutInt(ptr + 12, vertex.color);
-            MemoryUtil.memPutFloat(ptr + 16, encodeTexture(vertex.u));
-            MemoryUtil.memPutFloat(ptr + 20, encodeTexture(vertex.v));
-            MemoryUtil.memPutInt(ptr + 24, (encodeDrawParameters(material, sectionIndex) << 0) | (encodeLight(vertex.light) << 16));
+            LWJGL.memPutFloat(ptr + 0, vertex.x);
+            LWJGL.memPutFloat(ptr + 4, vertex.y);
+            LWJGL.memPutFloat(ptr + 8, vertex.z);
+            LWJGL.memPutInt(ptr + 12, vertex.color);
+            LWJGL.memPutFloat(ptr + 16, encodeTexture(vertex.u));
+            LWJGL.memPutFloat(ptr + 20, encodeTexture(vertex.v));
+            LWJGL.memPutInt(ptr + 24, (encodeDrawParameters(material, sectionIndex) << 0) | (encodeLight(vertex.light) << 16));
+            LWJGL.memPutInt(ptr + 28, vertex.rdhFactor);
 
             writeExtendedData(ptr, vertex);
 
@@ -73,13 +75,13 @@ public class VanillaLikeChunkVertex implements ChunkVertexType {
     private static void writeExtendedData(long ptr, ChunkVertexEncoder.Vertex vertex) {
         ChunkVertexExtendedData.Data data = ChunkVertexExtendedData.current();
 
-        MemoryUtil.memPutInt(ptr + MID_TEX_OFFSET, data.midTexCoord);
-        MemoryUtil.memPutInt(ptr + TANGENT_OFFSET, data.tangent);
-        MemoryUtil.memPutInt(ptr + NORMAL_OFFSET, data.normal);
-        MemoryUtil.memPutShort(ptr + MC_ENTITY_OFFSET, data.blockId);
-        MemoryUtil.memPutShort(ptr + MC_ENTITY_OFFSET + 2, data.renderType);
-        MemoryUtil.memPutInt(ptr + MID_BLOCK_OFFSET, ChunkVertexExtendedData.computeMidBlock(vertex.x, vertex.y, vertex.z, data.localX, data.localY, data.localZ));
-        MemoryUtil.memPutByte(ptr + MID_BLOCK_OFFSET + 3, data.lightValue);
+        LWJGL.memPutInt(ptr + MID_TEX_OFFSET, data.midTexCoord);
+        LWJGL.memPutInt(ptr + TANGENT_OFFSET, data.tangent);
+        LWJGL.memPutInt(ptr + NORMAL_OFFSET, data.normal);
+        LWJGL.memPutShort(ptr + MC_ENTITY_OFFSET, data.blockId);
+        LWJGL.memPutShort(ptr + MC_ENTITY_OFFSET + 2, data.renderType);
+        LWJGL.memPutInt(ptr + MID_BLOCK_OFFSET, ChunkVertexExtendedData.computeMidBlock(vertex.x, vertex.y, vertex.z, data.localX, data.localY, data.localZ));
+        LWJGL.memPutByte(ptr + MID_BLOCK_OFFSET + 3, data.lightValue);
     }
 
     private static int encodeDrawParameters(Material material, int sectionIndex) {

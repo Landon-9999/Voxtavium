@@ -9,7 +9,7 @@ import xyz.wagyourtail.jvmdg.gradle.task.files.DowngradeFiles
 plugins {
     id("celeritas.platform-conventions")
     id("celeritas-unimined-plugin")
-    id("xyz.wagyourtail.unimined") version "1.3.15-SNAPSHOT"
+    id("xyz.wagyourtail.unimined") version "1.3.16-SNAPSHOT"
     id("xyz.wagyourtail.jvmdowngrader") version "1.1.3"
 }
 
@@ -23,17 +23,20 @@ val versionDataMap = mapOf(
         "1.10.2" to VersionData("39-1.12", "12.18.3.2511")
 )
 
-val minecraftVersion = project.name
+val minecraftVersion = "1.12.2"
 
-val versionData = versionDataMap.getValue(project.name)
+val versionData = versionDataMap.getValue(minecraftVersion)
 
-base.archivesName = "celeritas-forge-${project.name}"
+base.archivesName = "celeritas-forge-${minecraftVersion}"
 
 val modCompileOnly by configurations.creating
 configurations.compileOnly.get().extendsFrom(modCompileOnly)
 val lwjgl3ifyRuntime by configurations.creating
+val commonLwjglCommon = project(":common").sourceSets.getByName("lwjglCommon")
+val commonLwjgl2 = project(":common").sourceSets.getByName("lwjgl2")
+val commonLwjgl3 = project(":common").sourceSets.getByName("lwjgl3")
 
-if (stonecutter.eval(minecraftVersion, "<=1.10.2")) {
+if (minecraftVersion == "1.10.2") {
     configurations {
         all {
             resolutionStrategy.force("it.unimi.dsi:fastutil:7.1.0")
@@ -44,14 +47,14 @@ if (stonecutter.eval(minecraftVersion, "<=1.10.2")) {
 unimined.minecraft {
     combineWith(
             project(":common"),
-            project(":common").sourceSets.getByName("main")
+            project(":common").sourceSets.getByName("forge122Common")
     )
     combineWith(
             project(":common-shaders"),
             project(":common-shaders").sourceSets.getByName("main")
     )
 
-    version(project.name)
+    version(minecraftVersion)
 
     mappings {
         searge()
@@ -134,7 +137,13 @@ sourceSets {
     main {
         java.srcDir("src/shaders/java")
         resources.srcDir("src/shaders/resources")
+        compileClasspath += commonLwjglCommon.output
+        runtimeClasspath += commonLwjglCommon.output
     }
+}
+
+tasks.named<Jar>("jar") {
+    from(commonLwjglCommon.output, commonLwjgl2.output, commonLwjgl3.output)
 }
 
 tasks.named("preRunClient") {

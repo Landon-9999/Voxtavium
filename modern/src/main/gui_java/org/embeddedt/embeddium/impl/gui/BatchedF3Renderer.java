@@ -1,4 +1,4 @@
-package org.embeddedt.embeddium.impl.gui;
+package org.embeddedt.embeddium.impl.gui.modern;
 
 //? if >=1.15 <=1.19.2 {
 /*import com.google.common.base.Strings;
