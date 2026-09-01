@@ -41,6 +41,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector2i;
 import org.joml.Vector3d;
 import org.joml.Vector4f;
+import org.taumc.celeritas.impl.extensions.TextureMapExtension;
 import org.taumc.celeritas.interfaces.IRenderTargetExt;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 
@@ -427,7 +428,8 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
 
     @Override
     public Vector2i getAtlasSize() {
-        return ZERO2I;
+        TextureMapExtension atlas = (TextureMapExtension) CLIENT.getTextureMapBlocks();
+        return new Vector2i(atlas.celeritas$getWidth(), atlas.celeritas$getHeight());
     }
 
     @Override

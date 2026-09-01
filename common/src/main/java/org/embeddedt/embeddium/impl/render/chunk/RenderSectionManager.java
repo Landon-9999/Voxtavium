@@ -237,7 +237,9 @@ public abstract class RenderSectionManager {
 
         Vector3fc lightVector = null;
 
-        if (shadowViewport.getFrustum() instanceof ShadowSearchFrustum searchFrustum && searchFrustum.supportsOcclusionSearch()) {
+        if (this.shouldUseOcclusionCulling(playerViewport, spectator)
+                && shadowViewport.getFrustum() instanceof ShadowSearchFrustum searchFrustum
+                && searchFrustum.supportsOcclusionSearch()) {
             lightVector = new Vector3f(searchFrustum.shadowLightX(), searchFrustum.shadowLightY(), searchFrustum.shadowLightZ());
         }
 
