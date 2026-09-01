@@ -580,7 +580,6 @@ public class SodiumGameOptionPages {
 
     public static OptionPage compatibility() {
         List<OptionGroup> groups = new ArrayList<>();
-        boolean entityCullingLoaded = Loader.isModLoaded("entityculling");
         boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
         boolean distantHorizonsLoaded = Loader.isModLoaded("distanthorizons");
         boolean biomesOPlentyLoaded = Loader.isModLoaded("biomesoplenty");
@@ -596,44 +595,6 @@ public class SodiumGameOptionPages {
                                 opts -> opts.quality.detectShaderClouds)
                         .setImpact(OptionImpact.LOW)
                         .build())
-                .addConditionally(entityCullingLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.SHADER_ENTITY_CULLING_COMPATIBILITY)
-                                    .setName(ComponentUtil.translatable("celeritas.options.shader_entity_culling_compatibility.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_culling_compatibility.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> opts.advanced.useShaderEntityCullingCompatibility = value,
-                                            opts -> opts.advanced.useShaderEntityCullingCompatibility)
-                                    .build())
-                .addConditionally(entityCullingLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.SHADER_ENTITY_SHADOW_CULLING)
-                                    .setName(ComponentUtil.translatable("celeritas.options.shader_entity_shadow_culling.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_shadow_culling.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> {
-                                                opts.advanced.cullShaderEntityShadows = value;
-                                                if (value) {
-                                                    opts.advanced.useShaderEntityCullingCompatibility = true;
-                                                }
-                                            }, opts -> opts.advanced.cullShaderEntityShadows)
-                                    .build())
-                .addConditionally(entityCullingLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.SHADER_BLOCK_ENTITY_SHADOW_CULLING)
-                                    .setName(ComponentUtil.translatable("celeritas.options.shader_block_entity_shadow_culling.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.shader_block_entity_shadow_culling.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> {
-                                                opts.advanced.cullShaderBlockEntityShadows = value;
-                                                if (value) {
-                                                    opts.advanced.useShaderEntityCullingCompatibility = true;
-                                                }
-                                            }, opts -> opts.advanced.cullShaderBlockEntityShadows)
-                                    .build())
                 .addConditionally(betterFoliageLoaded, () ->
                             OptionImpl.createBuilder(boolean.class, sodiumOpts)
                                     .setId(StandardOptions.Option.RLFOLIAGE_COMPATIBILITY)

@@ -151,10 +151,6 @@ public class SodiumGameOptions {
         private static final int MIN_CPU_RENDER_AHEAD_LIMIT = 0;
         private static final int MAX_CPU_RENDER_AHEAD_LIMIT = 9;
         public int cpuRenderAheadLimit = 3;
-        @SerializedName("use_shader_entity_culling_compatibility_v2")
-        public boolean useShaderEntityCullingCompatibility = false;
-        public boolean cullShaderEntityShadows = false;
-        public boolean cullShaderBlockEntityShadows = false;
         public boolean useFastShaderSamplerBinding = false;
         public boolean useDirectShaderLightmapBinding = true;
         public boolean useCachedShaderBlendState = true;

@@ -43,7 +43,6 @@ import org.embeddedt.embeddium.compat.mc.MCVertexFormat;
 import org.jetbrains.annotations.Nullable;
 import org.taumc.celeritas.interfaces.IRenderTargetExt;
 import org.taumc.celeritas.CeleritasVintage;
-import org.taumc.celeritas.impl.compat.entityculling.EntityCullingTileEntityFilter;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.lwjgl.opengl.ARBDirectStateAccess;
 import org.lwjgl.opengl.GL;
@@ -236,7 +235,6 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     public VintageIrisRenderingPipeline(ProgramSet programSet) {
         super(programSet);
-        EntityCullingTileEntityFilter.clearShadowEligibility();
         PBRTextureHolder defaultPbrTextures = PBRTextureManager.INSTANCE.getHolder(0);
         this.currentNormalTexture = defaultPbrTextures.normalTexture().getId();
         this.currentSpecularTexture = defaultPbrTextures.specularTexture().getId();
@@ -1979,7 +1977,6 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     @Override
     public void destroy() {
-        EntityCullingTileEntityFilter.clearShadowEligibility();
         this.celeritas$deleteVintageStage(this.vintageSkyBasicProgram);
         this.celeritas$deleteVintageStage(this.vintageSkyTexturedProgram);
         this.celeritas$deleteVintageStage(this.vintageCloudProgram);

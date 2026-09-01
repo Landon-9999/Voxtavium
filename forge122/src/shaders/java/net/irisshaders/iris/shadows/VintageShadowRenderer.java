@@ -44,7 +44,6 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
-import org.taumc.celeritas.impl.compat.entityculling.EntityCullingTileEntityFilter;
 
 import java.nio.FloatBuffer;
 
@@ -313,7 +312,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
     }
 
     private void renderEntityShadows(Minecraft client, Vector3d camera) {
-        EntityCullingTileEntityFilter.beginShadowEligibilityFrame();
         if ((!this.shouldRenderEntities && !this.shouldRenderPlayer)
                 && (!this.shouldRenderBlockEntities && !this.shouldRenderLightBlockEntities)) {
             this.renderedShadowEntities = 0;
