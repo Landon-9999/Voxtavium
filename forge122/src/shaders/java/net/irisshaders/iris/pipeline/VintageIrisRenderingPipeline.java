@@ -20,6 +20,7 @@ import net.irisshaders.iris.pipeline.foss_transform.TransformPatcherBridge;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.loading.ProgramId;
+import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
 import net.irisshaders.iris.shaderpack.properties.PackDirectives;
@@ -37,6 +38,8 @@ import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.tileentity.TileEntityEndPortal;
 import net.minecraft.client.shader.Framebuffer;
 import org.embeddedt.embeddium.compat.mc.MCShaderInstance;
 import org.embeddedt.embeddium.compat.mc.MCVertexFormat;
@@ -180,6 +183,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private boolean vintageBlockEntityCompatRenderingActive;
 
     @Nullable
+    private VintageStageProgram vintageEndPortalProgram;
+    private boolean vintageEndPortalRenderingActive;
+
+    @Nullable
     private Program vintageParticleCompatProgram;
     @Nullable
     private GlFramebuffer vintageParticleCompatFramebufferBeforeTranslucent;
@@ -246,6 +253,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.createVintageLightningProgram(ProgramId.Lightning);
         this.createVintageEntityCompatibilityProgram();
         this.createVintageBlockEntityCompatibilityProgram();
+        this.vintageEndPortalProgram = this.celeritas$createVintageStageProgram(
+                ProgramId.Block, FogMode.PER_VERTEX, true, true);
         this.createVintageShadowProgram(ProgramId.ShadowEntities);
         this.createVintageLightningProgram(ProgramId.ShadowLightning);
         this.createVintageShadowProgram(ProgramId.ShadowBlock);
@@ -1584,6 +1593,73 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.bindVintageEntityLightmap();
     }
 
+    public boolean beginVintageEndPortalRendering(TileEntityEndPortal portal) {
+        int blockEntityId = 0;
+        if (portal.getWorld() != null && portal.getPos() != null) {
+            IBlockState state = portal.getWorld().getBlockState(portal.getPos());
+            blockEntityId = Math.max(0, VintageWorldRenderingSettings.INSTANCE.getBlockStateIds().getInt(state));
+        }
+        CapturedRenderingState.INSTANCE.setCurrentBlockEntity(blockEntityId);
+
+        if (CommonShadowRenderer.ACTIVE) {
+            if (!this.vintageShadowBlockRenderingActive) {
+                CapturedRenderingState.INSTANCE.setCurrentBlockEntity(0);
+                return false;
+            }
+            GbufferPrograms.runFallbackBlockEntityListener();
+            this.vintageEndPortalRenderingActive = true;
+            return true;
+        }
+
+        if (!this.vintageBlockEntityCompatRenderingActive || this.vintageEndPortalProgram == null) {
+            CapturedRenderingState.INSTANCE.setCurrentBlockEntity(0);
+            return false;
+        }
+
+        this.celeritas$restoreBlendOverrides(
+                this.vintageBlockEntityCompatBlendOverride,
+                this.vintageBlockEntityCompatBufferBlendOverrides);
+        GlFramebuffer framebuffer = this.isBeforeTranslucent
+                ? this.vintageEndPortalProgram.framebufferBeforeTranslucent
+                : this.vintageEndPortalProgram.framebufferAfterTranslucent;
+        framebuffer.bind();
+        this.celeritas$applyBlendOverrides(
+                this.vintageEndPortalProgram.blendOverride,
+                this.vintageEndPortalProgram.bufferBlendOverrides);
+        this.vintageEndPortalProgram.program.use();
+        this.bindVintageEntityLightmap();
+        this.customUniforms.push(this.vintageEndPortalProgram.program);
+        this.vintageEndPortalRenderingActive = true;
+        return true;
+    }
+
+    public void endVintageEndPortalRendering() {
+        if (!this.vintageEndPortalRenderingActive) {
+            return;
+        }
+
+        CapturedRenderingState.INSTANCE.setCurrentBlockEntity(0);
+        GbufferPrograms.runFallbackBlockEntityListener();
+        this.vintageEndPortalRenderingActive = false;
+
+        if (CommonShadowRenderer.ACTIVE) {
+            return;
+        }
+
+        this.celeritas$restoreBlendOverrides(
+                this.vintageEndPortalProgram.blendOverride,
+                this.vintageEndPortalProgram.bufferBlendOverrides);
+        GlFramebuffer framebuffer = this.isBeforeTranslucent
+                ? this.vintageBlockEntityCompatFramebufferBeforeTranslucent
+                : this.vintageBlockEntityCompatFramebufferAfterTranslucent;
+        framebuffer.bind();
+        this.celeritas$applyBlendOverrides(
+                this.vintageBlockEntityCompatBlendOverride,
+                this.vintageBlockEntityCompatBufferBlendOverrides);
+        this.vintageBlockEntityCompatProgram.use();
+        this.bindVintageEntityLightmap();
+    }
+
     private void celeritas$pushVintageShadowBlockEntityCustomUniforms() {
         if (!CeleritasVintage.options().advanced.useEntityShaderStateCache) {
             this.customUniforms.push(this.vintageShadowBlockProgram);
@@ -1983,6 +2059,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.celeritas$deleteVintageStage(this.vintageWeatherProgram);
         this.celeritas$deleteVintageStage(this.vintageHandSolidProgram);
         this.celeritas$deleteVintageStage(this.vintageHandTranslucentProgram);
+        this.celeritas$deleteVintageStage(this.vintageEndPortalProgram);
         this.vintageSkyBasicProgram = null;
         this.vintageSkyTexturedProgram = null;
         this.vintageCloudProgram = null;
@@ -1990,6 +2067,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.vintageHandSolidProgram = null;
         this.vintageHandTranslucentProgram = null;
         this.vintageActiveHandProgram = null;
+        this.vintageEndPortalProgram = null;
 
         if (this.vintageEntityProgram != null) {
             this.vintageEntityProgram.delete();

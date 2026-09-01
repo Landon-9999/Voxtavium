@@ -13,4 +13,5 @@ public class StateUpdateNotifiers {
 	public static ValueUpdateNotifier specularTextureChangeNotifier;
 	public static ValueUpdateNotifier phaseChangeNotifier;
 	public static ValueUpdateNotifier fallbackEntityNotifier;
+	public static ValueUpdateNotifier fallbackBlockEntityNotifier;
 }
