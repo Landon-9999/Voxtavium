@@ -235,6 +235,14 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
 
     private static void addMergedDrawCommands(MultiDrawBatch batch, SectionRenderDataStorage storage,
                                               long pMeshData, int mask) {
+        int maximumElementCount = 0;
+
+        for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
+            if ((mask & (1 << facing)) != 0) {
+                maximumElementCount = Math.max(maximumElementCount, storage.getElementCount(pMeshData, facing));
+            }
+        }
+
         int facing = 0;
 
         while (facing < ModelQuadFacing.COUNT) {
@@ -247,7 +255,11 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
             int elementCount = 0;
 
             do {
-                elementCount += storage.getElementCount(pMeshData, facing);
+                int facingElementCount = storage.getElementCount(pMeshData, facing);
+                if (elementCount > 0 && elementCount + facingElementCount > maximumElementCount) {
+                    break;
+                }
+                elementCount += facingElementCount;
                 facing++;
             } while (facing < ModelQuadFacing.COUNT && (mask & (1 << facing)) != 0);
 
