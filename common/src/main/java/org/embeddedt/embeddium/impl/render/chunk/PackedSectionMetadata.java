@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+
 package org.embeddedt.embeddium.impl.render.chunk;
 
 import org.jetbrains.annotations.Nullable;
