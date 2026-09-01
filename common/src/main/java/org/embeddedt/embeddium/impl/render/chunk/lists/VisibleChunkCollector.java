@@ -47,7 +47,10 @@ public class VisibleChunkCollector implements OcclusionCuller.Visitor {
 
     @Override
     public void visit(OcclusionNode node, boolean visible) {
-        var section = node.getRenderSection();
+        this.visit(node.getRenderSection(), visible);
+    }
+
+    public void visit(RenderSection section, boolean visible) {
 
         // Note: even if a section does not have render objects, we must ensure the render list is initialized and put
         // into the sorted queue of lists, so that we maintain the correct order of draw calls.

@@ -9,26 +9,37 @@ import org.embeddedt.embeddium.impl.gl.arena.staging.StagingBuffer;
 import org.embeddedt.embeddium.impl.gl.attribute.GlVertexFormat;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
+import org.embeddedt.embeddium.impl.common.util.NativeBuffer;
 import org.embeddedt.embeddium.impl.render.chunk.RenderPassConfiguration;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildOutput;
+import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkSortOutput;
+import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkTaskOutput;
 import org.embeddedt.embeddium.impl.render.chunk.data.BuiltSectionMeshParts;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
-import java.util.function.Consumer;
 
 public class RenderRegionManager {
     private final Long2ReferenceOpenHashMap<RenderRegion> regions = new Long2ReferenceOpenHashMap<>();
+    private final BitSet regionIds = new BitSet();
+    private int nextFreeId;
 
     private final StagingBuffer stagingBuffer;
 
     private final RenderPassConfiguration<?> renderPassConfiguration;
+    private final boolean useCompactRenderData;
 
     public RenderRegionManager(CommandList commandList, RenderPassConfiguration<?> renderPassConfiguration) {
+        this(commandList, renderPassConfiguration, false);
+    }
+
+    public RenderRegionManager(CommandList commandList, RenderPassConfiguration<?> renderPassConfiguration,
+                               boolean useCompactRenderData) {
         this.stagingBuffer = createStagingBuffer(commandList);
         this.renderPassConfiguration = renderPassConfiguration;
+        this.useCompactRenderData = useCompactRenderData;
     }
 
     public void update() {
@@ -46,15 +57,28 @@ public class RenderRegionManager {
                     region.delete(commandList);
 
                     it.remove();
+                    this.regionIds.clear(region.getId());
+                    this.nextFreeId = Math.min(this.nextFreeId, region.getId());
                 }
             }
         }
     }
 
-    public void uploadMeshes(CommandList commandList, Collection<ChunkBuildOutput> results) {
+    public void uploadMeshes(CommandList commandList, Collection<? extends ChunkTaskOutput> results) {
         for (var entry : this.createMeshUploadQueues(results)) {
-            this.uploadMeshes(commandList, entry.getKey(), entry.getValue().stream().filter(o -> !o.isIndexOnlyUpload()).toList());
-            this.uploadResorts(commandList, entry.getKey(), entry.getValue().stream().filter(ChunkBuildOutput::isIndexOnlyUpload).toList());
+            var rebuilds = new ArrayList<ChunkBuildOutput>();
+            var resorts = new ArrayList<ChunkTaskOutput>();
+
+            for (ChunkTaskOutput output : entry.getValue()) {
+                if (output instanceof ChunkBuildOutput buildOutput && !buildOutput.isIndexOnlyUpload()) {
+                    rebuilds.add(buildOutput);
+                } else {
+                    resorts.add(output);
+                }
+            }
+
+            this.uploadMeshes(commandList, entry.getKey(), rebuilds);
+            this.uploadResorts(commandList, entry.getKey(), resorts);
         }
     }
 
@@ -117,7 +141,8 @@ public class RenderRegionManager {
         // Collect the upload results
         for (var uploads : uploadsByFormat.values()) {
             for (PendingSectionUpload upload : uploads) {
-                var storage = region.createStorage(upload.pass, renderPassConfiguration);
+                var storage = region.createStorage(upload.pass, renderPassConfiguration,
+                        this.useCompactRenderData && !upload.pass.isSorted());
                 storage.setMeshes(upload.section.getSectionIndex(),
                         upload.vertexUpload.getResult(), upload.indexUpload != null ? upload.indexUpload.getResult() : null, upload.meshData.getVertexRanges());
             }
@@ -126,25 +151,22 @@ public class RenderRegionManager {
         region.removeEmptyStorages();
     }
 
-    private void uploadResorts(CommandList commandList, RenderRegion region, Collection<ChunkBuildOutput> results) {
+    private void uploadResorts(CommandList commandList, RenderRegion region, Collection<ChunkTaskOutput> results) {
         Map<GlVertexFormat, ArrayList<PendingResortUpload>> uploadsByFormat = new Object2ObjectOpenHashMap<>(2);
 
-        for (ChunkBuildOutput result : results) {
-            for (var entry : fastIterable(result.meshes)) {
-                var format = this.renderPassConfiguration.getVertexTypeForPass(entry.getKey()).getVertexFormat();
-                var uploads = uploadsByFormat.computeIfAbsent(format, $ -> new ArrayList<>());
-                var pass = entry.getKey();
-                var mesh = entry.getValue();
-
-                var storage = region.getStorage(pass);
-
-                if (storage != null) {
-                    storage.removeIndexBuffer(result.render.getSectionIndex());
+        for (ChunkTaskOutput result : results) {
+            if (result instanceof ChunkSortOutput sortOutput) {
+                for (var entry : fastIterable(sortOutput.meshes)) {
+                    this.addResortUpload(uploadsByFormat, region, result.render, entry.getKey(),
+                            entry.getValue().indexData());
                 }
-
-                Objects.requireNonNull(mesh.getIndexData());
-
-                uploads.add(new PendingResortUpload(result.render, mesh, pass, new PendingUpload(mesh.getIndexData())));
+            } else if (result instanceof ChunkBuildOutput buildOutput) {
+                for (var entry : fastIterable(buildOutput.meshes)) {
+                    this.addResortUpload(uploadsByFormat, region, result.render, entry.getKey(),
+                            Objects.requireNonNull(entry.getValue().getIndexData()));
+                }
+            } else {
+                throw new IllegalStateException("Unexpected chunk task output: " + result.getClass().getName());
             }
         }
 
@@ -172,14 +194,30 @@ public class RenderRegionManager {
         // Collect the upload results
         for (var uploads : uploadsByFormat.values()) {
             for (PendingResortUpload upload : uploads) {
-                var storage = region.createStorage(upload.pass, renderPassConfiguration);
+                var storage = region.createStorage(upload.pass, renderPassConfiguration,
+                        this.useCompactRenderData && !upload.pass.isSorted());
                 storage.replaceIndexBuffer(upload.section.getSectionIndex(), upload.indexUpload.getResult());
             }
         }
     }
 
-    private Reference2ReferenceMap.FastEntrySet<RenderRegion, List<ChunkBuildOutput>> createMeshUploadQueues(Collection<ChunkBuildOutput> results) {
-        var map = new Reference2ReferenceOpenHashMap<RenderRegion, List<ChunkBuildOutput>>();
+    private void addResortUpload(Map<GlVertexFormat, ArrayList<PendingResortUpload>> uploadsByFormat,
+                                 RenderRegion region, RenderSection section, TerrainRenderPass pass,
+                                 NativeBuffer indexData) {
+        var format = this.renderPassConfiguration.getVertexTypeForPass(pass).getVertexFormat();
+        var uploads = uploadsByFormat.computeIfAbsent(format, $ -> new ArrayList<>());
+        var storage = region.getStorage(pass);
+
+        if (storage != null) {
+            storage.removeIndexBuffer(section.getSectionIndex());
+        }
+
+        uploads.add(new PendingResortUpload(section, pass, new PendingUpload(indexData)));
+    }
+
+    private Reference2ReferenceMap.FastEntrySet<RenderRegion, List<ChunkTaskOutput>> createMeshUploadQueues(
+            Collection<? extends ChunkTaskOutput> results) {
+        var map = new Reference2ReferenceOpenHashMap<RenderRegion, List<ChunkTaskOutput>>();
 
         for (var result : results) {
             var queue = map.computeIfAbsent(result.render.getRegion(), k -> new ArrayList<>());
@@ -195,6 +233,8 @@ public class RenderRegionManager {
         }
 
         this.regions.clear();
+        this.regionIds.clear();
+        this.nextFreeId = 0;
         this.stagingBuffer.delete(commandList);
     }
 
@@ -212,13 +252,24 @@ public class RenderRegionManager {
                 chunkZ >> RenderRegion.REGION_LENGTH_SH);
     }
 
+    public int getRegionIdsLength() {
+        return this.regionIds.length();
+    }
+
+    private int getNextId() {
+        int id = this.nextFreeId;
+        this.regionIds.set(id);
+        this.nextFreeId = this.regionIds.nextClearBit(id + 1);
+        return id;
+    }
+
     @NotNull
     private RenderRegion create(int x, int y, int z) {
         var key = RenderRegion.key(x, y, z);
         var instance = this.regions.get(key);
 
         if (instance == null) {
-            this.regions.put(key, instance = new RenderRegion(x, y, z, this.stagingBuffer));
+            this.regions.put(key, instance = new RenderRegion(x, y, z, this.getNextId(), this.stagingBuffer));
         }
 
         return instance;
@@ -230,7 +281,7 @@ public class RenderRegionManager {
         }
     }
 
-    private record PendingResortUpload(RenderSection section, BuiltSectionMeshParts meshData, TerrainRenderPass pass, PendingUpload indexUpload) {
+    private record PendingResortUpload(RenderSection section, TerrainRenderPass pass, PendingUpload indexUpload) {
 
     }
 

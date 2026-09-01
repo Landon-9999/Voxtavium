@@ -22,15 +22,21 @@ import org.lwjgl.system.MemoryUtil;
 // u32 index_offset;
 public class SectionRenderDataUnsafe {
     private static final long OFFSET_SLICE_MASK = 0;
-    private static final long OFFSET_SLICE_RANGES = 8;
+    private static final long OFFSET_FULL_SLICE_RANGES = 8;
+    private static final long OFFSET_COMPACT_SLICE_RANGES = 4;
 
-    private static final long DATA_PER_FACING_SIZE = 12;
+    private static final long FULL_DATA_PER_FACING_SIZE = 12;
     private static final long NUM_FACINGS = 7; // 6 directions + UNASSIGNED
 
-    private static final long STRIDE = 8 + (DATA_PER_FACING_SIZE * NUM_FACINGS);
+    private static final long FULL_STRIDE = 8 + (FULL_DATA_PER_FACING_SIZE * NUM_FACINGS);
+    private static final long COMPACT_STRIDE = OFFSET_COMPACT_SLICE_RANGES + ((NUM_FACINGS + 1) * 4);
 
     public static long allocateHeap(int count) {
-        return MemoryUtil.nmemCalloc(count, STRIDE);
+        return allocateHeap(count, false);
+    }
+
+    public static long allocateHeap(int count, boolean compact) {
+        return MemoryUtil.nmemCalloc(count, getStride(compact));
     }
 
     public static void freeHeap(long pointer) {
@@ -38,11 +44,19 @@ public class SectionRenderDataUnsafe {
     }
 
     public static void clear(long pointer) {
-        MemoryUtil.memSet(pointer, 0x0, STRIDE);
+        clear(pointer, false);
+    }
+
+    public static void clear(long pointer, boolean compact) {
+        MemoryUtil.memSet(pointer, 0x0, getStride(compact));
     }
 
     public static long heapPointer(long ptr, int index) {
-        return ptr + (index * STRIDE);
+        return heapPointer(ptr, index, false);
+    }
+
+    public static long heapPointer(long ptr, int index, boolean compact) {
+        return ptr + (index * getStride(compact));
     }
 
     public static void setSliceMask(long ptr, int value) {
@@ -54,26 +68,38 @@ public class SectionRenderDataUnsafe {
     }
 
     public static void setVertexOffset(long ptr, int facing, int value) {
-        MemoryUtil.memPutInt(ptr + OFFSET_SLICE_RANGES + (facing * DATA_PER_FACING_SIZE) + 0L, value);
+        MemoryUtil.memPutInt(ptr + OFFSET_FULL_SLICE_RANGES + (facing * FULL_DATA_PER_FACING_SIZE), value);
     }
 
     public static int getVertexOffset(long ptr, int facing) {
-        return MemoryUtil.memGetInt(ptr + OFFSET_SLICE_RANGES + (facing * DATA_PER_FACING_SIZE) + 0L);
+        return MemoryUtil.memGetInt(ptr + OFFSET_FULL_SLICE_RANGES + (facing * FULL_DATA_PER_FACING_SIZE));
     }
 
     public static void setElementCount(long ptr, int facing, int value) {
-        MemoryUtil.memPutInt(ptr + OFFSET_SLICE_RANGES + (facing * DATA_PER_FACING_SIZE) + 4L, value);
+        MemoryUtil.memPutInt(ptr + OFFSET_FULL_SLICE_RANGES + (facing * FULL_DATA_PER_FACING_SIZE) + 4L, value);
     }
 
     public static int getElementCount(long ptr, int facing) {
-        return MemoryUtil.memGetInt(ptr + OFFSET_SLICE_RANGES + (facing * DATA_PER_FACING_SIZE) + 4L);
+        return MemoryUtil.memGetInt(ptr + OFFSET_FULL_SLICE_RANGES + (facing * FULL_DATA_PER_FACING_SIZE) + 4L);
     }
 
     public static void setIndexOffset(long ptr, int facing, int value) {
-        MemoryUtil.memPutInt(ptr + OFFSET_SLICE_RANGES + (facing * DATA_PER_FACING_SIZE) + 8L, value);
+        MemoryUtil.memPutInt(ptr + OFFSET_FULL_SLICE_RANGES + (facing * FULL_DATA_PER_FACING_SIZE) + 8L, value);
     }
 
     public static int getIndexOffset(long ptr, int facing) {
-        return MemoryUtil.memGetInt(ptr + OFFSET_SLICE_RANGES + (facing * DATA_PER_FACING_SIZE) + 8L);
+        return MemoryUtil.memGetInt(ptr + OFFSET_FULL_SLICE_RANGES + (facing * FULL_DATA_PER_FACING_SIZE) + 8L);
+    }
+
+    public static void setCompactVertexOffset(long ptr, int fence, int value) {
+        MemoryUtil.memPutInt(ptr + OFFSET_COMPACT_SLICE_RANGES + (fence * 4L), value);
+    }
+
+    public static int getCompactVertexOffset(long ptr, int fence) {
+        return MemoryUtil.memGetInt(ptr + OFFSET_COMPACT_SLICE_RANGES + (fence * 4L));
+    }
+
+    private static long getStride(boolean compact) {
+        return compact ? COMPACT_STRIDE : FULL_STRIDE;
     }
 }

@@ -8,6 +8,8 @@
 out VS_OUT
 {
     vec4 v_Color;
+    vec4 v_RdhFactor;
+    vec2 v_QuadCoord;
     vec2 v_TexCoord;
 
     float v_MaterialMipBias;
@@ -53,11 +55,17 @@ void main() {
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
 
     // Add the light color to the vertex color, and pass the texture coordinates to the fragment shader
+    vs_out.v_RdhFactor = _vert_rdh_factor * 2.0;
 #ifdef CELERITAS_NO_LIGHTMAP
     vs_out.v_Color = _vert_color;
 #else
-    vs_out.v_Color = _vert_color * _sample_lightmap(u_LightTex, _vert_tex_light_coord);
+    vec4 lightColor = _sample_lightmap(u_LightTex, _vert_tex_light_coord);
+    vs_out.v_Color = _vert_color * lightColor;
+    vs_out.v_RdhFactor.rgb *= lightColor.rgb;
 #endif
+    int corner = gl_VertexID & 3;
+    vs_out.v_QuadCoord = vec2(corner >= 2 ? 1.0 : 0.0,
+            corner == 1 || corner == 2 ? 1.0 : 0.0);
     vs_out.v_TexCoord = _vert_tex_diffuse_coord;
 
     vs_out.v_MaterialMipBias = _material_mip_bias(_material_params);

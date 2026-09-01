@@ -165,6 +165,9 @@ public class SodiumGameOptions {
         public boolean useRenderedCameraMatrixNormalization = true;
         public boolean useShadowCameraSnapping = true;
         public boolean useModernShadowDepthRange = true;
+        public boolean useFlatOcclusionTraversal = false;
+        public boolean useOptimizedTerrainBatching = false;
+        public boolean useSeparateTranslucentSortResults = false;
         public boolean useBiomeIdCache = true;
         public boolean useBiomesOPlentyFogBiomeCache = true;
         public boolean useRLFoliageCompatibility = true;

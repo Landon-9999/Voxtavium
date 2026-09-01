@@ -17,6 +17,7 @@ public final class MultiDrawBatch {
     private final int capacity;
 
     public int size;
+    private int maxElementCount;
 
     public MultiDrawBatch(int capacity) {
         this.pElementPointer = MemoryUtil.nmemAlignedAlloc(32, (long) capacity * Pointer.POINTER_SIZE);
@@ -50,6 +51,32 @@ public final class MultiDrawBatch {
 
     public void clear() {
         this.size = 0;
+        this.maxElementCount = 0;
+    }
+
+    public void appendDrawCommand(int baseVertex, int elementCount, long elementPointer) {
+        int index = this.size;
+
+        MemoryUtil.memPutInt(this.pBaseVertex + ((long) index * Integer.BYTES), baseVertex);
+        MemoryUtil.memPutInt(this.pElementCount + ((long) index * Integer.BYTES), elementCount);
+        MemoryUtil.memPutAddress(this.pElementPointer + ((long) index * Pointer.POINTER_SIZE), elementPointer);
+
+        this.size = index + ((-elementCount) >>> 31);
+        this.maxElementCount = Math.max(this.maxElementCount, elementCount);
+    }
+
+    public MultiDrawBatch copy() {
+        var copy = new MultiDrawBatch(Math.max(this.size, 1));
+
+        if (this.size > 0) {
+            MemoryUtil.memCopy(this.pElementPointer, copy.pElementPointer, (long) this.size * Pointer.POINTER_SIZE);
+            MemoryUtil.memCopy(this.pElementCount, copy.pElementCount, (long) this.size * Integer.BYTES);
+            MemoryUtil.memCopy(this.pBaseVertex, copy.pBaseVertex, (long) this.size * Integer.BYTES);
+        }
+
+        copy.size = this.size;
+        copy.maxElementCount = this.maxElementCount;
+        return copy;
     }
 
     public void delete() {
@@ -63,12 +90,6 @@ public final class MultiDrawBatch {
     }
 
     public int getIndexBufferSize() {
-        int elements = 0;
-
-        for (var index = 0; index < this.size; index++) {
-            elements = Math.max(elements, MemoryUtil.memGetInt(this.pElementCount + ((long) index * Integer.BYTES)));
-        }
-
-        return elements;
+        return this.maxElementCount;
     }
 }

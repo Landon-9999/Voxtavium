@@ -11,6 +11,7 @@ import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.gl.profiling.TimerQueryManager;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildContext;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildOutput;
+import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkTaskOutput;
 import org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkBuilder;
 import org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobResult;
 import org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobCollector;
@@ -21,6 +22,7 @@ import org.embeddedt.embeddium.impl.render.chunk.data.BuiltSectionMeshParts;
 import org.embeddedt.embeddium.impl.render.chunk.data.MinecraftBuiltRenderSectionData;
 import org.embeddedt.embeddium.impl.render.chunk.lists.ChunkRenderList;
 import org.embeddedt.embeddium.impl.render.chunk.lists.RenderListManager;
+import org.embeddedt.embeddium.impl.render.chunk.lists.SectionGraph;
 import org.embeddedt.embeddium.impl.render.chunk.lists.SectionTicker;
 import org.embeddedt.embeddium.impl.render.chunk.lists.SortedRenderLists;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
@@ -61,7 +63,7 @@ public abstract class RenderSectionManager {
 
     private final Long2ReferenceMap<RenderSection> sectionByPosition = new Long2ReferenceOpenHashMap<>();
 
-    private final ConcurrentLinkedDeque<ChunkJobResult<ChunkBuildOutput>> buildResults = new ConcurrentLinkedDeque<>();
+    private final ConcurrentLinkedDeque<ChunkJobResult<? extends ChunkTaskOutput>> buildResults = new ConcurrentLinkedDeque<>();
     private final ConcurrentLinkedDeque<Runnable> asyncSubmittedTasks = new ConcurrentLinkedDeque<>();
     private final ReferenceSet<RenderSection> pendingRebuilds = new ReferenceOpenHashSet<>();
     private final EnumMap<ChunkUpdateType, ReferenceSet<RenderSection>> rebuildQueueMembership = new EnumMap<>(ChunkUpdateType.class);
@@ -79,10 +81,18 @@ public abstract class RenderSectionManager {
     private Vector3ic lastCameraSectionPosition;
 
     private final RenderPassConfiguration<?> renderPassConfiguration;
+    private final boolean useSeparateSortOutput;
 
     private final Set<TerrainRenderPass> disabledRenderPasses;
 
     private final int minSection, maxSection;
+
+    @Nullable
+    private final SectionGraph sectionGraph;
+    private final boolean useLatticeOcclusionTraversal;
+    private boolean mainGraphPreparedByShadow;
+
+    private final RenderSection.MetadataSink metadataSink = this::pushSectionMetadata;
 
     protected final RenderListManager renderListManager;
 
@@ -98,16 +108,44 @@ public abstract class RenderSectionManager {
                                 BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
                                 int renderDistance, CommandList commandList, int minSection, int maxSection,
                                 int requestedThreads) {
-        this(configuration, contextSupplier, chunkRenderer, renderDistance, commandList, minSection, maxSection, requestedThreads, false);
+        this(configuration, contextSupplier, chunkRenderer, renderDistance, commandList, minSection, maxSection,
+                requestedThreads, false, false);
     }
 
     public RenderSectionManager(RenderPassConfiguration<?> configuration, Supplier<ChunkBuildContext> contextSupplier,
                                 BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
                                 int renderDistance, CommandList commandList, int minSection, int maxSection,
                                 int requestedThreads, boolean hasShadowPass) {
+        this(configuration, contextSupplier, chunkRenderer, renderDistance, commandList, minSection, maxSection,
+                requestedThreads, hasShadowPass, false);
+    }
+
+    public RenderSectionManager(RenderPassConfiguration<?> configuration, Supplier<ChunkBuildContext> contextSupplier,
+                                BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
+                                int renderDistance, CommandList commandList, int minSection, int maxSection,
+                                int requestedThreads, boolean hasShadowPass, boolean useLatticeOcclusionTraversal) {
+        this(configuration, contextSupplier, chunkRenderer, renderDistance, commandList, minSection, maxSection,
+                requestedThreads, hasShadowPass, useLatticeOcclusionTraversal, false);
+    }
+
+    public RenderSectionManager(RenderPassConfiguration<?> configuration, Supplier<ChunkBuildContext> contextSupplier,
+                                BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
+                                int renderDistance, CommandList commandList, int minSection, int maxSection,
+                                int requestedThreads, boolean hasShadowPass, boolean useLatticeOcclusionTraversal,
+                                boolean useCompactRenderData) {
+        this(configuration, contextSupplier, chunkRenderer, renderDistance, commandList, minSection, maxSection,
+                requestedThreads, hasShadowPass, useLatticeOcclusionTraversal, useCompactRenderData, false);
+    }
+
+    public RenderSectionManager(RenderPassConfiguration<?> configuration, Supplier<ChunkBuildContext> contextSupplier,
+                                BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
+                                int renderDistance, CommandList commandList, int minSection, int maxSection,
+                                int requestedThreads, boolean hasShadowPass, boolean useLatticeOcclusionTraversal,
+                                boolean useCompactRenderData, boolean useSeparateSortOutput) {
         this.chunkRenderer = chunkRenderer.apply(RenderDevice.INSTANCE, configuration);
 
         this.renderPassConfiguration = configuration;
+        this.useSeparateSortOutput = useSeparateSortOutput;
 
         for (var type : ChunkUpdateType.values()) {
             this.rebuildQueueMembership.put(type, new ReferenceOpenHashSet<>());
@@ -117,13 +155,29 @@ public abstract class RenderSectionManager {
 
         this.renderDistance = renderDistance;
 
-        this.regions = new RenderRegionManager(commandList, this.renderPassConfiguration);
+        this.regions = new RenderRegionManager(commandList, this.renderPassConfiguration, useCompactRenderData);
 
         this.minSection = minSection;
         this.maxSection = maxSection;
-        this.renderListManager = new RenderListManager(this.minSection, this.maxSection, this.getAsyncOcclusionMode() == AsyncOcclusionMode.EVERYTHING, this.createSectionTicker());
+        this.useLatticeOcclusionTraversal = useLatticeOcclusionTraversal;
+        AsyncOcclusionMode asyncOcclusionMode = this.getAsyncOcclusionMode();
+        boolean useAsyncMainGraphSearch = asyncOcclusionMode == AsyncOcclusionMode.EVERYTHING;
+        this.sectionGraph = this.useLatticeOcclusionTraversal
+                ? new SectionGraph(this.minSection, this.maxSection, hasShadowPass,
+                        asyncOcclusionMode != AsyncOcclusionMode.NONE)
+                : null;
+        this.renderListManager = new RenderListManager(this.minSection, this.maxSection,
+                useAsyncMainGraphSearch, this.createSectionTicker(),
+                this.sectionGraph, this.useLatticeOcclusionTraversal);
         if (hasShadowPass) {
-            this.shadowRenderListManager = new RenderListManager(this.minSection, this.maxSection, this.getAsyncOcclusionMode() != AsyncOcclusionMode.NONE, this.createSectionTicker());
+            if (this.useLatticeOcclusionTraversal) {
+                this.shadowRenderListManager = new RenderListManager(this.minSection, this.maxSection,
+                        asyncOcclusionMode != AsyncOcclusionMode.NONE, this.createSectionTicker(),
+                        this.sectionGraph, true, true);
+            } else {
+                this.shadowRenderListManager = new RenderListManager(this.minSection, this.maxSection,
+                        asyncOcclusionMode != AsyncOcclusionMode.NONE, this.createSectionTicker());
+            }
         } else {
             this.shadowRenderListManager = null;
         }
@@ -170,19 +224,47 @@ public abstract class RenderSectionManager {
     }
 
     public void update(Viewport positionedViewport, int frame, boolean spectator) {
-        this.lastCameraPosition = positionedViewport.getBlockCoord();
-        var transform = positionedViewport.getTransform();
-        this.cameraPosition = new Vector3d(transform.x, transform.y, transform.z);
+        this.updateCameraPosition(positionedViewport);
 
-        this.createTerrainRenderList(positionedViewport, frame, spectator);
+        if (!this.isInShadowPass() && this.mainGraphPreparedByShadow) {
+            this.mainGraphPreparedByShadow = false;
+        } else {
+            this.createTerrainRenderList(positionedViewport, frame, spectator);
+        }
 
         if (isInShadowPass()) {
             return;
         }
 
         this.checkTranslucencyChange();
+    }
 
-        this.getCurrentRenderListManager().setNeedsUpdate(false);
+    public void updateForShadowPass(Viewport playerViewport,
+                                    Viewport shadowViewport,
+                                    int frame,
+                                    boolean spectator,
+                                    float lightX,
+                                    float lightY,
+                                    float lightZ) {
+        if (!this.useLatticeOcclusionTraversal || this.shadowRenderListManager == null) {
+            throw new IllegalStateException("Flat shadow traversal is not configured");
+        }
+
+        this.updateCameraPosition(playerViewport);
+        this.mainGraphPreparedByShadow = true;
+
+        if (this.renderListManager.isNeedsUpdate()) {
+            this.startTerrainGraphUpdate(this.renderListManager, playerViewport, frame, spectator, true);
+        }
+
+        this.shadowRenderListManager.startShadowGraphUpdate(shadowViewport, frame, this.getSearchDistance(),
+                lightX, lightY, lightZ, !this.shouldRespectUpdateTaskQueueSizeLimit());
+    }
+
+    private void updateCameraPosition(Viewport viewport) {
+        this.lastCameraPosition = viewport.getBlockCoord();
+        var transform = viewport.getTransform();
+        this.cameraPosition = new Vector3d(transform.x, transform.y, transform.z);
     }
 
     private void checkTranslucencyChange() {
@@ -199,8 +281,6 @@ public abstract class RenderSectionManager {
     private void scheduleTranslucencyUpdates(int camSectionX, int camSectionY, int camSectionZ) {
         var renderListManager = this.getCurrentRenderListManager();
         var rebuildLists = renderListManager.getRebuildLists().byUpdateType();
-        var sortRebuildList = rebuildLists.get(ChunkUpdateType.SORT);
-        var importantSortRebuildList = rebuildLists.get(ChunkUpdateType.IMPORTANT_SORT);
         var allowImportant = allowImportantRebuilds();
         var translucentPass = this.renderPassConfiguration.defaultTranslucentMaterial().pass;
         if (!this.hasTranslucencySortedSections()) {
@@ -247,8 +327,7 @@ public abstract class RenderSectionManager {
 
                 if (cameraChangedSection || section.isAlignedWithSectionOnGrid(camSectionX, camSectionY, camSectionZ)) {
                     section.setPendingUpdate(update);
-                    // Inject it into the rebuild lists
-                    (update == ChunkUpdateType.IMPORTANT_SORT ? importantSortRebuildList : sortRebuildList).add(section);
+                    rebuildLists.get(update).add(section);
 
                     section.lastCameraX = cameraPosition.x;
                     section.lastCameraY = cameraPosition.y;
@@ -261,12 +340,26 @@ public abstract class RenderSectionManager {
     protected abstract boolean shouldRespectUpdateTaskQueueSizeLimit();
 
     private void createTerrainRenderList(Viewport viewport, int frame, boolean spectator) {
+        this.startTerrainGraphUpdate(this.getCurrentRenderListManager(), viewport, frame, spectator,
+                !this.isInShadowPass());
+    }
+
+    private void startTerrainGraphUpdate(RenderListManager manager,
+                                         Viewport viewport,
+                                         int frame,
+                                         boolean spectator,
+                                         boolean mainTraversal) {
         final var searchDistance = this.getSearchDistance();
+
+        if (this.useLatticeOcclusionTraversal && mainTraversal) {
+            Objects.requireNonNull(this.sectionGraph).ensureWindowCovers(viewport.getChunkCoord(), searchDistance);
+        }
+
         final var useOcclusionCulling = this.shouldUseOcclusionCulling(viewport, spectator);
         final var cameraSectionDirections = useOcclusionCulling ? this.getCameraSectionDirections(viewport) : -1;
         final var cameraOcclusionSections = useOcclusionCulling ? this.getCameraOcclusionSections(viewport) : null;
 
-        if (!this.isInShadowPass()) {
+        if (mainTraversal) {
             var cameraSection = viewport.getChunkCoord();
             this.lastCameraOcclusionEnabled = useOcclusionCulling;
             this.lastCameraSectionDirections = cameraSectionDirections;
@@ -276,7 +369,8 @@ public abstract class RenderSectionManager {
             this.lastCameraSectionPosition = new Vector3i(cameraSection);
         }
 
-        this.getCurrentRenderListManager().startGraphUpdate(viewport, frame, searchDistance, useOcclusionCulling, cameraSectionDirections, cameraOcclusionSections, !this.shouldRespectUpdateTaskQueueSizeLimit());
+        manager.startGraphUpdate(viewport, frame, searchDistance, useOcclusionCulling,
+                cameraSectionDirections, cameraOcclusionSections, !this.shouldRespectUpdateTaskQueueSizeLimit());
     }
 
     protected int getCameraSectionDirections(Viewport viewport) {
@@ -320,12 +414,18 @@ public abstract class RenderSectionManager {
 
         RenderSection renderSection = new RenderSection(region, x, y, z);
         region.addSection(renderSection);
+        if (this.sectionGraph != null) {
+            renderSection.setMetadataSink(this.metadataSink);
+        }
 
         this.sectionByPosition.put(key, renderSection);
 
         this.renderListManager.attachRenderSection(renderSection);
         if (this.shadowRenderListManager != null) {
             this.shadowRenderListManager.attachRenderSection(renderSection);
+        }
+        if (this.sectionGraph != null) {
+            this.sectionGraph.attachRenderSection(renderSection);
         }
 
         if (this.isSectionVisuallyEmpty(x, y, z)) {
@@ -358,6 +458,9 @@ public abstract class RenderSectionManager {
         this.renderListManager.detachRenderSection(section);
         if (this.shadowRenderListManager != null) {
             this.shadowRenderListManager.detachRenderSection(section);
+        }
+        if (this.sectionGraph != null) {
+            this.sectionGraph.detachRenderSection(section);
         }
 
         section.delete();
@@ -488,20 +591,20 @@ public abstract class RenderSectionManager {
         this.getCurrentRenderListManager().tickVisibleRenders();
     }
 
-    private void processChunkBuildResults(ArrayList<ChunkBuildOutput> results) {
+    private void processChunkBuildResults(ArrayList<ChunkTaskOutput> results) {
         var filtered = filterChunkBuildResults(results);
 
         this.regions.uploadMeshes(RenderDevice.INSTANCE.createCommandList(), filtered);
 
         for (var result : filtered) {
-            if(result.info != null) {
+            if (result instanceof ChunkBuildOutput buildResult && buildResult.info != null) {
                 // The chunk graph must be rebuilt whenever a section is remeshed, in order to consider changes in
                 // geometry, visibility data, etc.
                 this.markGraphDirty();
 
-                this.updateSectionInfo(result.render, result.info);
+                this.updateSectionInfo(result.render, buildResult.info);
                 // We only change the translucency info on full rebuilds, as sorts can keep using the same data
-                this.updateTranslucencyInfo(result.render, result.meshes);
+                this.updateTranslucencyInfo(result.render, buildResult.meshes);
             }
 
             var job = result.render.getBuildCancellationToken();
@@ -528,6 +631,12 @@ public abstract class RenderSectionManager {
         render.setTranslucencySortStates(sortStates.isEmpty() ? Collections.emptyMap() : sortStates);
     }
 
+    private void pushSectionMetadata(RenderSection section) {
+        Objects.requireNonNull(this.sectionGraph).updateSectionMetadata(
+                section.getChunkX(), section.getChunkY(), section.getChunkZ(),
+                section.getPackedMetadata(), this::markGraphDirty);
+    }
+
     @MustBeInvokedByOverriders
     protected boolean updateSectionInfo(RenderSection render, @Nullable BuiltRenderSectionData info) {
         render.setInfo(info);
@@ -546,8 +655,8 @@ public abstract class RenderSectionManager {
         return true;
     }
 
-    private static List<ChunkBuildOutput> filterChunkBuildResults(ArrayList<ChunkBuildOutput> outputs) {
-        var map = new Reference2ReferenceLinkedOpenHashMap<RenderSection, ChunkBuildOutput>();
+    private static List<ChunkTaskOutput> filterChunkBuildResults(ArrayList<ChunkTaskOutput> outputs) {
+        var map = new Reference2ReferenceLinkedOpenHashMap<RenderSection, ChunkTaskOutput>();
 
         for (var output : outputs) {
             if (output.render.isDisposed() || output.render.getLastBuiltFrame() > output.buildTime) {
@@ -565,9 +674,9 @@ public abstract class RenderSectionManager {
         return new ArrayList<>(map.values());
     }
 
-    private ArrayList<ChunkBuildOutput> collectChunkBuildResults() {
-        ArrayList<ChunkBuildOutput> results = new ArrayList<>();
-        ChunkJobResult<ChunkBuildOutput> result;
+    private ArrayList<ChunkTaskOutput> collectChunkBuildResults() {
+        ArrayList<ChunkTaskOutput> results = new ArrayList<>();
+        ChunkJobResult<? extends ChunkTaskOutput> result;
 
         while ((result = this.buildResults.poll()) != null) {
             results.add(result.unwrap());
@@ -593,7 +702,9 @@ public abstract class RenderSectionManager {
             }
 
             int buildTime = section.getLastSubmittedFrame() + 1;
-            ChunkBuilderTask<ChunkBuildOutput> task = type.isSort() ? this.createSortTask(section, buildTime) : this.createRebuildTask(section, buildTime);
+            ChunkBuilderTask<? extends ChunkTaskOutput> task = type.isSort()
+                    ? this.createSortTask(section, buildTime)
+                    : this.createRebuildTask(section, buildTime);
 
             if (task == null && type.isSort()) {
                 // Ignore sorts that became invalid
@@ -629,7 +740,9 @@ public abstract class RenderSectionManager {
     public ChunkBuilderSortTask createSortTask(RenderSection render, int frame) {
         if(!render.isNeedsDynamicTranslucencySorting())
             return null;
-        return new ChunkBuilderSortTask(render, (float)cameraPosition.x, (float)cameraPosition.y, (float)cameraPosition.z, frame, render.getTranslucencySortStates(), this.renderPassConfiguration);
+        return new ChunkBuilderSortTask(render, (float)cameraPosition.x, (float)cameraPosition.y,
+                (float)cameraPosition.z, frame, render.getTranslucencySortStates(),
+                this.renderPassConfiguration, this.useSeparateSortOutput);
     }
 
     public void markGraphDirty() {
@@ -651,7 +764,11 @@ public abstract class RenderSectionManager {
     }
 
     public boolean needsUpdate() {
-        return this.getCurrentRenderListManager().isNeedsUpdate();
+        if (this.isInShadowPass()) {
+            return this.getCurrentRenderListManager().isNeedsUpdate();
+        }
+
+        return this.mainGraphPreparedByShadow || this.renderListManager.isNeedsUpdate();
     }
 
     public ChunkBuilder getBuilder() {
@@ -661,15 +778,18 @@ public abstract class RenderSectionManager {
     public void destroy() {
         this.finishAllGraphUpdates();
 
-        this.builder.shutdown(); // stop all the workers, and cancel any tasks
+        this.builder.shutdown();
 
         for (var result : this.collectChunkBuildResults()) {
-            result.delete(); // delete resources for any pending tasks (including those that were cancelled)
+            result.delete();
         }
 
         this.renderListManager.destroy();
         if (this.shadowRenderListManager != null) {
             this.shadowRenderListManager.destroy();
+        }
+        if (this.sectionGraph != null) {
+            this.sectionGraph.destroy();
         }
 
         try (CommandList commandList = RenderDevice.INSTANCE.createCommandList()) {
@@ -751,10 +871,7 @@ public abstract class RenderSectionManager {
                 pendingUpdate = ChunkUpdateType.REBUILD;
             }
 
-            pendingUpdate = ChunkUpdateType.getPromotionUpdateType(section.getPendingUpdate(), pendingUpdate);
-            if (pendingUpdate != null) {
-                section.setPendingUpdate(pendingUpdate);
-
+            if (section.requestUpdate(pendingUpdate)) {
                 this.markGraphDirty();
             }
 

@@ -5,6 +5,8 @@
 in VS_OUT
 {
     vec4 v_Color;
+    vec4 v_RdhFactor;
+    vec2 v_QuadCoord;
     vec2 v_TexCoord;
 
     float v_MaterialMipBias;
@@ -52,6 +54,9 @@ void main() {
 #endif
 
     vec4 m_color = fs_in.v_Color;
+    float correctionWeight = min(fs_in.v_QuadCoord.x, fs_in.v_QuadCoord.y)
+            - (fs_in.v_QuadCoord.x * fs_in.v_QuadCoord.y);
+    m_color += fs_in.v_RdhFactor * correctionWeight;
 
 #ifdef USE_VANILLA_COLOR_FORMAT
     // Apply per-vertex color. AO shade is applied ahead of time on the CPU.

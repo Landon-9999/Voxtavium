@@ -41,6 +41,7 @@ public class RenderRegion {
 
     private final StagingBuffer stagingBuffer;
     private final int x, y, z;
+    private final int id;
 
     private final RenderSection[] sections = new RenderSection[RenderRegion.REGION_SIZE];
     private int sectionCount;
@@ -50,12 +51,17 @@ public class RenderRegion {
     @Unmodifiable
     private List<DeviceResources> allDeviceResources = List.of();
 
-    public RenderRegion(int x, int y, int z, StagingBuffer stagingBuffer) {
+    public RenderRegion(int x, int y, int z, int id, StagingBuffer stagingBuffer) {
         this.x = x;
         this.y = y;
         this.z = z;
+        this.id = id;
 
         this.stagingBuffer = stagingBuffer;
+    }
+
+    public int getId() {
+        return this.id;
     }
 
     public static long key(int x, int y, int z) {
@@ -120,10 +126,17 @@ public class RenderRegion {
     }
 
     public SectionRenderDataStorage createStorage(TerrainRenderPass pass, RenderPassConfiguration<?> renderPassConfiguration) {
+        return this.createStorage(pass, renderPassConfiguration, false);
+    }
+
+    public SectionRenderDataStorage createStorage(TerrainRenderPass pass,
+                                                  RenderPassConfiguration<?> renderPassConfiguration,
+                                                  boolean compact) {
         var storage = this.sectionRenderData.get(pass);
 
         if (storage == null) {
-            this.sectionRenderData.put(pass, storage = new SectionRenderDataStorage(renderPassConfiguration.getPrimitiveTypeForPass(pass)));
+            this.sectionRenderData.put(pass, storage = new SectionRenderDataStorage(
+                    renderPassConfiguration.getPrimitiveTypeForPass(pass), compact));
         }
 
         return storage;

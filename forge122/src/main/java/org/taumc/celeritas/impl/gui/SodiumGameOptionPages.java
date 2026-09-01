@@ -509,6 +509,40 @@ public class SodiumGameOptionPages {
         List<OptionGroup> groups = new ArrayList<>();
 
         groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.EXPERIMENTAL_RENDERING)
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FLAT_OCCLUSION_TRAVERSAL)
+                        .setName(ComponentUtil.translatable("celeritas.options.flat_occlusion_traversal.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.flat_occlusion_traversal.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useFlatOcclusionTraversal = value,
+                                opts -> opts.advanced.useFlatOcclusionTraversal)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.OPTIMIZED_TERRAIN_BATCHING)
+                        .setName(ComponentUtil.translatable("celeritas.options.optimized_terrain_batching.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.optimized_terrain_batching.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useOptimizedTerrainBatching = value,
+                                opts -> opts.advanced.useOptimizedTerrainBatching)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.SEPARATE_TRANSLUCENT_SORT_RESULTS)
+                        .setName(ComponentUtil.translatable("celeritas.options.separate_translucent_sort_results.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.separate_translucent_sort_results.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useSeparateTranslucentSortResults = value,
+                                opts -> opts.advanced.useSeparateTranslucentSortResults)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .build());
+
+        groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.EXPERIMENTAL_CACHES)
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.FAST_CLOUD_CACHE)

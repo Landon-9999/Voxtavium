@@ -98,6 +98,11 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         renderDistance = this.renderDistanceMultiplier < 0.0F
                 ? IrisVideoSettings.shadowDistance
                 : (int) ((this.halfPlaneLength * this.renderDistanceMultiplier) / 16.0F);
+        Vector4f shadowLightPosition = this.celestialUniforms.getShadowLightPositionInWorldSpace();
+        this.shadowLightVector.set(
+                shadowLightPosition.x(),
+                shadowLightPosition.y(),
+                shadowLightPosition.z()).normalize();
 
         Minecraft client = Minecraft.getMinecraft();
         renderer.getRenderSectionManager().finishAllGraphUpdates();
@@ -118,14 +123,29 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
 
             RenderDevice.enterManagedCode();
             try {
-                client.renderChunksMany = false;
                 renderer.getRenderSectionManager().markShadowGraphDirty();
-                renderer.setupTerrain(
-                        this.terrainFrustumHolder.getFrustum().sodium$createViewport(),
-                        CapturedRenderingState.INSTANCE.getTickDelta(),
-                        SystemTimeUniforms.COUNTER.getAsInt(),
-                        false,
-                        false);
+                Viewport shadowViewport = this.terrainFrustumHolder.getFrustum().sodium$createViewport();
+
+                if (CeleritasVintage.options().advanced.useFlatOcclusionTraversal) {
+                    renderer.setupShadowTerrain(
+                            normalViewport != null ? normalViewport : shadowViewport,
+                            shadowViewport,
+                            CapturedRenderingState.INSTANCE.getTickDelta(),
+                            SystemTimeUniforms.COUNTER.getAsInt(),
+                            false,
+                            this.shadowLightVector.x(),
+                            this.shadowLightVector.y(),
+                            this.shadowLightVector.z());
+                    client.renderChunksMany = false;
+                } else {
+                    client.renderChunksMany = false;
+                    renderer.setupTerrain(
+                            shadowViewport,
+                            CapturedRenderingState.INSTANCE.getTickDelta(),
+                            SystemTimeUniforms.COUNTER.getAsInt(),
+                            false,
+                            false);
+                }
                 if (!this.renderListLogged && renderListFrame >= 60) {
                     this.renderListLogged = true;
                     IRIS_LOGGER.info("Shadow render list: normalVisible={}, shadowVisible={}, total={}, shadowRenderDistance={}, halfPlane={}",
@@ -243,11 +263,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         }
 
         cullingInfo = (reversed ? "Reversed" : "Advanced") + " Frustum Culling enabled";
-        Vector4f shadowLightPosition = this.celestialUniforms.getShadowLightPositionInWorldSpace();
-        this.shadowLightVector.set(
-                shadowLightPosition.x(),
-                shadowLightPosition.y(),
-                shadowLightPosition.z()).normalize();
         Matrix4f modelView = CapturedRenderingState.INSTANCE.getGbufferModelView();
         Matrix4f projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
         double secondaryDistance = reversed ? this.halfPlaneLength * renderMultiplier : 0.0;

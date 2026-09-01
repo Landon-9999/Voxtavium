@@ -7,10 +7,10 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import lombok.Getter;
 import lombok.Setter;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
-import org.embeddedt.embeddium.impl.render.chunk.data.SectionRenderDataUnsafe;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.GraphDirection;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.OcclusionCuller;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.OcclusionNode;
+import org.embeddedt.embeddium.impl.render.chunk.occlusion.SectionLattice;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.VisibilityEncoding;
 import org.embeddedt.embeddium.impl.render.chunk.sorting.TranslucentQuadAnalyzer;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
@@ -37,7 +37,13 @@ public class RenderListManager {
     @NotNull
     private ChunkRebuildLists rebuildLists;
 
+    @Nullable
     private final OcclusionCuller occlusionCuller;
+    @Nullable
+    private final SectionGraph sectionGraph;
+    private final boolean useLatticeTraversal;
+    private final boolean shadowLatticeTraversal;
+    private final boolean useAsyncGraphSearch;
 
     private final Long2ReferenceMap<OcclusionNode> occlusionNodes = new Long2ReferenceOpenHashMap<>();
 
@@ -51,6 +57,14 @@ public class RenderListManager {
     private int lastUpdatedFrame;
 
     private int pendingLastUpdatedFrame;
+    private int lastLegacyTraversalId = -1;
+    private int lastLatticeTraversalId = -1;
+    private int pendingTraversalId = -1;
+
+    @NotNull
+    private SectionLattice.VisibilitySnapshot visibilitySnapshot = SectionLattice.VisibilitySnapshot.EMPTY;
+    @Nullable
+    private SectionLattice.VisibilitySnapshot pendingVisibilitySnapshot;
 
     private final ArrayDeque<Runnable> updateTasks = new ArrayDeque<>();
 
@@ -98,9 +112,33 @@ public class RenderListManager {
     private RenderListDebugStatistics debugStatistics;
 
     public RenderListManager(int minSectionY, int maxSectionY, boolean useAsyncGraphSearch, @Nullable SectionTicker sectionTicker) {
-        this.sectionTicker = sectionTicker;
+        this(minSectionY, maxSectionY, useAsyncGraphSearch, sectionTicker, null, false, false);
+    }
 
-        if (useAsyncGraphSearch) {
+    public RenderListManager(int minSectionY, int maxSectionY, boolean useAsyncGraphSearch,
+                             @Nullable SectionTicker sectionTicker, @Nullable SectionGraph sectionGraph,
+                             boolean useLatticeTraversal) {
+        this(minSectionY, maxSectionY, useAsyncGraphSearch, sectionTicker, sectionGraph,
+                useLatticeTraversal, false);
+    }
+
+    public RenderListManager(int minSectionY, int maxSectionY, boolean useAsyncGraphSearch,
+                             @Nullable SectionTicker sectionTicker, @Nullable SectionGraph sectionGraph,
+                             boolean useLatticeTraversal, boolean shadowLatticeTraversal) {
+        this.sectionTicker = sectionTicker;
+        this.sectionGraph = sectionGraph;
+        this.useLatticeTraversal = useLatticeTraversal;
+        this.shadowLatticeTraversal = shadowLatticeTraversal;
+        this.useAsyncGraphSearch = useAsyncGraphSearch;
+
+        if (useLatticeTraversal && sectionGraph == null) {
+            throw new IllegalArgumentException("Lattice traversal requires a section graph");
+        }
+        if (shadowLatticeTraversal && !useLatticeTraversal) {
+            throw new IllegalArgumentException("Shadow lattice traversal requires lattice traversal");
+        }
+
+        if (useAsyncGraphSearch && !useLatticeTraversal) {
             this.asyncGraphExecutor = Executors.newSingleThreadExecutor(runnable -> {
                 Thread thread = new Thread(runnable);
                 thread.setName("Celeritas chunk graph search thread");
@@ -110,7 +148,9 @@ public class RenderListManager {
         } else {
             this.asyncGraphExecutor = null;
         }
-        this.occlusionCuller = new OcclusionCuller(this.occlusionNodes, minSectionY, maxSectionY);
+        this.occlusionCuller = useLatticeTraversal
+                ? null
+                : new OcclusionCuller(this.occlusionNodes, minSectionY, maxSectionY);
         this.renderLists = SortedRenderLists.empty();
         this.rebuildLists = ChunkRebuildLists.EMPTY;
     }
@@ -119,12 +159,22 @@ public class RenderListManager {
         if (this.currentOcclusionFuture != null) {
             throw new IllegalStateException("Occlusion work in progress while trying to submit next task");
         }
+        if (this.shadowLatticeTraversal) {
+            throw new IllegalStateException("Shadow lattice traversal requires a light vector");
+        }
 
         var visitor = new VisibleChunkCollector(frame, allowInfiniteUpdateTasks);
         int traversalId = NEXT_TRAVERSAL_ID.getAndIncrement();
 
         Supplier<VisibleChunkCollector> occlusionTask = () -> {
-            this.occlusionCuller.findVisible(visitor, viewport, searchDistance, useOcclusionCulling, cameraSectionDirections, cameraOcclusionSections, traversalId);
+            if (this.useLatticeTraversal) {
+                this.pendingVisibilitySnapshot = Objects.requireNonNull(this.sectionGraph).findVisible(
+                        visitor::visit, viewport, searchDistance, useOcclusionCulling,
+                        cameraSectionDirections, cameraOcclusionSections, traversalId);
+            } else {
+                Objects.requireNonNull(this.occlusionCuller).findVisible(visitor, viewport, searchDistance, useOcclusionCulling,
+                        cameraSectionDirections, cameraOcclusionSections, traversalId);
+            }
 
             if (this.sectionTicker != null) {
                 this.sectionTicker.onRenderListUpdated(visitor.getSortedRenderLists());
@@ -133,29 +183,91 @@ public class RenderListManager {
             return visitor;
         };
 
-        this.pendingLastUpdatedFrame = frame;
+        this.submitGraphUpdate(occlusionTask, frame, traversalId);
+    }
 
-        if (this.asyncGraphExecutor != null) {
-            this.currentOcclusionFuture = CompletableFuture.supplyAsync(occlusionTask, this.asyncGraphExecutor);
-        } else {
-            this.currentOcclusionFuture = CompletableFuture.completedFuture(occlusionTask.get());
-            this.finishPreviousGraphUpdate();
+    public void startShadowGraphUpdate(Viewport viewport,
+                                       int frame,
+                                       float searchDistance,
+                                       float lightX,
+                                       float lightY,
+                                       float lightZ,
+                                       boolean allowInfiniteUpdateTasks) {
+        if (this.currentOcclusionFuture != null) {
+            throw new IllegalStateException("Occlusion work in progress while trying to submit next task");
+        }
+        if (!this.shadowLatticeTraversal) {
+            throw new IllegalStateException("Shadow lattice traversal is not enabled");
         }
 
+        var visitor = new VisibleChunkCollector(frame, allowInfiniteUpdateTasks);
+        int traversalId = NEXT_TRAVERSAL_ID.getAndIncrement();
+
+        Supplier<VisibleChunkCollector> occlusionTask = () -> {
+            this.pendingVisibilitySnapshot = Objects.requireNonNull(this.sectionGraph).findShadowVisible(
+                    visitor::visit, viewport, searchDistance, lightX, lightY, lightZ, traversalId);
+
+            if (this.sectionTicker != null) {
+                this.sectionTicker.onRenderListUpdated(visitor.getSortedRenderLists());
+            }
+
+            return visitor;
+        };
+
+        this.submitGraphUpdate(occlusionTask, frame, traversalId);
+    }
+
+    private void submitGraphUpdate(Supplier<VisibleChunkCollector> occlusionTask,
+                                   int frame,
+                                   int traversalId) {
+        this.pendingLastUpdatedFrame = frame;
+        this.pendingTraversalId = traversalId;
         this.needsUpdate = false;
+
+        try {
+            if (this.useLatticeTraversal) {
+                this.currentOcclusionFuture = Objects.requireNonNull(this.sectionGraph)
+                        .submitSearch(occlusionTask, this.useAsyncGraphSearch);
+                if (!this.useAsyncGraphSearch) {
+                    this.finishPreviousGraphUpdate();
+                }
+            } else if (this.asyncGraphExecutor != null) {
+                this.currentOcclusionFuture = CompletableFuture.supplyAsync(occlusionTask, this.asyncGraphExecutor);
+            } else {
+                this.currentOcclusionFuture = CompletableFuture.completedFuture(occlusionTask.get());
+                this.finishPreviousGraphUpdate();
+            }
+        } catch (RuntimeException exception) {
+            this.needsUpdate = true;
+            throw exception;
+        }
     }
 
     public void finishPreviousGraphUpdate() {
         if (currentOcclusionFuture != null) {
-            VisibleChunkCollector visitor = currentOcclusionFuture.join();
+            try {
+                VisibleChunkCollector visitor = currentOcclusionFuture.join();
 
-            this.renderLists = visitor.createRenderLists();
-            this.rebuildLists = visitor.getRebuildLists();
+                this.renderLists = visitor.createRenderLists();
+                this.rebuildLists = visitor.getRebuildLists();
 
-            this.currentOcclusionFuture = null;
-            this.lastUpdatedFrame = this.pendingLastUpdatedFrame;
+                if (this.useLatticeTraversal) {
+                    this.visibilitySnapshot = Objects.requireNonNull(this.pendingVisibilitySnapshot);
+                    this.lastLatticeTraversalId = this.pendingTraversalId;
+                    this.pendingVisibilitySnapshot = null;
+                } else {
+                    this.lastLegacyTraversalId = this.pendingTraversalId;
+                }
 
-            this.debugStatistics = null;
+                this.lastUpdatedFrame = this.pendingLastUpdatedFrame;
+                this.debugStatistics = null;
+            } finally {
+                this.currentOcclusionFuture = null;
+
+                if (this.useLatticeTraversal) {
+                    Objects.requireNonNull(this.sectionGraph).finishSearch();
+                }
+            }
         }
 
         Runnable task;
@@ -167,8 +279,7 @@ public class RenderListManager {
 
     public void destroy() {
         if (currentOcclusionFuture != null) {
-            currentOcclusionFuture.join();
-            currentOcclusionFuture = null;
+            this.finishPreviousGraphUpdate();
         }
 
         if (asyncGraphExecutor != null) {
@@ -189,6 +300,10 @@ public class RenderListManager {
     }
 
     public long getVisibilityData(int x, int y, int z) {
+        if (this.useLatticeTraversal) {
+            return Objects.requireNonNull(this.sectionGraph).getVisibilityData(x, y, z);
+        }
+
         OcclusionNode node = this.getOcclusionNode(x, y, z);
         return node == null ? VisibilityEncoding.NULL : node.getVisibilityData();
     }
@@ -226,6 +341,11 @@ public class RenderListManager {
     public void attachRenderSection(RenderSection section) {
         this.assertOcclusionNotRunning();
 
+        if (this.useLatticeTraversal) {
+            this.needsUpdate = true;
+            return;
+        }
+
         var key = section.positionAsLong();
 
         OcclusionNode occlusionNode = this.occlusionNodes.get(key);
@@ -242,6 +362,11 @@ public class RenderListManager {
 
     public void detachRenderSection(RenderSection section) {
         this.assertOcclusionNotRunning();
+
+        if (this.useLatticeTraversal) {
+            this.needsUpdate = true;
+            return;
+        }
 
         var key = section.positionAsLong();
 
@@ -264,6 +389,10 @@ public class RenderListManager {
     }
 
     public void updateVisibilityData(int x, int y, int z, long visibilityData) {
+        if (this.useLatticeTraversal) {
+            return;
+        }
+
         this.submitUpdateTask(() -> {
             var node = this.getOcclusionNode(x, y, z);
             if (node != null) {
@@ -274,13 +403,17 @@ public class RenderListManager {
     }
 
     public boolean isSectionVisible(int x, int y, int z) {
+        if (this.useLatticeTraversal) {
+            return this.visibilitySnapshot.isSectionVisible(x, y, z, this.lastLatticeTraversalId);
+        }
+
         OcclusionNode render = this.getOcclusionNode(x, y, z);
 
         if (render == null) {
             return false;
         }
 
-        return render.getLastVisibleFrame() >= this.lastUpdatedFrame;
+        return render.getLastVisibleFrame() >= this.lastLegacyTraversalId;
     }
 
     public void tickVisibleRenders() {
@@ -324,7 +457,7 @@ public class RenderListManager {
                     int sectionIndex = iter.nextByteAsInt();
                     var pMeshData = storage.getDataPointer(sectionIndex);
 
-                    if (SectionRenderDataUnsafe.getSliceMask(pMeshData) != 0) {
+                    if (storage.getSliceMask(pMeshData) != 0) {
                         numToAdd++;
                     }
                 }

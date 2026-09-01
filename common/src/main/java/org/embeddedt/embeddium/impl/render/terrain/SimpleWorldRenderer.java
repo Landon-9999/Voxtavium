@@ -149,6 +149,48 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
         this.renderSectionManager.tickVisibleRenders();
     }
 
+    public void setupShadowTerrain(Viewport playerViewport,
+                                   Viewport shadowViewport,
+                                   float ticks,
+                                   @Deprecated(forRemoval = true) int frame,
+                                   boolean spectator,
+                                   float lightX,
+                                   float lightY,
+                                   float lightZ) {
+        NativeBuffer.reclaim(false);
+
+        if (this.renderSectionManager != null) {
+            this.renderSectionManager.finishAllGraphUpdates();
+        }
+
+        this.processChunkEvents();
+
+        if (getEffectiveRenderDistance() != this.renderDistance) {
+            this.reload();
+        }
+
+        var cameraState = captureCameraState(ticks);
+        boolean dirty = this.lastCameraState == null || !this.lastCameraState.equals(cameraState);
+
+        if (dirty) {
+            this.renderSectionManager.markGraphDirty();
+        }
+
+        this.currentViewport = shadowViewport;
+        this.lastCameraState = cameraState;
+
+        this.renderSectionManager.runAsyncTasks();
+        this.renderSectionManager.updateChunks(false);
+        this.renderSectionManager.uploadChunks();
+
+        if (this.renderSectionManager.needsUpdate()) {
+            this.renderSectionManager.updateForShadowPass(playerViewport, shadowViewport, frame, spectator,
+                    lightX, lightY, lightZ);
+        }
+
+        this.renderSectionManager.tickVisibleRenders();
+    }
+
     private void processChunkEvents() {
         var tracker = ChunkTrackerHolder.get(this.world);
         tracker.forEachEvent(this.renderSectionManager::onChunkAdded, this.renderSectionManager::onChunkRemoved);

@@ -19,6 +19,7 @@ public final class StandardOptions {
         public static final ResourceLocation CACHING = ResourceLocationUtil.make("celeritas", "caching");
         public static final ResourceLocation SHADER_OPTIMIZATIONS = ResourceLocationUtil.make("celeritas", "shader_optimizations");
         public static final ResourceLocation EXPERIMENTAL_CACHES = ResourceLocationUtil.make("celeritas", "experimental_caches");
+        public static final ResourceLocation EXPERIMENTAL_RENDERING = ResourceLocationUtil.make("celeritas", "experimental_rendering");
         public static final ResourceLocation MOD_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "mod_compatibility");
         public static final ResourceLocation SORTING = ResourceLocationUtil.make("celeritas", "sorting");
         public static final ResourceLocation LIGHTING = ResourceLocationUtil.make("celeritas", "lighting");
@@ -81,6 +82,9 @@ public final class StandardOptions {
         public static final ResourceLocation RENDER_PASS_CONSOLIDATION = ResourceLocationUtil.make("celeritas", "render_pass_consolidation");
         public static final ResourceLocation USE_FASTER_CLOUDS = ResourceLocationUtil.make("celeritas", "use_faster_clouds");
         public static final ResourceLocation ASYNC_GRAPH_SEARCH = ResourceLocationUtil.make("celeritas", "async_graph_search");
+        public static final ResourceLocation FLAT_OCCLUSION_TRAVERSAL = ResourceLocationUtil.make("celeritas", "flat_occlusion_traversal");
+        public static final ResourceLocation OPTIMIZED_TERRAIN_BATCHING = ResourceLocationUtil.make("celeritas", "optimized_terrain_batching");
+        public static final ResourceLocation SEPARATE_TRANSLUCENT_SORT_RESULTS = ResourceLocationUtil.make("celeritas", "separate_translucent_sort_results");
         public static final ResourceLocation SHADER_ENTITY_CULLING_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "shader_entity_culling_compatibility");
         public static final ResourceLocation FAST_SHADER_SAMPLER_BINDING = ResourceLocationUtil.make("celeritas", "fast_shader_sampler_binding");
         public static final ResourceLocation DIRECT_SHADER_LIGHTMAP_BINDING = ResourceLocationUtil.make("celeritas", "direct_shader_lightmap_binding");

@@ -4,6 +4,7 @@ import org.embeddedt.embeddium.impl.gl.arena.GlBufferSegment;
 import org.embeddedt.embeddium.impl.gl.util.VertexRange;
 import org.embeddedt.embeddium.impl.model.quad.properties.ModelQuadFacing;
 import org.embeddedt.embeddium.impl.render.chunk.compile.sorting.ChunkPrimitiveType;
+import org.embeddedt.embeddium.impl.render.chunk.multidraw.CachedTerrainBatch;
 import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,15 +16,24 @@ public class SectionRenderDataStorage {
 
     private final long pMeshDataArray;
     private final ChunkPrimitiveType primitiveType;
+    private final boolean compact;
+
+    private CachedTerrainBatch culledBatch;
+    private CachedTerrainBatch unculledBatch;
 
     private int numAllocations;
 
     public SectionRenderDataStorage(ChunkPrimitiveType primitiveType) {
-        this.pMeshDataArray = SectionRenderDataUnsafe.allocateHeap(RenderRegion.REGION_SIZE);
+        this(primitiveType, false);
+    }
+
+    public SectionRenderDataStorage(ChunkPrimitiveType primitiveType, boolean compact) {
+        this.pMeshDataArray = SectionRenderDataUnsafe.allocateHeap(RenderRegion.REGION_SIZE, compact);
         if (this.pMeshDataArray == 0) {
             throw new OutOfMemoryError("Failed to allocate mesh data array");
         }
         this.primitiveType = primitiveType;
+        this.compact = compact;
     }
 
     public boolean isEmpty() {
@@ -32,6 +42,10 @@ public class SectionRenderDataStorage {
 
     public void setMeshes(int localSectionIndex,
                           GlBufferSegment allocation, @Nullable GlBufferSegment indexAllocation, VertexRange[] ranges) {
+        if (this.compact && indexAllocation != null) {
+            throw new IllegalStateException("Compact render data cannot store an index allocation");
+        }
+
         if (this.allocations[localSectionIndex] != null) {
             this.allocations[localSectionIndex].delete();
             this.allocations[localSectionIndex] = null;
@@ -57,6 +71,10 @@ public class SectionRenderDataStorage {
         int verticesPerPrimitive = primitiveType.getVerticesPerPrimitive();
 
         for (int facingIndex = 0; facingIndex < ModelQuadFacing.COUNT; facingIndex++) {
+            if (this.compact) {
+                SectionRenderDataUnsafe.setCompactVertexOffset(pMeshData, facingIndex, vertexOffset);
+            }
+
             VertexRange vertexRange = ranges[facingIndex];
             int vertexCount;
 
@@ -68,9 +86,11 @@ public class SectionRenderDataStorage {
 
             int indexCount = (vertexCount / verticesPerPrimitive) * elementsPerPrimitive;
 
-            SectionRenderDataUnsafe.setVertexOffset(pMeshData, facingIndex, vertexOffset);
-            SectionRenderDataUnsafe.setElementCount(pMeshData, facingIndex, indexCount);
-            SectionRenderDataUnsafe.setIndexOffset(pMeshData, facingIndex, indexOffset);
+            if (!this.compact) {
+                SectionRenderDataUnsafe.setVertexOffset(pMeshData, facingIndex, vertexOffset);
+                SectionRenderDataUnsafe.setElementCount(pMeshData, facingIndex, indexCount);
+                SectionRenderDataUnsafe.setIndexOffset(pMeshData, facingIndex, indexOffset);
+            }
 
             if (vertexCount > 0) {
                 sliceMask |= 1 << facingIndex;
@@ -80,7 +100,12 @@ public class SectionRenderDataStorage {
             indexOffset += indexCount * 4;
         }
 
+        if (this.compact) {
+            SectionRenderDataUnsafe.setCompactVertexOffset(pMeshData, ModelQuadFacing.COUNT, vertexOffset);
+        }
+
         SectionRenderDataUnsafe.setSliceMask(pMeshData, sliceMask);
+        this.invalidateCachedBatches();
     }
 
     public void removeMeshes(int localSectionIndex) {
@@ -88,9 +113,10 @@ public class SectionRenderDataStorage {
             this.allocations[localSectionIndex].delete();
             this.allocations[localSectionIndex] = null;
 
-            SectionRenderDataUnsafe.clear(this.getDataPointer(localSectionIndex));
+            SectionRenderDataUnsafe.clear(this.getDataPointer(localSectionIndex), this.compact);
 
             this.numAllocations--;
+            this.invalidateCachedBatches();
         }
 
         removeIndexBuffer(localSectionIndex);
@@ -100,10 +126,15 @@ public class SectionRenderDataStorage {
         if (this.indexAllocations[localSectionIndex] != null) {
             this.indexAllocations[localSectionIndex].delete();
             this.indexAllocations[localSectionIndex] = null;
+            this.invalidateCachedBatches();
         }
     }
 
     public void replaceIndexBuffer(int localSectionIndex, GlBufferSegment indexAllocation) {
+        if (this.compact) {
+            throw new IllegalStateException("Compact render data cannot store an index allocation");
+        }
+
         removeIndexBuffer(localSectionIndex);
 
         this.indexAllocations[localSectionIndex] = indexAllocation;
@@ -117,12 +148,16 @@ public class SectionRenderDataStorage {
             int indexCount = SectionRenderDataUnsafe.getElementCount(pMeshData, facingIndex);
             indexOffset += indexCount * 4;
         }
+
+        this.invalidateCachedBatches();
     }
 
     public void onBufferResized() {
         for (int sectionIndex = 0; sectionIndex < RenderRegion.REGION_SIZE; sectionIndex++) {
             this.updateMeshes(sectionIndex);
         }
+
+        this.invalidateCachedBatches();
     }
 
     private void updateMeshes(int sectionIndex) {
@@ -139,6 +174,17 @@ public class SectionRenderDataStorage {
 
         var data = this.getDataPointer(sectionIndex);
 
+        if (this.compact) {
+            int delta = vertexOffset - SectionRenderDataUnsafe.getCompactVertexOffset(data, 0);
+
+            for (int fence = 0; fence <= ModelQuadFacing.COUNT; fence++) {
+                int offset = SectionRenderDataUnsafe.getCompactVertexOffset(data, fence);
+                SectionRenderDataUnsafe.setCompactVertexOffset(data, fence, offset + delta);
+            }
+
+            return;
+        }
+
         int elementsPerPrimitive = primitiveType.getIndexBufferElementsPerPrimitive();
         int verticesPerPrimitive = primitiveType.getVerticesPerPrimitive();
 
@@ -153,10 +199,69 @@ public class SectionRenderDataStorage {
     }
 
     public long getDataPointer(int sectionIndex) {
-        return SectionRenderDataUnsafe.heapPointer(this.pMeshDataArray, sectionIndex);
+        return SectionRenderDataUnsafe.heapPointer(this.pMeshDataArray, sectionIndex, this.compact);
+    }
+
+    public int getSliceMask(long pointer) {
+        return SectionRenderDataUnsafe.getSliceMask(pointer);
+    }
+
+    public int getVertexOffset(long pointer, int facing) {
+        return this.compact
+                ? SectionRenderDataUnsafe.getCompactVertexOffset(pointer, facing)
+                : SectionRenderDataUnsafe.getVertexOffset(pointer, facing);
+    }
+
+    public int getElementCount(long pointer, int facing) {
+        if (!this.compact) {
+            return SectionRenderDataUnsafe.getElementCount(pointer, facing);
+        }
+
+        int vertexCount = SectionRenderDataUnsafe.getCompactVertexOffset(pointer, facing + 1)
+                - SectionRenderDataUnsafe.getCompactVertexOffset(pointer, facing);
+        return (vertexCount / this.primitiveType.getVerticesPerPrimitive())
+                * this.primitiveType.getIndexBufferElementsPerPrimitive();
+    }
+
+    public int getIndexOffset(long pointer, int facing) {
+        return this.compact ? 0 : SectionRenderDataUnsafe.getIndexOffset(pointer, facing);
+    }
+
+    public @Nullable CachedTerrainBatch getCachedTerrainBatch(boolean useBlockFaceCulling) {
+        return useBlockFaceCulling ? this.culledBatch : this.unculledBatch;
+    }
+
+    public void setCachedTerrainBatch(boolean useBlockFaceCulling, CachedTerrainBatch batch) {
+        CachedTerrainBatch previous;
+
+        if (useBlockFaceCulling) {
+            previous = this.culledBatch;
+            this.culledBatch = batch;
+        } else {
+            previous = this.unculledBatch;
+            this.unculledBatch = batch;
+        }
+
+        if (previous != null) {
+            previous.delete();
+        }
+    }
+
+    private void invalidateCachedBatches() {
+        if (this.culledBatch != null) {
+            this.culledBatch.delete();
+            this.culledBatch = null;
+        }
+
+        if (this.unculledBatch != null) {
+            this.unculledBatch.delete();
+            this.unculledBatch = null;
+        }
     }
 
     public void delete() {
+        this.invalidateCachedBatches();
+
         for (var allocation : this.allocations) {
             if (allocation != null) {
                 allocation.delete();

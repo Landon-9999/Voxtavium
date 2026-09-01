@@ -38,6 +38,13 @@ public class RenderSection extends AbstractSection {
     private boolean hasAnythingToRender;
     @Getter
     private int visualsServiceFlags;
+    private long packedMetadata;
+    @Nullable
+    private MetadataSink metadataSink;
+
+    public interface MetadataSink {
+        void onMetadataChanged(RenderSection section);
+    }
 
     /**
      * A mapping from translucent render passes to the sort state for that particular pass (which contains data needed
@@ -88,7 +95,7 @@ public class RenderSection extends AbstractSection {
     public void delete() {
         if (this.buildCancellationToken != null) {
             this.buildCancellationToken.setCancelled();
-            this.buildCancellationToken = null;
+            this.setBuildCancellationToken(null);
         }
 
         this.clearRenderState();
@@ -134,6 +141,33 @@ public class RenderSection extends AbstractSection {
     public void updateCachedContextDataFlags() {
         this.visualsServiceFlags = this.contextData != null ? this.contextData.getVisualBitmaskForSection() : 0;
         this.hasAnythingToRender = this.visualsServiceFlags != 0;
+
+        long visibilityData = this.contextData != null ? this.contextData.visibilityData : VisibilityEncoding.NULL;
+        this.writeMetadata(PackedSectionMetadata.withBuilt(
+                PackedSectionMetadata.withVisibilityData(
+                        PackedSectionMetadata.withVisualsFlags(this.packedMetadata, this.visualsServiceFlags),
+                        visibilityData),
+                this.built));
+    }
+
+    private void writeMetadata(long packedMetadata) {
+        if (this.packedMetadata == packedMetadata) {
+            return;
+        }
+
+        this.packedMetadata = packedMetadata;
+
+        if (this.metadataSink != null) {
+            this.metadataSink.onMetadataChanged(this);
+        }
+    }
+
+    public long getPackedMetadata() {
+        return this.packedMetadata;
+    }
+
+    public void setMetadataSink(@Nullable MetadataSink metadataSink) {
+        this.metadataSink = metadataSink;
     }
 
     public boolean hasAnythingToRender() {
@@ -164,6 +198,7 @@ public class RenderSection extends AbstractSection {
 
     public void setBuildCancellationToken(@Nullable CancellationToken token) {
         this.buildCancellationToken = token;
+        this.writeMetadata(PackedSectionMetadata.withBuildInFlight(this.packedMetadata, token != null));
     }
 
     public @Nullable ChunkUpdateType getPendingUpdate() {
@@ -172,6 +207,18 @@ public class RenderSection extends AbstractSection {
 
     public void setPendingUpdate(@Nullable ChunkUpdateType type) {
         this.pendingUpdateType = type;
+        this.writeMetadata(PackedSectionMetadata.withPendingUpdate(this.packedMetadata, type));
+    }
+
+    public boolean requestUpdate(ChunkUpdateType type) {
+        type = ChunkUpdateType.getPromotionUpdateType(this.pendingUpdateType, type);
+
+        if (type == null) {
+            return false;
+        }
+
+        this.setPendingUpdate(type);
+        return true;
     }
 
     public int getLastBuiltFrame() {

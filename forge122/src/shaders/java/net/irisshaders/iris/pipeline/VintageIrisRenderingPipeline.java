@@ -1211,9 +1211,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.removePhaseIfNeeded();
         this.vintageShadowEntityFramebuffer.bind();
         GbufferPrograms.beginEntities();
-        GbufferPrograms.runPhaseChangeNotifier();
         this.celeritas$applyBlendOverrides(this.vintageShadowEntityBlendOverride, this.vintageShadowEntityBufferBlendOverrides);
         this.vintageShadowEntityProgram.use();
+        GbufferPrograms.runPhaseChangeNotifier();
         this.bindVintageEntityLightmap();
         this.celeritas$pushVintageEntityCustomUniforms(this.vintageShadowEntityProgram, true);
         this.vintageShadowEntityRenderingActive = true;

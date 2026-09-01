@@ -14,19 +14,20 @@ import org.embeddedt.embeddium.impl.gl.tessellation.*;
 import org.embeddedt.embeddium.impl.model.quad.properties.ModelQuadFacing;
 import org.embeddedt.embeddium.impl.render.chunk.compile.sorting.ChunkPrimitiveType;
 import org.embeddedt.embeddium.impl.render.chunk.data.SectionRenderDataStorage;
-import org.embeddedt.embeddium.impl.render.chunk.data.SectionRenderDataUnsafe;
 import org.embeddedt.embeddium.impl.render.chunk.lists.ChunkRenderListIterable;
 import org.embeddedt.embeddium.impl.render.chunk.lists.ChunkRenderList;
+import org.embeddedt.embeddium.impl.render.chunk.multidraw.CachedTerrainBatch;
 import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderInterface;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import org.embeddedt.embeddium.impl.util.BitwiseMath;
-import org.lwjgl.system.MemoryUtil;
 import java.util.Iterator;
 
 public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
+    private static final int CULL_MASK_NOT_UNIFORM = -1;
+
     private final MultiDrawBatch batch;
 
     private final Reference2ReferenceMap<ChunkPrimitiveType, SharedQuadIndexBuffer> sharedIndexBuffers;
@@ -43,6 +44,10 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
 
     protected boolean useBlockFaceCulling() {
         return true;
+    }
+
+    protected boolean useOptimizedTerrainBatching() {
+        return false;
     }
 
     protected final SharedQuadIndexBuffer getSharedIndexBuffer(ChunkPrimitiveType type, CommandList commandList) {
@@ -88,6 +93,9 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
 
             this.configureShaderInterface(shader);
 
+            boolean cullBlockFaces = useBlockFaceCulling && !renderPass.isSorted();
+            boolean cacheTerrainBatch = this.useOptimizedTerrainBatching() && !renderPass.isSorted();
+
             while (iterator.hasNext()) {
                 ChunkRenderList renderList = iterator.next();
 
@@ -98,20 +106,40 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
                     continue;
                 }
 
-                fillCommandBuffer(this.batch, region, storage, renderList, occlusionCamera, renderPass, useBlockFaceCulling && !renderPass.isSorted());
+                MultiDrawBatch drawBatch;
 
-                if (this.batch.isEmpty()) {
+                if (cacheTerrainBatch) {
+                    byte[] sections = renderList.getSectionsWithGeometry();
+                    int sectionCount = renderList.getSectionsWithGeometryCount();
+                    CachedTerrainBatch cached = storage.getCachedTerrainBatch(cullBlockFaces);
+
+                    if (cached == null || !cached.isValidFor(sections, sectionCount, occlusionCamera)) {
+                        fillCommandBuffer(this.batch, region, storage, renderList, occlusionCamera, renderPass,
+                                cullBlockFaces, true);
+                        cached = new CachedTerrainBatch(this.batch.isEmpty() ? null : this.batch.copy(),
+                                sections, sectionCount, region, occlusionCamera, cullBlockFaces);
+                        storage.setCachedTerrainBatch(cullBlockFaces, cached);
+                    }
+
+                    drawBatch = cached.getBatch();
+                } else {
+                    fillCommandBuffer(this.batch, region, storage, renderList, occlusionCamera, renderPass,
+                            cullBlockFaces, false);
+                    drawBatch = this.batch;
+                }
+
+                if (drawBatch == null || drawBatch.isEmpty()) {
                     continue;
                 }
 
                 if (!renderPass.isSorted()) {
-                   getSharedIndexBuffer(renderPassConfiguration.getPrimitiveTypeForPass(renderPass), commandList).ensureCapacity(commandList, this.batch.getIndexBufferSize());
+                   getSharedIndexBuffer(renderPassConfiguration.getPrimitiveTypeForPass(renderPass), commandList).ensureCapacity(commandList, drawBatch.getIndexBufferSize());
                 }
 
                 var tessellation = this.prepareTessellation(commandList, region);
 
                 setModelMatrixUniforms(shader, region, camera);
-                executeDrawBatch(commandList, tessellation, primitiveType, this.batch);
+                executeDrawBatch(commandList, tessellation, primitiveType, drawBatch);
             }
 
             this.currentVertexFormat = null;
@@ -129,23 +157,39 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
                                           ChunkRenderList renderList,
                                           CameraTransform camera,
                                           TerrainRenderPass pass,
-                                          boolean useBlockFaceCulling) {
+                                          boolean useBlockFaceCulling,
+                                          boolean mergeAdjacentFacings) {
         batch.clear();
 
-        var iterator = renderList.sectionsWithGeometryIterator(pass.isReverseOrder());
+        int sectionCount = renderList.getSectionsWithGeometryCount();
 
-        if (iterator == null) {
+        if (sectionCount == 0) {
             return;
         }
+
+        var iterator = mergeAdjacentFacings ? null : renderList.sectionsWithGeometryIterator(pass.isReverseOrder());
+        byte[] sections = mergeAdjacentFacings ? renderList.getSectionsWithGeometry() : null;
+        int sectionCursor = pass.isReverseOrder() ? sectionCount - 1 : 0;
+        int sectionStep = pass.isReverseOrder() ? -1 : 1;
 
         int originX = renderRegion.getChunkX();
         int originY = renderRegion.getChunkY();
         int originZ = renderRegion.getChunkZ();
 
         int indexPointerMask = pass.isSorted() ? 0xFFFFFFFF : 0;
+        int uniformCullMask = mergeAdjacentFacings && useBlockFaceCulling
+                ? getUniformCullMask(renderRegion, camera)
+                : CULL_MASK_NOT_UNIFORM;
 
-        while (iterator.hasNext()) {
-            int sectionIndex = iterator.nextByteAsInt();
+        for (int visitedSections = 0; visitedSections < sectionCount; visitedSections++) {
+            int sectionIndex;
+
+            if (mergeAdjacentFacings) {
+                sectionIndex = sections[sectionCursor] & 0xFF;
+                sectionCursor += sectionStep;
+            } else {
+                sectionIndex = iterator.nextByteAsInt();
+            }
 
             int chunkX = originX + LocalSectionIndex.unpackX(sectionIndex);
             int chunkY = originY + LocalSectionIndex.unpackY(sectionIndex);
@@ -156,36 +200,73 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
             int slices;
 
             if (useBlockFaceCulling) {
-                slices = getVisibleFaces(camera.intX, camera.intY, camera.intZ, chunkX, chunkY, chunkZ);
+                slices = uniformCullMask != CULL_MASK_NOT_UNIFORM
+                        ? uniformCullMask
+                        : getVisibleFaces(camera.intX, camera.intY, camera.intZ, chunkX, chunkY, chunkZ);
             } else {
                 slices = ModelQuadFacing.ALL;
             }
 
-            slices &= SectionRenderDataUnsafe.getSliceMask(pMeshData);
+            slices &= renderDataStorage.getSliceMask(pMeshData);
 
             if (slices != 0) {
-                addDrawCommands(batch, pMeshData, slices, indexPointerMask);
+                if (mergeAdjacentFacings) {
+                    addMergedDrawCommands(batch, renderDataStorage, pMeshData, slices);
+                } else {
+                    addDrawCommands(batch, renderDataStorage, pMeshData, slices, indexPointerMask);
+                }
             }
         }
     }
 
-    @SuppressWarnings("IntegerMultiplicationImplicitCastToLong")
-    private static void addDrawCommands(MultiDrawBatch batch, long pMeshData, int mask, int indexPointerMask) {
-        final var pBaseVertex = batch.pBaseVertex;
-        final var pElementCount = batch.pElementCount;
-        final var pElementPointer = batch.pElementPointer;
+    private static int getUniformCullMask(RenderRegion region, CameraTransform camera) {
+        int minX = region.getChunkX();
+        int minY = region.getChunkY();
+        int minZ = region.getChunkZ();
+        int maxX = minX + RenderRegion.REGION_WIDTH - 1;
+        int maxY = minY + RenderRegion.REGION_HEIGHT - 1;
+        int maxZ = minZ + RenderRegion.REGION_LENGTH - 1;
 
-        int size = batch.size;
+        int minimumCorner = getVisibleFaces(camera.intX, camera.intY, camera.intZ, minX, minY, minZ);
+        int maximumCorner = getVisibleFaces(camera.intX, camera.intY, camera.intZ, maxX, maxY, maxZ);
 
-        for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
-            MemoryUtil.memPutInt(pBaseVertex + (size << 2), SectionRenderDataUnsafe.getVertexOffset(pMeshData, facing));
-            MemoryUtil.memPutInt(pElementCount + (size << 2), SectionRenderDataUnsafe.getElementCount(pMeshData, facing));
-            MemoryUtil.memPutAddress(pElementPointer + (size << 3), SectionRenderDataUnsafe.getIndexOffset(pMeshData, facing) & indexPointerMask);
+        return minimumCorner == maximumCorner ? minimumCorner : CULL_MASK_NOT_UNIFORM;
+    }
 
-            size += (mask >> facing) & 1;
+    private static void addMergedDrawCommands(MultiDrawBatch batch, SectionRenderDataStorage storage,
+                                              long pMeshData, int mask) {
+        int facing = 0;
+
+        while (facing < ModelQuadFacing.COUNT) {
+            if ((mask & (1 << facing)) == 0) {
+                facing++;
+                continue;
+            }
+
+            int firstFacing = facing;
+            int elementCount = 0;
+
+            do {
+                elementCount += storage.getElementCount(pMeshData, facing);
+                facing++;
+            } while (facing < ModelQuadFacing.COUNT && (mask & (1 << facing)) != 0);
+
+            batch.appendDrawCommand(
+                    storage.getVertexOffset(pMeshData, firstFacing),
+                    elementCount,
+                    0L);
         }
+    }
 
-        batch.size = size;
+    private static void addDrawCommands(MultiDrawBatch batch, SectionRenderDataStorage storage,
+                                        long pMeshData, int mask, int indexPointerMask) {
+        for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
+            int included = (mask >> facing) & 1;
+            batch.appendDrawCommand(
+                    storage.getVertexOffset(pMeshData, facing),
+                    storage.getElementCount(pMeshData, facing) * included,
+                    storage.getIndexOffset(pMeshData, facing) & indexPointerMask);
+        }
     }
 
     private static final int MODEL_UNASSIGNED = ModelQuadFacing.UNASSIGNED.ordinal();

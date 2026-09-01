@@ -185,7 +185,7 @@ val prismJar = tasks.register<Copy>("prismJar") {
     from(shadeDowngradedShadowRemapJar.get().archiveFile) {
         rename { "${base.archivesName.get()}-prism.jar" }
     }
-    into(layout.buildDirectory.dir("libs"))
+    into(project(":forge122").layout.buildDirectory.dir("libs"))
 }
 
 tasks.register("packageJar", Copy::class) {

@@ -79,7 +79,12 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     private CameraRegionResult cameraRegionLastResult = CameraRegionResult.COMPLETE;
 
     public VintageRenderSectionManager(RenderPassConfiguration<?> configuration, WorldClient world, int renderDistance, CommandList commandList, int minSection, int maxSection) {
-        super(configuration, () -> new VintageChunkBuildContext(world, configuration), ChunkRenderer::new, renderDistance, commandList, minSection, maxSection, CeleritasVintage.options().performance.chunkBuilderThreads, ShaderModBridge.areShadersEnabled());
+        super(configuration, () -> new VintageChunkBuildContext(world, configuration), ChunkRenderer::new,
+                renderDistance, commandList, minSection, maxSection,
+                CeleritasVintage.options().performance.chunkBuilderThreads, ShaderModBridge.areShadersEnabled(),
+                CeleritasVintage.options().advanced.useFlatOcclusionTraversal,
+                CeleritasVintage.options().advanced.useOptimizedTerrainBatching,
+                CeleritasVintage.options().advanced.useSeparateTranslucentSortResults);
         this.world = world;
         this.cameraRegionRenderRadius = renderDistance * 16;
         this.sectionCache = new ClonedChunkSectionCache(world);
@@ -132,8 +137,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     @Override
     protected int getCameraSectionDirections(Viewport viewport) {
         if (!CeleritasVintage.options().performance.useCameraSectionOcclusion
-                || !ShaderModBridge.areShadersEnabled()
-                || this.isInShadowPass()) {
+                || !ShaderModBridge.areShadersEnabled()) {
             return -1;
         }
 
@@ -157,8 +161,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     @Override
     protected @Nullable LongSet getCameraOcclusionSections(Viewport viewport) {
         if (!CeleritasVintage.options().performance.useCameraSectionOcclusion
-                || !ShaderModBridge.areShadersEnabled()
-                || this.isInShadowPass()) {
+                || !ShaderModBridge.areShadersEnabled()) {
             return null;
         }
 
@@ -501,6 +504,11 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         public boolean useBlockFaceCulling(){
             return CeleritasVintage.options().performance.useBlockFaceCulling
                     && !ShadowRenderingState.areShadowsCurrentlyBeingRendered();
+        }
+
+        @Override
+        protected boolean useOptimizedTerrainBatching() {
+            return CeleritasVintage.options().advanced.useOptimizedTerrainBatching;
         }
 
         @Override

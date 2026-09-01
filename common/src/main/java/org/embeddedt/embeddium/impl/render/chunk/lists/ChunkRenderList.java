@@ -74,6 +74,10 @@ public class ChunkRenderList {
         return this.sectionsWithGeometryCount;
     }
 
+    public byte[] getSectionsWithGeometry() {
+        return this.sectionsWithGeometry;
+    }
+
     public int getSectionsWithSpritesCount() {
         return this.sectionsWithSpritesCount;
     }
