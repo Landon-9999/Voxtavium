@@ -151,10 +151,6 @@ public class SodiumGameOptions {
         private static final int MIN_CPU_RENDER_AHEAD_LIMIT = 0;
         private static final int MAX_CPU_RENDER_AHEAD_LIMIT = 9;
         public int cpuRenderAheadLimit = 3;
-        @SerializedName("use_shader_entity_culling_compatibility_v2")
-        public boolean useShaderEntityCullingCompatibility = false;
-        public boolean cullShaderEntityShadows = false;
-        public boolean cullShaderBlockEntityShadows = false;
         public boolean useFastShaderSamplerBinding = false;
         public boolean useDirectShaderLightmapBinding = true;
         public boolean useCachedShaderBlendState = true;
@@ -165,6 +161,9 @@ public class SodiumGameOptions {
         public boolean useRenderedCameraMatrixNormalization = true;
         public boolean useShadowCameraSnapping = true;
         public boolean useModernShadowDepthRange = true;
+        public boolean useFlatOcclusionTraversal = false;
+        public boolean useOptimizedTerrainBatching = false;
+        public boolean useSeparateTranslucentSortResults = false;
         public boolean useBiomeIdCache = true;
         public boolean useBiomesOPlentyFogBiomeCache = true;
         public boolean useRLFoliageCompatibility = true;

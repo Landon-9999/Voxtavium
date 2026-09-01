@@ -509,6 +509,40 @@ public class SodiumGameOptionPages {
         List<OptionGroup> groups = new ArrayList<>();
 
         groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.EXPERIMENTAL_RENDERING)
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FLAT_OCCLUSION_TRAVERSAL)
+                        .setName(ComponentUtil.translatable("celeritas.options.flat_occlusion_traversal.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.flat_occlusion_traversal.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useFlatOcclusionTraversal = value,
+                                opts -> opts.advanced.useFlatOcclusionTraversal)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.OPTIMIZED_TERRAIN_BATCHING)
+                        .setName(ComponentUtil.translatable("celeritas.options.optimized_terrain_batching.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.optimized_terrain_batching.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useOptimizedTerrainBatching = value,
+                                opts -> opts.advanced.useOptimizedTerrainBatching)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.SEPARATE_TRANSLUCENT_SORT_RESULTS)
+                        .setName(ComponentUtil.translatable("celeritas.options.separate_translucent_sort_results.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.separate_translucent_sort_results.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useSeparateTranslucentSortResults = value,
+                                opts -> opts.advanced.useSeparateTranslucentSortResults)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .build());
+
+        groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.EXPERIMENTAL_CACHES)
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.FAST_CLOUD_CACHE)
@@ -546,7 +580,6 @@ public class SodiumGameOptionPages {
 
     public static OptionPage compatibility() {
         List<OptionGroup> groups = new ArrayList<>();
-        boolean entityCullingLoaded = Loader.isModLoaded("entityculling");
         boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
         boolean distantHorizonsLoaded = Loader.isModLoaded("distanthorizons");
         boolean biomesOPlentyLoaded = Loader.isModLoaded("biomesoplenty");
@@ -562,44 +595,6 @@ public class SodiumGameOptionPages {
                                 opts -> opts.quality.detectShaderClouds)
                         .setImpact(OptionImpact.LOW)
                         .build())
-                .addConditionally(entityCullingLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.SHADER_ENTITY_CULLING_COMPATIBILITY)
-                                    .setName(ComponentUtil.translatable("celeritas.options.shader_entity_culling_compatibility.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_culling_compatibility.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> opts.advanced.useShaderEntityCullingCompatibility = value,
-                                            opts -> opts.advanced.useShaderEntityCullingCompatibility)
-                                    .build())
-                .addConditionally(entityCullingLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.SHADER_ENTITY_SHADOW_CULLING)
-                                    .setName(ComponentUtil.translatable("celeritas.options.shader_entity_shadow_culling.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_shadow_culling.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> {
-                                                opts.advanced.cullShaderEntityShadows = value;
-                                                if (value) {
-                                                    opts.advanced.useShaderEntityCullingCompatibility = true;
-                                                }
-                                            }, opts -> opts.advanced.cullShaderEntityShadows)
-                                    .build())
-                .addConditionally(entityCullingLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.SHADER_BLOCK_ENTITY_SHADOW_CULLING)
-                                    .setName(ComponentUtil.translatable("celeritas.options.shader_block_entity_shadow_culling.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.shader_block_entity_shadow_culling.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> {
-                                                opts.advanced.cullShaderBlockEntityShadows = value;
-                                                if (value) {
-                                                    opts.advanced.useShaderEntityCullingCompatibility = true;
-                                                }
-                                            }, opts -> opts.advanced.cullShaderBlockEntityShadows)
-                                    .build())
                 .addConditionally(betterFoliageLoaded, () ->
                             OptionImpl.createBuilder(boolean.class, sodiumOpts)
                                     .setId(StandardOptions.Option.RLFOLIAGE_COMPATIBILITY)

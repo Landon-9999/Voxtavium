@@ -35,6 +35,10 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
         return true;
     }
 
+    protected boolean useOptimizedTerrainBatching() {
+        return true;
+    }
+
     protected final SharedQuadIndexBuffer getSharedIndexBuffer(ChunkPrimitiveType type, CommandList commandList) {
         var buffer = this.sharedIndexBuffers.get(type);
         if (buffer == null) {
@@ -81,7 +85,8 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
             long timestamp = System.nanoTime();
 
             useBlockFaceCulling = useBlockFaceCulling && !renderPass.isSorted();
-            var cacheParams = new SectionRenderDataStorage.BatchCacheParams(useBlockFaceCulling);
+            boolean mergeAdjacentFacings = this.useOptimizedTerrainBatching();
+            var cacheParams = new SectionRenderDataStorage.BatchCacheParams(useBlockFaceCulling, mergeAdjacentFacings);
 
             int numRebuilds = 0;
 
@@ -101,7 +106,7 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
                         occlusionCamera.intX, occlusionCamera.intY, occlusionCamera.intZ)) {
                     numRebuilds++;
                     cached = BatchAssembler.createCachedBatch(region, storage, renderList, occlusionCamera, renderPass,
-                            useBlockFaceCulling, commandList);
+                            useBlockFaceCulling, mergeAdjacentFacings, commandList);
 
                     storage.storeCachedMultiDrawBatch(cacheParams, cached);
                 }

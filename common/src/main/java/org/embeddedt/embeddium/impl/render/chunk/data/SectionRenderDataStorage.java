@@ -21,7 +21,7 @@ public class SectionRenderDataStorage {
 
     private int numAllocations;
 
-    public record BatchCacheParams(boolean useBlockFaceCulling) {}
+    public record BatchCacheParams(boolean useBlockFaceCulling, boolean mergeAdjacentFacings) {}
 
     // we only need to cache two batches in practice (shadow pass for shaders disables block face culling), so we unroll
     // what would otherwise be an LRU for simplicity

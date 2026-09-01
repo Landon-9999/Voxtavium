@@ -42,7 +42,8 @@ public final class BatchAssembler {
                                   ChunkRenderList renderList,
                                   CameraTransform camera,
                                   TerrainRenderPass pass,
-                                  boolean useBlockFaceCulling) {
+                                  boolean useBlockFaceCulling,
+                                  boolean mergeAdjacentFacings) {
         var sections = renderList.getSectionsWithGeometry();
         int sectionCount = renderList.getSectionsWithGeometryCount();
 
@@ -62,9 +63,16 @@ public final class BatchAssembler {
             return batch;
         }
 
+        if (!mergeAdjacentFacings) {
+            var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
+            fillUnmerged(batch, region, storage, sections, sectionCount, reverse, primitiveType,
+                    camera, useBlockFaceCulling);
+            return batch;
+        }
+
         if (!useBlockFaceCulling) {
-            // Every facing visible everywhere: one run (and command) covering the whole section.
-            var batch = createBatch(sectionCount);
+            // Every facing visible everywhere.
+            var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
             fillSingleRun(batch, storage, sections, sectionCount, reverse, primitiveType, 0, ModelQuadFacing.COUNT - 1);
             return batch;
         }
@@ -86,12 +94,13 @@ public final class BatchAssembler {
             return null;
         }
 
-        var batch = createBatch(sectionCount * runCount);
+        var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
         if (runCount == 1) {
             fillSingleRun(batch, storage, sections, sectionCount, reverse, primitiveType,
                     runFirst(runs, 0), runLast(runs, 0));
         } else {
-            fillUniformRuns(batch, storage, sections, sectionCount, reverse, primitiveType, runs, runCount);
+            fillUniformRuns(batch, storage, sections, sectionCount, reverse, primitiveType,
+                    uniformMask, runs, runCount);
         }
         return batch;
     }
@@ -102,8 +111,10 @@ public final class BatchAssembler {
                                                 CameraTransform camera,
                                                 TerrainRenderPass pass,
                                                 boolean useBlockFaceCulling,
+                                                boolean mergeAdjacentFacings,
                                                 CommandList commandList) {
-        var batch = fillRegion(region, storage, renderList, camera, pass, useBlockFaceCulling);
+        var batch = fillRegion(region, storage, renderList, camera, pass,
+                useBlockFaceCulling, mergeAdjacentFacings);
 
         if (batch != null) {
             batch.upload(commandList);
@@ -321,6 +332,43 @@ public final class BatchAssembler {
     // depending on how much changes per section/run
     // ------------------------------------------------------------------------------------------------------------
 
+    private static void fillUnmerged(MultiDrawBatch batch,
+                                     RenderRegion region,
+                                     SectionRenderDataStorage storage,
+                                     byte[] sections, int sectionCount, boolean reverse,
+                                     ChunkPrimitiveType primitiveType,
+                                     CameraTransform camera,
+                                     boolean useBlockFaceCulling) {
+        final long pBase = storage.getRowBasePointer();
+        final long stride = SectionRenderDataUnsafe.Strategy.COMPACT.getStride();
+        final int originX = region.getChunkX();
+        final int originY = region.getChunkY();
+        final int originZ = region.getChunkZ();
+
+        int cursor = reverse ? sectionCount - 1 : 0;
+        final int step = reverse ? -1 : 1;
+
+        for (int i = 0; i < sectionCount; i++, cursor += step) {
+            int sectionIndex = sections[cursor] & 0xFF;
+            int mask = useBlockFaceCulling
+                    ? getVisibleFaces(camera.intX, camera.intY, camera.intZ,
+                            originX + LocalSectionIndex.unpackX(sectionIndex),
+                            originY + LocalSectionIndex.unpackY(sectionIndex),
+                            originZ + LocalSectionIndex.unpackZ(sectionIndex))
+                    : (1 << ModelQuadFacing.COUNT) - 1;
+            long pMeshData = pBase + (sectionIndex * stride);
+
+            for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
+                if ((mask & (1 << facing)) != 0) {
+                    batch.appendDrawCommand(
+                            SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, facing),
+                            SectionRenderDataUnsafe.Strategy.COMPACT.getElementCount(pMeshData, facing, primitiveType),
+                            0L);
+                }
+            }
+        }
+    }
+
     private static void fillSingleRun(MultiDrawBatch batch,
                                       SectionRenderDataStorage storage,
                                       byte[] sections, int sectionCount, boolean reverse,
@@ -334,11 +382,9 @@ public final class BatchAssembler {
 
         for (int i = 0; i < sectionCount; i++, cursor += step) {
             long pMeshData = pBase + ((sections[cursor] & 0xFF) * stride);
-
-            int start = SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, firstFacing);
-            int end = SectionRenderDataUnsafe.Strategy.COMPACT.getRunVertexEnd(pMeshData, lastFacing, primitiveType);
-
-            batch.appendDrawCommand(start, SectionRenderDataUnsafe.elementsForVertices(end - start, primitiveType), 0L);
+            int mask = ((1 << (lastFacing + 1)) - 1) & ~((1 << firstFacing) - 1);
+            int maximumElementCount = maximumElementCount(pMeshData, primitiveType, mask);
+            appendBoundedRun(batch, pMeshData, primitiveType, firstFacing, lastFacing, maximumElementCount);
         }
     }
 
@@ -349,7 +395,7 @@ public final class BatchAssembler {
                                         SectionRenderDataStorage storage,
                                         byte[] sections, int sectionCount, boolean reverse,
                                         ChunkPrimitiveType primitiveType,
-                                        long runs, int runCount) {
+                                        int mask, long runs, int runCount) {
         final long pBase = storage.getRowBasePointer();
         final long stride = SectionRenderDataUnsafe.Strategy.COMPACT.getStride();
 
@@ -358,17 +404,12 @@ public final class BatchAssembler {
 
         for (int i = 0; i < sectionCount; i++, cursor += step) {
             long pMeshData = pBase + ((sections[cursor] & 0xFF) * stride);
-            int sectionStart = batch.size();
-            int previousEnd = 0;
+            int maximumElementCount = maximumElementCount(pMeshData, primitiveType, mask);
 
             for (int run = 0; run < runCount; run++) {
                 int firstFacing = runFirst(runs, run);
                 int lastFacing = runLast(runs, run);
-
-                int start = SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, firstFacing);
-                int end = SectionRenderDataUnsafe.Strategy.COMPACT.getRunVertexEnd(pMeshData, lastFacing, primitiveType);
-
-                previousEnd = writeUnsorted(batch, start, end, primitiveType, sectionStart, previousEnd);
+                appendBoundedRun(batch, pMeshData, primitiveType, firstFacing, lastFacing, maximumElementCount);
             }
         }
     }
@@ -404,8 +445,7 @@ public final class BatchAssembler {
                     originZ + LocalSectionIndex.unpackZ(sectionIndex));
 
             long pMeshData = pBase + (sectionIndex * stride);
-            int sectionStart = batch.size();
-            int previousEnd = 0;
+            int maximumElementCount = maximumElementCount(pMeshData, primitiveType, mask);
 
             // A do-while loop is chosen because UNASSIGNED is always marked as visible by getVisibleFaces, so the mask
             // is never zero and there is always an attempt to emit at least one run.
@@ -413,10 +453,7 @@ public final class BatchAssembler {
                 int firstFacing = Integer.numberOfTrailingZeros(mask);
                 int lastFacing = firstFacing + Integer.numberOfTrailingZeros(~(mask >>> firstFacing)) - 1;
 
-                int start = SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, firstFacing);
-                int end = SectionRenderDataUnsafe.Strategy.COMPACT.getRunVertexEnd(pMeshData, lastFacing, primitiveType);
-
-                previousEnd = writeUnsorted(batch, start, end, primitiveType, sectionStart, previousEnd);
+                appendBoundedRun(batch, pMeshData, primitiveType, firstFacing, lastFacing, maximumElementCount);
 
                 // Runs are found in ascending order, so clear all bits below what we just consumed.
                 mask &= -1 << (lastFacing + 1);
@@ -450,24 +487,51 @@ public final class BatchAssembler {
         }
     }
 
-    /**
-     * Appends a run to the batch, merging it into the previous command when it picks up exactly where the
-     * previous one left off (i.e. the two runs are contiguous and thus part of the same section's geometry).
-     */
-    private static int writeUnsorted(MultiDrawBatch batch, int baseVertex, int endVertex,
-                                     ChunkPrimitiveType primitiveType, int sectionStart, int previousEnd) {
-        int elementCount = SectionRenderDataUnsafe.elementsForVertices(endVertex - baseVertex, primitiveType);
+    private static int maximumElementCount(long pMeshData, ChunkPrimitiveType primitiveType, int mask) {
+        int maximum = 0;
 
-        if (elementCount == 0) {
-            return previousEnd;
+        for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
+            if ((mask & (1 << facing)) != 0) {
+                maximum = Math.max(maximum,
+                        SectionRenderDataUnsafe.Strategy.COMPACT.getElementCount(pMeshData, facing, primitiveType));
+            }
         }
 
-        if (batch.size() > sectionStart && previousEnd == baseVertex) {
-            batch.mergeIntoLastCommand(elementCount);
-        } else {
-            batch.appendDrawCommand(baseVertex, elementCount, 0L);
+        return maximum;
+    }
+
+    private static void appendBoundedRun(MultiDrawBatch batch, long pMeshData, ChunkPrimitiveType primitiveType,
+                                         int firstFacing, int lastFacing, int maximumElementCount) {
+        int commandStart = -1;
+        int commandElements = 0;
+
+        for (int facing = firstFacing; facing <= lastFacing; facing++) {
+            int facingElements = SectionRenderDataUnsafe.Strategy.COMPACT
+                    .getElementCount(pMeshData, facing, primitiveType);
+
+            if (facingElements == 0) {
+                continue;
+            }
+
+            if (commandElements > 0 && commandElements + facingElements > maximumElementCount) {
+                batch.appendDrawCommand(
+                        SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, commandStart),
+                        commandElements, 0L);
+                commandStart = -1;
+                commandElements = 0;
+            }
+
+            if (commandStart < 0) {
+                commandStart = facing;
+            }
+
+            commandElements += facingElements;
         }
 
-        return endVertex;
+        if (commandElements > 0) {
+            batch.appendDrawCommand(
+                    SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, commandStart),
+                    commandElements, 0L);
+        }
     }
 }

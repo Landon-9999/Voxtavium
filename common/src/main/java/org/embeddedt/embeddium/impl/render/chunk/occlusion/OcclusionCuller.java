@@ -146,6 +146,7 @@ public class OcclusionCuller {
                             int numRegions,
                             boolean useOcclusionCulling,
                             boolean allowFrustumClamping,
+                            boolean useAngleRefinement,
                             boolean recordVisible,
                             int frame)
     {
@@ -182,7 +183,8 @@ public class OcclusionCuller {
             allowFrustumClamping = false;
         }
 
-        this.process(visitor, viewport, searchDistance, useOcclusionCulling, allowFrustumClamping, frame);
+        this.process(visitor, viewport, searchDistance, useOcclusionCulling,
+                allowFrustumClamping, useAngleRefinement, frame);
 
         if (recordVisible) {
             this.lattice.visibleCount = this.visibleCount;
@@ -203,6 +205,7 @@ public class OcclusionCuller {
                          float searchDistance,
                          boolean useOcclusionCulling,
                          boolean allowFrustumClamping,
+                         boolean useAngleRefinement,
                          int frame)
     {
         final long[] visitState = this.visitState;
@@ -300,8 +303,11 @@ public class OcclusionCuller {
 
             if (useOcclusionCulling) {
                 int incoming = (int) (visitState[idx] & DIR_MASK);
+                long refinementMask = useAngleRefinement
+                        ? angleRefinementMask(camAngleX, camAngleY, camAngleZ, chunkX, chunkY, chunkZ)
+                        : PackedSectionMetadata.VISIBILITY_MASK;
                 connections = VisibilityEncoding.getConnections(
-                        sm & angleRefinementMask(camAngleX, camAngleY, camAngleZ, chunkX, chunkY, chunkZ), incoming);
+                        sm & refinementMask, incoming);
             } else {
                 connections = GraphDirectionSet.ALL;
             }

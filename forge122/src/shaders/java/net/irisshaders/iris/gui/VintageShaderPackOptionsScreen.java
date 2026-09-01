@@ -46,6 +46,8 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
     private int visibleRows;
     private int columns = 1;
     private String statusMessage = "";
+    private boolean handlingMouseClick;
+    private boolean rebuildPending;
 
     public VintageShaderPackOptionsScreen(GuiScreen parent) {
         this.parent = parent;
@@ -150,14 +152,29 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             this.goBack();
         } else if (button.id == UP_BUTTON_ID) {
             this.scrollRowOffset--;
-            this.initGui();
+            this.rebuildButtons();
         } else if (button.id == DOWN_BUTTON_ID) {
             this.scrollRowOffset++;
-            this.initGui();
+            this.rebuildButtons();
         } else if (button.id >= ELEMENT_BUTTON_ID_BASE) {
             int visibleIndex = button.id - ELEMENT_BUTTON_ID_BASE;
             if (visibleIndex >= 0 && visibleIndex < this.visibleElementIndexes.size()) {
                 this.activateElement(this.currentScreen.elements.get(this.visibleElementIndexes.get(visibleIndex)));
+            }
+        }
+    }
+
+    @Override
+    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+        this.handlingMouseClick = true;
+
+        try {
+            super.mouseClicked(mouseX, mouseY, mouseButton);
+        } finally {
+            this.handlingMouseClick = false;
+            if (this.rebuildPending && this.mc.currentScreen == this) {
+                this.rebuildPending = false;
+                this.initGui();
             }
         }
     }
@@ -187,7 +204,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             int nextOffset = clamp(this.scrollRowOffset + direction, 0, this.getMaximumScrollRowOffset());
             if (nextOffset != this.scrollRowOffset) {
                 this.scrollRowOffset = nextOffset;
-                this.initGui();
+                this.rebuildButtons();
             }
         }
     }
@@ -203,7 +220,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             boolean currentValue = booleanElement.getPendingOptionValues().getBooleanValueOrDefault(booleanElement.optionId);
             IrisCommon.getShaderPackOptionQueue().put(booleanElement.optionId, Boolean.toString(!currentValue));
             this.statusMessage = text("changed", this.getOptionName(booleanElement.optionId));
-            this.initGui();
+            this.rebuildButtons();
         } else if (element instanceof OptionMenuStringOptionElement) {
             OptionMenuStringOptionElement stringElement = (OptionMenuStringOptionElement) element;
             String currentValue = stringElement.getPendingOptionValues().getStringValueOrDefault(stringElement.optionId);
@@ -212,7 +229,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             String nextValue = values.get(Math.floorMod(index + 1, values.size()));
             IrisCommon.getShaderPackOptionQueue().put(stringElement.optionId, nextValue);
             this.statusMessage = text("changed", this.getOptionName(stringElement.optionId));
-            this.initGui();
+            this.rebuildButtons();
         } else if (element instanceof OptionMenuProfileElement) {
             OptionMenuProfileElement profileElement = (OptionMenuProfileElement) element;
             ProfileSet.ProfileResult result = profileElement.profiles.scan(profileElement.options, profileElement.getPendingOptionValues());
@@ -220,7 +237,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
             if (nextProfile != null) {
                 IrisCommon.queueShaderPackOptionsFromProfile(nextProfile);
                 this.statusMessage = text("profile_selected", nextProfile.name);
-                this.initGui();
+                this.rebuildButtons();
             }
         } else if (element instanceof OptionMenuLinkElement) {
             OptionMenuLinkElement linkElement = (OptionMenuLinkElement) element;
@@ -228,7 +245,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
                 this.screenHistory.addLast(new ScreenState(this.currentScreen, this.currentScreenId, this.scrollRowOffset));
                 this.setCurrentScreen(linkElement.targetScreenId);
                 this.statusMessage = "";
-                this.initGui();
+                this.rebuildButtons();
             }
         }
     }
@@ -245,7 +262,7 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
         this.currentScreenId = previousScreen.screenId;
         this.scrollRowOffset = previousScreen.scrollRowOffset;
         this.statusMessage = "";
-        this.initGui();
+        this.rebuildButtons();
     }
 
     private void applyChanges(String successMessage) {
@@ -257,7 +274,15 @@ public class VintageShaderPackOptionsScreen extends GuiScreen {
 
         this.refreshPackContext();
         this.statusMessage = successMessage;
-        this.initGui();
+        this.rebuildButtons();
+    }
+
+    private void rebuildButtons() {
+        if (this.handlingMouseClick) {
+            this.rebuildPending = true;
+        } else {
+            this.initGui();
+        }
     }
 
     private void refreshPackContext() {

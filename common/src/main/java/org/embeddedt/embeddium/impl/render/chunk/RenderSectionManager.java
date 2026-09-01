@@ -81,6 +81,7 @@ public abstract class RenderSectionManager {
 
     @Getter
     private final RenderPassConfiguration<?> renderPassConfiguration;
+    private final boolean useSeparateSortOutput;
 
     private final Set<TerrainRenderPass> disabledRenderPasses;
 
@@ -126,9 +127,19 @@ public abstract class RenderSectionManager {
                                 BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
                                 int renderDistance, CommandList commandList, int minSection, int maxSection,
                                 int requestedThreads, boolean hasShadowPass) {
+        this(configuration, contextSupplier, chunkRenderer, renderDistance, commandList, minSection, maxSection,
+                requestedThreads, hasShadowPass, true, true);
+    }
+
+    public RenderSectionManager(RenderPassConfiguration<?> configuration, Supplier<ChunkBuildContext> contextSupplier,
+                                BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
+                                int renderDistance, CommandList commandList, int minSection, int maxSection,
+                                int requestedThreads, boolean hasShadowPass, boolean useOptimizedTraversal,
+                                boolean useSeparateSortOutput) {
         this.chunkRenderer = chunkRenderer.apply(RenderDevice.INSTANCE, configuration);
 
         this.renderPassConfiguration = configuration;
+        this.useSeparateSortOutput = useSeparateSortOutput;
 
         this.builder = new ChunkBuilder(this::managedBlock, contextSupplier, requestedThreads);
 
@@ -140,9 +151,11 @@ public abstract class RenderSectionManager {
         this.maxSection = maxSection;
         AsyncOcclusionMode asyncMode = this.getAsyncOcclusionMode();
         this.sectionGraph = new SectionGraph(this.minSection, this.maxSection, asyncMode, hasShadowPass);
-        this.renderListManager = new RenderListManager(this.sectionGraph, false, asyncMode, this.createSectionTicker());
+        this.renderListManager = new RenderListManager(this.sectionGraph, false, asyncMode,
+                useOptimizedTraversal, this.createSectionTicker());
         if (hasShadowPass) {
-            this.shadowRenderListManager = new RenderListManager(this.sectionGraph, true, asyncMode, this.createSectionTicker());
+            this.shadowRenderListManager = new RenderListManager(this.sectionGraph, true, asyncMode,
+                    useOptimizedTraversal, this.createSectionTicker());
         } else {
             this.shadowRenderListManager = null;
         }
@@ -577,7 +590,7 @@ public abstract class RenderSectionManager {
 
         for (var holder : filtered) {
             var result = holder.output();
-            if (result instanceof ChunkBuildOutput buildResult) {
+            if (result instanceof ChunkBuildOutput buildResult && !buildResult.isIndexOnlyUpload()) {
                 boolean changed = this.updateSectionInfo(result.render, buildResult.info);
 
                 if (changed) {
@@ -740,7 +753,9 @@ public abstract class RenderSectionManager {
     public ChunkBuilderSortTask createSortTask(RenderSection render, int frame) {
         if(!render.isNeedsDynamicTranslucencySorting())
             return null;
-        return new ChunkBuilderSortTask(render, (float)cameraPosition.x, (float)cameraPosition.y, (float)cameraPosition.z, frame, render.getTranslucencySortStates(), this.renderPassConfiguration);
+        return new ChunkBuilderSortTask(render, (float)cameraPosition.x, (float)cameraPosition.y,
+                (float)cameraPosition.z, frame, render.getTranslucencySortStates(),
+                this.renderPassConfiguration, this.useSeparateSortOutput);
     }
 
     public void markGraphDirty() {

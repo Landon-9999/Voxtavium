@@ -13,7 +13,6 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraftforge.client.MinecraftForgeClient;
-import net.minecraftforge.fml.common.Loader;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.render.chunk.ChunkRenderMatrices;
@@ -26,7 +25,6 @@ import org.joml.Matrix4f;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
-import org.taumc.celeritas.impl.compat.entityculling.EntityCullingTileEntityFilter;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 
 import java.util.*;
@@ -123,10 +121,6 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
             if(!tileEntity.shouldRenderInPass(pass))
                 continue;
             boolean shadowPass = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
-            if (shadowPass
-                    ? !EntityCullingTileEntityFilter.shouldRenderShadow(tileEntity, pass)
-                    : !EntityCullingTileEntityFilter.shouldRender(tileEntity, pass))
-                continue;
 
             try {
                 tileEntityRenderContext.prepareRenderState.run();
@@ -204,8 +198,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
      * @return True if the entity is visible, otherwise false
      */
     public boolean isEntityVisible(Entity entity) {
-        if (Loader.isModLoaded("entityculling")
-                || !CeleritasVintage.options().performance.useEntityCulling
+        if (!CeleritasVintage.options().performance.useEntityCulling
                 || this.renderSectionManager.isInShadowPass()) {
             return true;
         }

@@ -449,12 +449,13 @@ public final class SectionLattice {
                                           float searchDistance,
                                           int numRegions,
                                           boolean useOcclusionCulling,
-                                          boolean allowFrustumClamping,
+                                          boolean useOptimizedTraversal,
                                           int frame) {
         // Only a lattice that serves a shadow pass has a consumer for the root set, and recording it costs a store
         // per visible cell. Without shaders there is nobody to read it, so the search does not build it.
         this.culler.findVisible(visitor, viewport, this.visitState, searchDistance, numRegions,
-                useOcclusionCulling, allowFrustumClamping, this.shadowCuller != null, frame);
+                useOcclusionCulling, useOptimizedTraversal, useOptimizedTraversal,
+                this.shadowCuller != null, frame);
 
         return this.snapshot(this.visitState, this.mainSnapshotBuffers);
     }
@@ -475,17 +476,18 @@ public final class SectionLattice {
                                                 float searchDistance,
                                                 int numRegions,
                                                 @Nullable Vector3fc lightVector,
+                                                boolean useOptimizedTraversal,
                                                 int frame) {
         if (this.shadowCuller == null) {
             throw new IllegalStateException("Lattice was not created with shadow pass support");
         }
 
-        if (lightVector != null) {
+        if (useOptimizedTraversal && lightVector != null) {
             this.shadowCuller.findVisible(visitor, viewport, searchDistance, numRegions,
                     lightVector.x(), lightVector.y(), lightVector.z(), frame);
         } else {
             this.culler.findVisible(visitor, viewport, this.shadowVisitState, searchDistance, numRegions,
-                    false, false, false, frame);
+                    false, false, false, false, frame);
         }
 
         return this.snapshot(this.shadowVisitState, this.shadowSnapshotBuffers);

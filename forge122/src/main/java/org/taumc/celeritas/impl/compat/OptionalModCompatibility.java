@@ -4,7 +4,6 @@ import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraftforge.fml.common.Loader;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
-import org.taumc.celeritas.impl.compat.entityculling.EntityCullingTileEntityFilter;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -15,7 +14,6 @@ public final class OptionalModCompatibility {
 
     public static void validate() {
         BetterBiomeBlendCompat.validateCompatibility();
-        EntityCullingTileEntityFilter.validateRenderListCompatibility();
         validateDynamicSurroundingsWeather();
     }
 

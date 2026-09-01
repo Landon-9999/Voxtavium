@@ -36,6 +36,7 @@ public class RenderListManager {
     private final boolean shadow;
     // Whether this pass's searches run on the shared search thread rather than inline.
     private final boolean async;
+    private final boolean useOptimizedTraversal;
 
     // Non-null for the duration of an in-progress graph search (already completed when the search ran inline).
     private CompletableFuture<VisibleChunkCollector> currentOcclusionFuture;
@@ -88,11 +89,13 @@ public class RenderListManager {
      * @param mode   which passes search asynchronously: {@code EVERYTHING} for both, {@code ONLY_SHADOW} for the
      *               shadow pass alone, {@code NONE} for neither
      */
-    public RenderListManager(SectionGraph graph, boolean shadow, AsyncOcclusionMode mode, @Nullable SectionTicker sectionTicker) {
+    public RenderListManager(SectionGraph graph, boolean shadow, AsyncOcclusionMode mode,
+                             boolean useOptimizedTraversal, @Nullable SectionTicker sectionTicker) {
         this.graph = graph;
         this.lattice = graph.getLattice();
         this.shadow = shadow;
         this.async = mode == AsyncOcclusionMode.EVERYTHING || (shadow && mode == AsyncOcclusionMode.ONLY_SHADOW);
+        this.useOptimizedTraversal = useOptimizedTraversal;
         this.sectionTicker = sectionTicker;
         this.renderLists = SortedRenderLists.empty();
         this.rebuildLists = ChunkRebuildLists.empty();
@@ -109,7 +112,8 @@ public class RenderListManager {
         this.lattice.ensureWindowCovers(viewport.getChunkCoord(), searchDistance);
 
         this.submitSearch(frame, regionIdsLength, targetQueueSize, visitor ->
-                this.lattice.findVisible(visitor, viewport, searchDistance, regionIdsLength, useOcclusionCulling, true, frame));
+                this.lattice.findVisible(visitor, viewport, searchDistance, regionIdsLength,
+                        useOcclusionCulling, this.useOptimizedTraversal, frame));
     }
 
     /**
@@ -126,7 +130,8 @@ public class RenderListManager {
         this.lattice.ensureWindowCovers(shadowViewport.getChunkCoord(), searchDistance);
 
         this.submitSearch(frame, regionIdsLength, targetQueueSize, visitor ->
-                this.lattice.findShadowVisible(visitor, shadowViewport, searchDistance, regionIdsLength, lightVector, frame));
+                this.lattice.findShadowVisible(visitor, shadowViewport, searchDistance, regionIdsLength,
+                        lightVector, this.useOptimizedTraversal, frame));
     }
 
     private void submitSearch(int frame, int regionIdsLength, int targetQueueSize,
