@@ -165,7 +165,6 @@ public class SodiumGameOptions {
         public boolean useOptimizedTerrainBatching = false;
         public boolean useSeparateTranslucentSortResults = false;
         public boolean useBiomeIdCache = true;
-        public boolean useBiomesOPlentyFogBiomeCache = true;
         public boolean useRLFoliageCompatibility = true;
         public boolean useDistantHorizonsCompatibility = true;
         public boolean useShaderHandDepth = true;

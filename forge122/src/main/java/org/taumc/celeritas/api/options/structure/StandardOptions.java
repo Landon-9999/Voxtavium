@@ -90,7 +90,6 @@ public final class StandardOptions {
         public static final ResourceLocation PBR_TERRAIN_TEXTURES = ResourceLocationUtil.make("celeritas", "pbr_terrain_textures");
         public static final ResourceLocation SHADOW_FRUSTUM_CACHE = ResourceLocationUtil.make("celeritas", "shadow_frustum_cache");
         public static final ResourceLocation BIOME_ID_CACHE = ResourceLocationUtil.make("celeritas", "biome_id_cache");
-        public static final ResourceLocation BIOMES_O_PLENTY_FOG_BIOME_CACHE = ResourceLocationUtil.make("celeritas", "biomes_o_plenty_fog_biome_cache");
         public static final ResourceLocation RLFOLIAGE_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "rlfoliage_compatibility");
         public static final ResourceLocation DISTANT_HORIZONS_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "distant_horizons_compatibility");
         public static final ResourceLocation CPU_CAMERA_MATRICES = ResourceLocationUtil.make("celeritas", "cpu_camera_matrices");

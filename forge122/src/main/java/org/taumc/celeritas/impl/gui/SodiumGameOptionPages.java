@@ -582,7 +582,6 @@ public class SodiumGameOptionPages {
         List<OptionGroup> groups = new ArrayList<>();
         boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
         boolean distantHorizonsLoaded = Loader.isModLoaded("distanthorizons");
-        boolean biomesOPlentyLoaded = Loader.isModLoaded("biomesoplenty");
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.MOD_COMPATIBILITY)
@@ -616,16 +615,6 @@ public class SodiumGameOptionPages {
                                     .setBinding((opts, value) -> opts.advanced.useDistantHorizonsCompatibility = value,
                                             opts -> opts.advanced.useDistantHorizonsCompatibility)
                                     .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                                    .build())
-                .addConditionally(biomesOPlentyLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.BIOMES_O_PLENTY_FOG_BIOME_CACHE)
-                                    .setName(ComponentUtil.translatable("celeritas.options.biomes_o_plenty_fog_biome_cache.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.biomes_o_plenty_fog_biome_cache.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> opts.advanced.useBiomesOPlentyFogBiomeCache = value,
-                                            opts -> opts.advanced.useBiomesOPlentyFogBiomeCache)
                                     .build())
                 .build());
 
