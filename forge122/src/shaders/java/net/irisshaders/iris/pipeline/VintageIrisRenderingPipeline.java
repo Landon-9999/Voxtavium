@@ -910,7 +910,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     private void celeritas$applySourceAlphaTestOverride() {
         if (CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
-            VintageAlphaTestStorage.overrideOff();
+            VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityShaderStateCache);
         }
     }
 

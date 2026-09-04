@@ -15,6 +15,8 @@ public class MixinGlStateManager_BlendOverride {
         if (VintageAlphaTestStorage.isLocked()) {
             VintageAlphaTestStorage.deferToggle(false);
             ci.cancel();
+        } else {
+            VintageAlphaTestStorage.trackToggle(false);
         }
     }
 
@@ -23,6 +25,8 @@ public class MixinGlStateManager_BlendOverride {
         if (VintageAlphaTestStorage.isLocked()) {
             VintageAlphaTestStorage.deferToggle(true);
             ci.cancel();
+        } else {
+            VintageAlphaTestStorage.trackToggle(true);
         }
     }
 
@@ -31,6 +35,8 @@ public class MixinGlStateManager_BlendOverride {
         if (VintageAlphaTestStorage.isLocked()) {
             VintageAlphaTestStorage.deferFunction(function, reference);
             ci.cancel();
+        } else {
+            VintageAlphaTestStorage.trackFunction(function, reference);
         }
     }
 
