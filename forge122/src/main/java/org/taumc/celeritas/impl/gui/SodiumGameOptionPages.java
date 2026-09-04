@@ -538,6 +538,33 @@ public class SodiumGameOptionPages {
                                 opts -> opts.performance.useFastEnchantmentGlintRendering)
                         .build()
                 )
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FAST_PARTICLE_RENDERING)
+                        .setName(ComponentUtil.translatable("celeritas.options.fast_particle_rendering.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_particle_rendering.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useFastParticleRendering = value,
+                                opts -> opts.advanced.useFastParticleRendering)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.PARTICLE_LIGHT_CACHE)
+                        .setName(ComponentUtil.translatable("celeritas.options.particle_light_cache.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.particle_light_cache.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useParticleLightCache = value,
+                                opts -> opts.advanced.useParticleLightCache)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.PARTICLE_CULLING)
+                        .setName(ComponentUtil.translatable("celeritas.options.particle_culling.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.particle_culling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> opts.advanced.useParticleCulling = value,
+                                opts -> opts.advanced.useParticleCulling)
+                        .build())
                 .build());
 
         groups.add(OptionGroup.createBuilder()

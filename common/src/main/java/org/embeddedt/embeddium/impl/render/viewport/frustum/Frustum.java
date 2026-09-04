@@ -16,6 +16,11 @@ public interface Frustum {
 
     boolean testAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ);
 
+    default boolean testSphere(float x, float y, float z, float radius) {
+        return this.testAab(x - radius, y - radius, z - radius,
+                x + radius, y + radius, z + radius);
+    }
+
     default int intersectAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         return testAab(minX, minY, minZ, maxX, maxY, maxZ) ? PARTIALLY_INSIDE : OUTSIDE;
     }

@@ -58,6 +58,15 @@ public final class Viewport {
         );
     }
 
+    public boolean isSphereVisible(double x, double y, double z, float radius) {
+        return this.frustum.testSphere(
+                (float)(x - this.transform.intX) - this.transform.fracX,
+                (float)(y - this.transform.intY) - this.transform.fracY,
+                (float)(z - this.transform.intZ) - this.transform.fracZ,
+                radius
+        );
+    }
+
     public int intersectCameraRelativeBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         return this.frustum.intersectAab(minX, minY, minZ, maxX, maxY, maxZ);
     }

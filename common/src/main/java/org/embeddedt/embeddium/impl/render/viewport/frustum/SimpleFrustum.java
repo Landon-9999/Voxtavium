@@ -15,6 +15,11 @@ public final class SimpleFrustum implements Frustum {
     }
 
     @Override
+    public boolean testSphere(float x, float y, float z, float radius) {
+        return this.frustum.testSphere(x, y, z, radius);
+    }
+
+    @Override
     public int intersectAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         return switch (this.frustum.intersectAab(minX, minY, minZ, maxX, maxY, maxZ)) {
             case FrustumIntersection.INSIDE -> Frustum.FULLY_INSIDE;

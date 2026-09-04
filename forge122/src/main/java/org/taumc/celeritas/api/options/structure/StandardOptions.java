@@ -88,6 +88,9 @@ public final class StandardOptions {
         public static final ResourceLocation CACHED_SHADER_BLEND_STATE = ResourceLocationUtil.make("celeritas", "cached_shader_blend_state");
         public static final ResourceLocation ENTITY_SHADER_STATE_CACHE = ResourceLocationUtil.make("celeritas", "entity_shader_state_cache");
         public static final ResourceLocation BLOCK_ENTITY_STATE_CACHE = ResourceLocationUtil.make("celeritas", "block_entity_state_cache");
+        public static final ResourceLocation PARTICLE_CULLING = ResourceLocationUtil.make("celeritas", "particle_culling");
+        public static final ResourceLocation FAST_PARTICLE_RENDERING = ResourceLocationUtil.make("celeritas", "fast_particle_rendering");
+        public static final ResourceLocation PARTICLE_LIGHT_CACHE = ResourceLocationUtil.make("celeritas", "particle_light_cache");
         public static final ResourceLocation PBR_TERRAIN_TEXTURES = ResourceLocationUtil.make("celeritas", "pbr_terrain_textures");
         public static final ResourceLocation SHADOW_FRUSTUM_CACHE = ResourceLocationUtil.make("celeritas", "shadow_frustum_cache");
         public static final ResourceLocation BIOME_ID_CACHE = ResourceLocationUtil.make("celeritas", "biome_id_cache");

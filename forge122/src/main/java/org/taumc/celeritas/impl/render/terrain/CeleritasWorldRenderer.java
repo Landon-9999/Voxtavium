@@ -217,6 +217,16 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         return this.isBoxVisible(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
     }
 
+    public Viewport getParticleCullingViewport() {
+        if (this.renderSectionManager == null
+                || this.currentViewport == null
+                || this.renderSectionManager.isInShadowPass()) {
+            return null;
+        }
+
+        return this.currentViewport;
+    }
+
     private ChunkVertexType chooseVertexType() {
         if (!CeleritasVintage.options().performance.useCompactVertexFormat) {
             return ChunkMeshFormats.VANILLA_LIKE;

@@ -6,6 +6,7 @@ import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.render.viewport.ViewportProvider;
 import org.spongepowered.asm.mixin.*;
 import org.taumc.celeritas.impl.render.frustum.IClippingHelper;
+import org.taumc.celeritas.impl.render.frustum.JomlFrustumAdapter;
 import org.taumc.celeritas.impl.render.terrain.CameraHelper;
 
 @Mixin(Frustum.class)
@@ -28,6 +29,7 @@ public class FrustumMixin implements ViewportProvider {
     @Override
     public Viewport sodium$createViewport() {
         var frustum = ((IClippingHelper)clippingHelper).celeritas$getJomlFrustum();
-        return new Viewport(frustum::testAab, new org.joml.Vector3d(this.x, this.y, this.z).add(CameraHelper.getThirdPersonOffset()));
+        return new Viewport(new JomlFrustumAdapter(frustum),
+                new org.joml.Vector3d(this.x, this.y, this.z).add(CameraHelper.getThirdPersonOffset()));
     }
 }

@@ -152,6 +152,9 @@ public class SodiumGameOptions {
         public boolean useCachedShaderBlendState = true;
         public boolean useEntityShaderStateCache = true;
         public boolean useBlockEntityStateCache = true;
+        public boolean useParticleCulling = true;
+        public boolean useFastParticleRendering = true;
+        public boolean useParticleLightCache = true;
         public boolean enablePbrTerrainTextures = true;
         public boolean useShadowFrustumCache = true;
         public boolean useRenderedCameraShadowOrigins = true;
