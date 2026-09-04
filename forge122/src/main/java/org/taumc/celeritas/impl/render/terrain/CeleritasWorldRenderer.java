@@ -33,7 +33,8 @@ import java.util.*;
  * Provides an extension to vanilla's {@link net.minecraft.client.renderer.RenderGlobal}.
  */
 public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, VintageRenderSectionManager, BlockRenderLayer, TileEntity, CeleritasWorldRenderer.TileEntityRenderContext>  {
-    public record TileEntityRenderContext(Map<Integer, DestroyBlockProgress> damagedBlocks, float partialTicks, Runnable prepareRenderState) {}
+    public record TileEntityRenderContext(Map<Integer, DestroyBlockProgress> damagedBlocks, float partialTicks,
+                                          Runnable prepareRenderState, Runnable forcePrepareRenderState) {}
     private int visibleBlockEntityCount;
 
     /**
@@ -155,7 +156,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         int pass = MinecraftForgeClient.getRenderPass();
         TileEntityRendererDispatcher.instance.preDrawBatch();
         int rendered = super.renderBlockEntities(tileEntityRenderContext);
-        tileEntityRenderContext.prepareRenderState.run();
+        tileEntityRenderContext.forcePrepareRenderState.run();
         TileEntityRendererDispatcher.instance.drawBatch(pass);
         if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
             this.visibleBlockEntityCount += rendered;

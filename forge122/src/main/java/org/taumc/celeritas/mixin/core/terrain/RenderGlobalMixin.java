@@ -103,7 +103,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     private CeleritasWorldRenderer renderer;
 
     @Unique
-    private boolean celeritas$shadowBlockEntityStatePrepared;
+    private boolean celeritas$blockEntityStatePrepared;
 
     @Inject(method = "loadRenderers", at = @At("HEAD"))
     private void celeritas$markBenchmarkRendererReload(CallbackInfo ci) {
@@ -293,16 +293,19 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         boolean irisBlockEntityRendering = renderBlockEntities
                 && irisEntityPipeline != null
                 && irisEntityPipeline.beginVintageBlockEntityRendering();
-        boolean cacheShadowBlockEntityState = shadowPass
-                && irisBlockEntityRendering
-                && CeleritasVintage.options().advanced.useEntityShaderStateCache;
-        this.celeritas$shadowBlockEntityStatePrepared = false;
-        Runnable prepareBlockEntityRenderState = () -> {
-            if (!cacheShadowBlockEntityState || !this.celeritas$shadowBlockEntityStatePrepared) {
-                this.celeritas$prepareVanillaEntityRenderState(!irisBlockEntityRendering, false, partialTicks);
-                this.celeritas$shadowBlockEntityStatePrepared = true;
-            }
+        boolean cacheBlockEntityState = CeleritasVintage.options().advanced.useBlockEntityStateCache;
+        this.celeritas$blockEntityStatePrepared = false;
+        Runnable forcePrepareBlockEntityRenderState = () -> {
+            this.celeritas$prepareVanillaEntityRenderState(!irisBlockEntityRendering, false, partialTicks);
             if (irisBlockEntityRendering) {
+                irisEntityPipeline.updateVintageBlockEntityUniforms();
+            }
+        };
+        Runnable prepareBlockEntityRenderState = () -> {
+            if (!cacheBlockEntityState || !this.celeritas$blockEntityStatePrepared) {
+                forcePrepareBlockEntityRenderState.run();
+                this.celeritas$blockEntityStatePrepared = true;
+            } else if (irisBlockEntityRendering) {
                 irisEntityPipeline.updateVintageBlockEntityUniforms();
             }
         };
@@ -314,7 +317,8 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         try {
             if (renderBlockEntities) {
                 prepareBlockEntityRenderState.run();
-                this.renderer.renderBlockEntities(new CeleritasWorldRenderer.TileEntityRenderContext(damagedBlocks, partialTicks, prepareBlockEntityRenderState));
+                this.renderer.renderBlockEntities(new CeleritasWorldRenderer.TileEntityRenderContext(
+                        damagedBlocks, partialTicks, prepareBlockEntityRenderState, forcePrepareBlockEntityRenderState));
             }
         } finally {
             if (irisBlockEntityRendering) {
