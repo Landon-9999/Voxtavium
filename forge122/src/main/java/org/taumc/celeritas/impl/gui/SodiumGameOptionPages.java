@@ -21,7 +21,6 @@ import org.taumc.celeritas.api.options.storage.MinecraftOptionsStorage;
 import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.gui.options.storage.SodiumOptionsStorage;
 import org.taumc.celeritas.impl.world.biome.BiomeIdCache;
-import org.taumc.celeritas.impl.util.NativeBufferWriter;
 import net.minecraft.client.*;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 
@@ -376,17 +375,6 @@ public class SodiumGameOptionPages {
                         }, opts -> opts.performance.useCompactVertexFormat)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build()
-                )
-                .addConditionally(NativeBufferWriter.isSupported(), () ->
-                        OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                .setId(StandardOptions.Option.DIRECT_QUAD_COLOR_WRITES)
-                                .setName(ComponentUtil.translatable("celeritas.options.direct_quad_color_writes.name"))
-                                .setTooltip(ComponentUtil.translatable("celeritas.options.direct_quad_color_writes.tooltip"))
-                                .setControl(TickBoxControl::new)
-                                .setImpact(OptionImpact.MEDIUM)
-                                .setBinding((opts, value) -> opts.performance.useDirectQuadColorWrites = value && NativeBufferWriter.isSupported(),
-                                        opts -> opts.performance.useDirectQuadColorWrites)
-                                .build()
                 )
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.ANIMATE_VISIBLE_TEXTURES)

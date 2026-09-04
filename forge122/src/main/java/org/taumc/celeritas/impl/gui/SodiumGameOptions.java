@@ -18,7 +18,6 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.config.ConfigMigrator;
 import org.taumc.celeritas.impl.gui.options.TextProvider;
 import org.taumc.celeritas.impl.util.ComponentUtil;
-import org.taumc.celeritas.impl.util.NativeBufferWriter;
 
 public class SodiumGameOptions {
     private static final String DEFAULT_FILE_NAME = "celeritas-options.json";
@@ -115,9 +114,6 @@ public class SodiumGameOptions {
 
     private void normalize() {
         this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
-        if (!NativeBufferWriter.isSupported()) {
-            this.performance.useDirectQuadColorWrites = false;
-        }
     }
 
     static {
@@ -135,7 +131,6 @@ public class SodiumGameOptions {
         public boolean useBlockFaceCulling = true;
         public boolean useLeafFaceCulling = true;
         public boolean useCompactVertexFormat = false;
-        public boolean useDirectQuadColorWrites = false;
         public boolean useFastEnchantmentGlintRendering = true;
         @SerializedName("use_translucent_face_sorting_v2")
         public boolean useTranslucentFaceSorting = true;
