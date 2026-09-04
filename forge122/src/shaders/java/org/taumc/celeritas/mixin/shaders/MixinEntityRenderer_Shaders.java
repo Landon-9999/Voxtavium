@@ -29,6 +29,7 @@ import org.joml.Vector3f;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.terrain.CameraMatrixTracker;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 import org.lwjgl.BufferUtils;
 import org.spongepowered.asm.mixin.Mixin;
@@ -143,6 +144,10 @@ public abstract class MixinEntityRenderer_Shaders {
 
     @Unique
     private static void iris$getFloatMatrix(int name, FloatBuffer destination) {
+        if (CameraMatrixTracker.copyMatrix(name, destination)) {
+            return;
+        }
+
         try {
             if (iris$glGetFloat == null) {
                 iris$glGetFloat = Class.forName("org.lwjglx.opengl.GL11")
