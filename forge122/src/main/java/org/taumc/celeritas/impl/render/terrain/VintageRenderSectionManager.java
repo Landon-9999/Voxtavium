@@ -86,7 +86,8 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     public VintageRenderSectionManager(RenderPassConfiguration<?> configuration, WorldClient world, int renderDistance, CommandList commandList, int minSection, int maxSection) {
         super(configuration, () -> new VintageChunkBuildContext(world, configuration), ChunkRenderer::new,
                 renderDistance, commandList, minSection, maxSection,
-                CeleritasVintage.options().performance.chunkBuilderThreads, ShaderModBridge.areShadersEnabled(),
+                CeleritasVintage.options().performance.chunkBuilderThreads,
+                ShaderModBridge.areShadersEnabled() || CeleritasVintage.options().advanced.useSoftShaderTerrainReload,
                 CeleritasVintage.options().advanced.useFlatOcclusionTraversal,
                 CeleritasVintage.options().advanced.useSeparateTranslucentSortResults);
         this.world = world;
@@ -138,6 +139,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         return useOcclusionCulling;
     }
 
+    @Override
     protected int getCameraSectionDirections(Viewport viewport) {
         if (!CeleritasVintage.options().performance.useCameraSectionOcclusion
                 || !ShaderModBridge.areShadersEnabled()) {
@@ -161,6 +163,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         return this.cachedCameraDirections;
     }
 
+    @Override
     protected @Nullable LongSet getCameraOcclusionSections(Viewport viewport) {
         if (!CeleritasVintage.options().performance.useCameraSectionOcclusion
                 || !ShaderModBridge.areShadersEnabled()) {

@@ -1,5 +1,6 @@
 package org.embeddedt.embeddium.impl.render.chunk.lists;
 
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import lombok.Getter;
 import lombok.Setter;
@@ -104,16 +105,20 @@ public class RenderListManager {
     /**
      * Start the terrain search from the camera section. Only valid on the terrain manager.
      */
-    public void startGraphUpdate(Viewport viewport, int frame, int regionIdsLength, float searchDistance, boolean useOcclusionCulling, int targetQueueSize) {
+    public void startGraphUpdate(Viewport viewport, int regionIdsLength, float searchDistance,
+                                 boolean useOcclusionCulling, int cameraSectionDirections,
+                                 @Nullable LongSet cameraOcclusionSections, int targetQueueSize) {
         if (this.shadow) {
             throw new IllegalStateException("startGraphUpdate is for the terrain pass; use startShadowGraphUpdate");
         }
 
         this.lattice.ensureWindowCovers(viewport.getChunkCoord(), searchDistance);
+        int searchGeneration = this.graph.nextSearchGeneration();
 
-        this.submitSearch(frame, regionIdsLength, targetQueueSize, visitor ->
+        this.submitSearch(searchGeneration, regionIdsLength, targetQueueSize, visitor ->
                 this.lattice.findVisible(visitor, viewport, searchDistance, regionIdsLength,
-                        useOcclusionCulling, this.useOptimizedTraversal, frame));
+                        useOcclusionCulling, this.useOptimizedTraversal, cameraSectionDirections,
+                        cameraOcclusionSections, searchGeneration));
     }
 
     /**
@@ -122,16 +127,17 @@ public class RenderListManager {
      *
      * @param lightVector unit vector toward the shadow light, or {@code null} to run the frustum-only scan instead
      */
-    public void startShadowGraphUpdate(Viewport shadowViewport, int frame, int regionIdsLength, float searchDistance, @Nullable Vector3fc lightVector, int targetQueueSize) {
+    public void startShadowGraphUpdate(Viewport shadowViewport, int regionIdsLength, float searchDistance, @Nullable Vector3fc lightVector, int targetQueueSize) {
         if (!this.shadow) {
             throw new IllegalStateException("startShadowGraphUpdate is for the shadow pass; use startGraphUpdate");
         }
 
         this.lattice.ensureWindowCovers(shadowViewport.getChunkCoord(), searchDistance);
+        int searchGeneration = this.graph.nextSearchGeneration();
 
-        this.submitSearch(frame, regionIdsLength, targetQueueSize, visitor ->
+        this.submitSearch(searchGeneration, regionIdsLength, targetQueueSize, visitor ->
                 this.lattice.findShadowVisible(visitor, shadowViewport, searchDistance, regionIdsLength,
-                        lightVector, this.useOptimizedTraversal, frame));
+                        lightVector, this.useOptimizedTraversal, searchGeneration));
     }
 
     private void submitSearch(int frame, int regionIdsLength, int targetQueueSize,

@@ -64,12 +64,18 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
     }
 
     protected void unloadWorld() {
+        this.prepareForReload();
+        this.world = null;
+    }
+
+    public void prepareForReload() {
         if (this.renderSectionManager != null) {
             this.renderSectionManager.destroy();
             this.renderSectionManager = null;
         }
 
-        this.world = null;
+        this.lastCameraState = null;
+        this.currentViewport = null;
     }
 
     /**
@@ -86,6 +92,12 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
         // BUG: seems to be called before init
         if (this.renderSectionManager != null) {
             this.renderSectionManager.markGraphDirty();
+        }
+    }
+
+    public void scheduleTerrainRebuild() {
+        if (this.renderSectionManager != null) {
+            this.renderSectionManager.scheduleRebuildAll();
         }
     }
 
@@ -134,7 +146,7 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
         this.renderSectionManager.uploadChunks();
 
         if (this.renderSectionManager.needsUpdate()) {
-            this.renderSectionManager.update(viewport, frame, spectator);
+            this.renderSectionManager.update(viewport, spectator);
         }
 
         if (updateChunksImmediately) {
@@ -165,8 +177,9 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
         this.processChunkEvents();
 
         this.prepareFrame(shadowViewport, cameraState, false);
+        this.currentViewport = playerViewport;
 
-        this.renderSectionManager.updateForShadowPass(playerViewport, shadowViewport, frame, spectator);
+        this.renderSectionManager.updateForShadowPass(playerViewport, shadowViewport, spectator);
 
         this.renderSectionManager.tickVisibleRenders();
     }
@@ -228,10 +241,7 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
     protected abstract SECTIONMANAGER createRenderSectionManager(CommandList commandList);
 
     protected void initRenderer(CommandList commandList) {
-        if (this.renderSectionManager != null) {
-            this.renderSectionManager.destroy();
-            this.renderSectionManager = null;
-        }
+        this.prepareForReload();
 
         this.renderDistance = getEffectiveRenderDistance();
 

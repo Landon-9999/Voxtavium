@@ -82,6 +82,11 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         return VintageRenderSectionManager.create(chooseVertexType(), this.world, this.getEffectiveRenderDistance(), commandList);
     }
 
+    public boolean canReuseTerrainForShaderReload() {
+        return this.renderSectionManager != null
+                && this.renderSectionManager.hasShadowPass();
+    }
+
     /**
      * Performs a render pass for the given {@link BlockRenderLayer} and draws all visible chunks for it.
      */

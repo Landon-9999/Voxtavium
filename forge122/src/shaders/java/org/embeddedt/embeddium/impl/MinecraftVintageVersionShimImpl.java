@@ -41,6 +41,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector2i;
 import org.joml.Vector3d;
 import org.joml.Vector4f;
+import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import org.taumc.celeritas.impl.extensions.TextureMapExtension;
 import org.taumc.celeritas.interfaces.IRenderTargetExt;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
@@ -492,7 +494,14 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
     @Override
     public void markRendererReloadRequired() {
         if (CLIENT.renderGlobal != null) {
-            CLIENT.renderGlobal.loadRenderers();
+            CeleritasWorldRenderer renderer = CeleritasWorldRenderer.instanceNullable();
+            if (renderer != null
+                    && CeleritasVintage.options().advanced.useSoftShaderTerrainReload
+                    && renderer.canReuseTerrainForShaderReload()) {
+                renderer.scheduleTerrainRebuild();
+            } else {
+                CLIENT.renderGlobal.loadRenderers();
+            }
         }
     }
 

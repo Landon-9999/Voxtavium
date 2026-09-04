@@ -29,6 +29,7 @@ public final class SectionGraph {
     // Number of submitted searches that have not been joined. While non-zero, structural mutations are forbidden
     // and metadata updates are deferred.
     private int inFlight;
+    private int searchGeneration;
 
     // Tasks deferred by submitUpdateTask() while a search is in flight. Drained on the render thread by
     // runDeferredTasks() once every search has been joined.
@@ -51,6 +52,10 @@ public final class SectionGraph {
 
     SectionLattice getLattice() {
         return this.lattice;
+    }
+
+    int nextSearchGeneration() {
+        return ++this.searchGeneration;
     }
 
     /**

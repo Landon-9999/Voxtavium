@@ -106,8 +106,16 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     private boolean celeritas$blockEntityStatePrepared;
 
     @Inject(method = "loadRenderers", at = @At("HEAD"))
-    private void celeritas$markBenchmarkRendererReload(CallbackInfo ci) {
+    private void celeritas$prepareRendererReload(CallbackInfo ci) {
         BenchmarkRecorder.markRendererReload();
+
+        RenderDevice.enterManagedCode();
+
+        try {
+            this.renderer.prepareForReload();
+        } finally {
+            RenderDevice.exitManagedCode();
+        }
     }
 
     @Redirect(method = "loadRenderers", at = @At(value = "FIELD", target = "Lnet/minecraft/client/settings/GameSettings;renderDistanceChunks:I", ordinal = 1))

@@ -2,6 +2,7 @@ package org.embeddedt.embeddium.impl.render.chunk;
 
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.*;
 import lombok.Getter;
 import org.embeddedt.embeddium.impl.common.util.TimeUtil;
@@ -205,7 +206,7 @@ public abstract class RenderSectionManager {
      * Terrain-pass update: run the terrain search (unless the shadow pass already ran it this frame) and the
      * per-frame camera bookkeeping.
      */
-    public void update(Viewport positionedViewport, int frame, boolean spectator) {
+    public void update(Viewport positionedViewport, boolean spectator) {
         this.updateCameraPosition(positionedViewport);
 
         if (this.shadowPassRanThisFrame) {
@@ -213,7 +214,7 @@ public abstract class RenderSectionManager {
             // build results between the two passes carries over to the next frame.
             this.shadowPassRanThisFrame = false;
         } else {
-            this.createTerrainRenderList(positionedViewport, null, frame, spectator);
+            this.createTerrainRenderList(positionedViewport, null, spectator);
         }
 
         this.checkTranslucencyChange();
@@ -223,7 +224,7 @@ public abstract class RenderSectionManager {
      * Shadow-pass update. The shadow pass runs before the terrain pass in a frame, so this first runs the terrain
      * search for the player viewport when one is due, then the shadow search.
      */
-    public void updateForShadowPass(Viewport playerViewport, Viewport shadowViewport, int frame, boolean spectator) {
+    public void updateForShadowPass(Viewport playerViewport, Viewport shadowViewport, boolean spectator) {
         if (this.shadowRenderListManager == null) {
             throw new IllegalStateException("No shadow pass configured");
         }
@@ -232,7 +233,7 @@ public abstract class RenderSectionManager {
         this.shadowPassRanThisFrame = true;
 
         if (this.renderListManager.isNeedsUpdate()) {
-            this.createTerrainRenderList(playerViewport, null, frame, spectator);
+            this.createTerrainRenderList(playerViewport, null, spectator);
         }
 
         this.renderListManager.finishPreviousGraphUpdate();
@@ -245,7 +246,7 @@ public abstract class RenderSectionManager {
             lightVector = new Vector3f(searchFrustum.shadowLightX(), searchFrustum.shadowLightY(), searchFrustum.shadowLightZ());
         }
 
-        this.shadowRenderListManager.startShadowGraphUpdate(shadowViewport, frame, this.regions.getRegionIdsLength(),
+        this.shadowRenderListManager.startShadowGraphUpdate(shadowViewport, this.regions.getRegionIdsLength(),
                 this.getSearchDistance(null), lightVector, this.getTargetQueueSize());
     }
 
@@ -346,12 +347,23 @@ public abstract class RenderSectionManager {
         return true;
     }
 
-    private void createTerrainRenderList(Viewport viewport, Matrix4fc projectionMatrix, int frame, boolean spectator) {
+    private void createTerrainRenderList(Viewport viewport, Matrix4fc projectionMatrix, boolean spectator) {
         final var searchDistance = this.getSearchDistance(projectionMatrix);
         final var useOcclusionCulling = this.shouldUseOcclusionCulling(viewport, spectator);
+        final var cameraSectionDirections = useOcclusionCulling ? this.getCameraSectionDirections(viewport) : -1;
+        final var cameraOcclusionSections = useOcclusionCulling ? this.getCameraOcclusionSections(viewport) : null;
 
-        this.renderListManager.startGraphUpdate(viewport, frame, this.regions.getRegionIdsLength(),
-                searchDistance, useOcclusionCulling, this.getTargetQueueSize());
+        this.renderListManager.startGraphUpdate(viewport, this.regions.getRegionIdsLength(),
+                searchDistance, useOcclusionCulling, cameraSectionDirections, cameraOcclusionSections,
+                this.getTargetQueueSize());
+    }
+
+    protected int getCameraSectionDirections(Viewport viewport) {
+        return -1;
+    }
+
+    protected @Nullable LongSet getCameraOcclusionSections(Viewport viewport) {
+        return null;
     }
 
     private int getTargetQueueSize() {

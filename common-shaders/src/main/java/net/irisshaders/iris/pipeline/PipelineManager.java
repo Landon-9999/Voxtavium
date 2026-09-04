@@ -85,7 +85,6 @@ public class PipelineManager {
 		pipelinesPerDimension.clear();
 		pipeline = null;
 		versionCounterForSodiumShaderReload++;
-		WorldRenderingSettings.INSTANCE.setReloadRequired();
 	}
 
 	private void resetTextureState() {

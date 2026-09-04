@@ -1,5 +1,6 @@
 package org.embeddedt.embeddium.impl.render.chunk.occlusion;
 
+import it.unimi.dsi.fastutil.longs.LongSet;
 import org.embeddedt.embeddium.impl.common.util.MathUtil;
 import org.embeddedt.embeddium.impl.render.chunk.LocalSectionIndex;
 import org.embeddedt.embeddium.impl.render.chunk.PackedSectionMetadata;
@@ -7,6 +8,8 @@ import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.render.viewport.frustum.Frustum;
+import org.embeddedt.embeddium.impl.util.PositionUtil;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3ic;
 
 import static org.embeddedt.embeddium.impl.common.util.MathUtil.nearestToZero;
@@ -148,6 +151,8 @@ public class OcclusionCuller {
                             boolean allowFrustumClamping,
                             boolean useAngleRefinement,
                             boolean recordVisible,
+                            int cameraSectionDirections,
+                            @Nullable LongSet cameraOcclusionSections,
                             int frame)
     {
         // Pre-size so enqueue is a bare store: at most one entry per installed cell.
@@ -175,7 +180,7 @@ public class OcclusionCuller {
 
         this.isCameraInUnloadedSection = false;
         this.isMultiRootSearch = false;
-        this.init(visitor, viewport, searchDistance, useOcclusionCulling, frame);
+        this.init(visitor, viewport, searchDistance, useOcclusionCulling, cameraSectionDirections, frame);
         if (this.isCameraInUnloadedSection) {
             useOcclusionCulling = false;
         }
@@ -184,7 +189,7 @@ public class OcclusionCuller {
         }
 
         this.process(visitor, viewport, searchDistance, useOcclusionCulling,
-                allowFrustumClamping, useAngleRefinement, frame);
+                allowFrustumClamping, useAngleRefinement, cameraOcclusionSections, frame);
 
         if (recordVisible) {
             this.lattice.visibleCount = this.visibleCount;
@@ -206,6 +211,7 @@ public class OcclusionCuller {
                          boolean useOcclusionCulling,
                          boolean allowFrustumClamping,
                          boolean useAngleRefinement,
+                         @Nullable LongSet cameraOcclusionSections,
                          int frame)
     {
         final long[] visitState = this.visitState;
@@ -270,6 +276,11 @@ public class OcclusionCuller {
                 visible = false;
             } else {
                 visible = isVisibleInPartialRegion(classification, viewport, transform, chunkX, chunkY, chunkZ, searchDistance);
+            }
+
+            if (visible && cameraOcclusionSections != null
+                    && !cameraOcclusionSections.contains(PositionUtil.packSection(chunkX, chunkY, chunkZ))) {
+                visible = false;
             }
 
             // With clamping disabled (e.g. the orthographic shadow pass, where the camera-anchored angular
@@ -476,6 +487,7 @@ public class OcclusionCuller {
                       Viewport viewport,
                       float searchDistance,
                       boolean useOcclusionCulling,
+                      int cameraSectionDirections,
                       int frame)
     {
         var origin = viewport.getChunkCoord();
@@ -498,13 +510,14 @@ public class OcclusionCuller {
                     origin.y(), GraphDirectionSet.of(GraphDirection.UP) | GraphDirectionSet.of(GraphDirection.DOWN));
             this.isCameraInUnloadedSection = true;
         } else {
-            this.initWithinWorld(visitor, viewport, useOcclusionCulling, frame);
+            this.initWithinWorld(visitor, viewport, useOcclusionCulling, cameraSectionDirections, frame);
         }
     }
 
     // The loaded camera section is the root: it is visited immediately, not
     // queued, and its visible paths seed the BFS with no incoming direction.
-    private void initWithinWorld(Visitor visitor, Viewport viewport, boolean useOcclusionCulling, int frame) {
+    private void initWithinWorld(Visitor visitor, Viewport viewport, boolean useOcclusionCulling,
+                                 int cameraSectionDirections, int frame) {
         final long[] visitState = this.visitState;
         final long[] queue = this.queue;
         final int[] delta = this.lattice.delta;
@@ -534,8 +547,9 @@ public class OcclusionCuller {
         int outgoing;
 
         if (useOcclusionCulling) {
-            // The camera is inside this chunk, so there are no incoming directions; enqueue any path out.
-            outgoing = VisibilityEncoding.getConnections(sm & PackedSectionMetadata.VISIBILITY_MASK);
+            outgoing = cameraSectionDirections >= 0
+                    ? cameraSectionDirections
+                    : VisibilityEncoding.getConnections(sm & PackedSectionMetadata.VISIBILITY_MASK);
         } else {
             outgoing = GraphDirectionSet.ALL;
         }

@@ -14,7 +14,12 @@ public class VintageWorldRenderingSettings {
     }
 
     public void setBlockStateIds(Object2IntMap<IBlockState> blockStateIds) {
-        this.blockStateIds = blockStateIds == null ? Object2IntMaps.emptyMap() : blockStateIds;
+        Object2IntMap<IBlockState> updatedIds = blockStateIds == null ? Object2IntMaps.emptyMap() : blockStateIds;
+        if (this.blockStateIds.equals(updatedIds)) {
+            return;
+        }
+
+        this.blockStateIds = updatedIds;
         WorldRenderingSettings.INSTANCE.setReloadRequired();
     }
 }
