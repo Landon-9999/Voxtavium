@@ -540,6 +540,16 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.useSeparateTranslucentSortResults)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FAST_ENCHANTMENT_GLINT_RENDERING)
+                        .setName(ComponentUtil.translatable("celeritas.options.fast_enchantment_glint_rendering.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_enchantment_glint_rendering.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.performance.useFastEnchantmentGlintRendering = value,
+                                opts -> opts.performance.useFastEnchantmentGlintRendering)
+                        .build()
+                )
                 .build());
 
         groups.add(OptionGroup.createBuilder()

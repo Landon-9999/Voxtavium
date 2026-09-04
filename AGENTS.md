@@ -27,7 +27,7 @@ These rules apply to Celeritas source changes, including the Forge 1.12.2 shader
 - The focused Forge 1.12.2 package task is:
 
   ```sh
-  JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew -Ptarget_versions=1.12.2 -Ptarget_subprojects=forge122 :forge122:1.12.2:packageJar
+  JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew -Ptarget_versions=1.12.2 -Ptarget_subprojects=forge122 :forge122:packageJar
   ```
 
 - Preserve unrelated existing worktree changes.

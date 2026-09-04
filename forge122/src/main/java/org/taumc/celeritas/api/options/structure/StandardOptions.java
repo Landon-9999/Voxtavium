@@ -68,6 +68,7 @@ public final class StandardOptions {
         public static final ResourceLocation LEAF_FACE_CULLING = ResourceLocationUtil.make("celeritas", "leaf_face_culling");
         public static final ResourceLocation COMPACT_VERTEX_FORMAT = ResourceLocationUtil.make("celeritas", "compact_vertex_format");
         public static final ResourceLocation DIRECT_QUAD_COLOR_WRITES = ResourceLocationUtil.make("celeritas", "direct_quad_color_writes");
+        public static final ResourceLocation FAST_ENCHANTMENT_GLINT_RENDERING = ResourceLocationUtil.make("celeritas", "fast_enchantment_glint_rendering");
         public static final ResourceLocation CAMERA_SECTION_OCCLUSION = ResourceLocationUtil.make("celeritas", "camera_section_occlusion");
         public static final ResourceLocation ENTITY_CULLING = ResourceLocationUtil.make("celeritas", "entity_culling");
         public static final ResourceLocation ANIMATE_VISIBLE_TEXTURES = ResourceLocationUtil.make("celeritas", "animate_only_visible_textures");
