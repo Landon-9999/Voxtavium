@@ -516,9 +516,8 @@ public abstract class RenderSectionManager {
 
         if (mainPass) {
             this.builder.tickSchedulingBudget();
+            this.promoteInterimRebuildList();
         }
-
-        this.promoteInterimRebuildList();
 
         if (!rebuildListHasUpdates()) {
             // Nothing was dispatched, so the workers cannot have been starved for lack of budget.
