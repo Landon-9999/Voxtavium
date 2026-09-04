@@ -235,6 +235,8 @@ public abstract class RenderSectionManager {
             this.createTerrainRenderList(playerViewport, null, frame, spectator);
         }
 
+        this.renderListManager.finishPreviousGraphUpdate();
+
         Vector3fc lightVector = null;
 
         if (this.shouldUseOcclusionCulling(playerViewport, spectator)
