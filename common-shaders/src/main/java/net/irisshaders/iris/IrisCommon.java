@@ -15,6 +15,7 @@ import net.irisshaders.iris.shaderpack.option.values.MutableOptionValues;
 import net.irisshaders.iris.shaderpack.option.values.OptionValues;
 import org.jetbrains.annotations.NotNull;
 import org.taumc.celeritas.CeleritasShaderVersionService;
+import org.taumc.celeritas.impl.shaderpack.ShaderPackZipCache;
 
 
 import java.io.IOException;
@@ -30,6 +31,7 @@ import java.util.zip.ZipError;
 import java.util.zip.ZipException;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
+import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINECRAFT_SHIM;
 import static org.embeddedt.embeddium.compat.mc.PlatformUtilService.PLATFORM_UTIL;
 
 public class IrisCommon {
@@ -37,6 +39,7 @@ public class IrisCommon {
     public static final float DEGREES_TO_RADIANS = (float)Math.PI / 180.0F;
     private static Path shaderpacksDirectory;
     private static final Map<String, String> shaderPackOptionQueue = new HashMap<>();
+    private static final ShaderPackZipCache shaderPackZipCache = new ShaderPackZipCache();
     @Getter private static IrisConfig irisConfig;
     private static ShaderPack currentPack;
     private static boolean initialized;
@@ -172,6 +175,16 @@ public class IrisCommon {
             }
         }
 
+        if (pack.toString().endsWith(".zip") && useShaderPackZipCache()) {
+            try {
+                return shaderPackZipCache.isValid(pack);
+            } catch (ZipError zipError) {
+                IRIS_LOGGER.warn("The ZIP at " + pack + " is corrupt");
+            } catch (IOException | java.io.UncheckedIOException ignored) {
+            }
+            return false;
+        }
+
         if (pack.toString().endsWith(".zip")) {
             try (FileSystem zipSystem = FileSystems.newFileSystem(pack, IrisCommon.class.getClassLoader())) {
                 Path root = zipSystem.getRootDirectories().iterator().next();
@@ -248,7 +261,23 @@ public class IrisCommon {
         return Optional.ofNullable(currentPack);
     }
 
+    private static boolean useShaderPackZipCache() {
+        if (MINECRAFT_SHIM.useShaderPackZipCache()) {
+            return true;
+        }
+        shaderPackZipCache.clear();
+        return false;
+    }
+
     static Optional<Path> loadExternalZipShaderpack(Path shaderpackPath) throws IOException {
+        if (useShaderPackZipCache()) {
+            Optional<ShaderPackZipCache.OpenedPack> opened = shaderPackZipCache.open(shaderpackPath);
+            if (opened.isPresent()) {
+                zipFileSystem = opened.get().fileSystem();
+            }
+            return opened.map(ShaderPackZipCache.OpenedPack::shaderDirectory);
+        }
+
         FileSystem zipSystem = FileSystems.newFileSystem(shaderpackPath, IrisCommon.class.getClassLoader());
         IrisCommon.zipFileSystem = zipSystem;
 
@@ -369,7 +398,9 @@ public class IrisCommon {
 			return false;
 		}
 
-		if (!isValidShaderpack(shaderPackRoot)) {
+		boolean optimizedZip = useShaderPackZipCache() && !Files.isDirectory(shaderPackRoot)
+			&& shaderPackRoot.toString().endsWith(".zip");
+		if (!optimizedZip && !isValidShaderpack(shaderPackRoot)) {
 			IRIS_LOGGER.error("Pack \"{}\" is not valid! Can't load it.", name);
 			return false;
 		}
@@ -385,11 +416,11 @@ public class IrisCommon {
 				IRIS_LOGGER.error("Failed to load the shaderpack \"{}\" because it does not exist in your shaderpacks folder!", name);
 
 				return false;
-			} catch (ZipException e) {
+			} catch (ZipException | ZipError e) {
 				IRIS_LOGGER.error("The shaderpack \"{}\" appears to be corrupted, please try downloading it again!", name);
 
 				return false;
-			} catch (IOException e) {
+			} catch (IOException | java.io.UncheckedIOException e) {
 				IRIS_LOGGER.error("Failed to load the shaderpack \"{}\"!", name);
 				IRIS_LOGGER.error("", e);
 
@@ -400,6 +431,7 @@ public class IrisCommon {
 				shaderPackPath = optionalPath.get();
 			} else {
 				IRIS_LOGGER.error("Could not load the shaderpack \"{}\" because it appears to lack a \"shaders\" directory", name);
+				closeZipFileSystem();
 				return false;
 			}
 		} else {
@@ -443,6 +475,7 @@ public class IrisCommon {
 		} catch (Exception e) {
 			IRIS_LOGGER.error("Failed to load the shaderpack \"{}\"!", name);
 			IRIS_LOGGER.error("", e);
+			closeZipFileSystem();
 
 			return false;
 		}
@@ -466,6 +499,10 @@ public class IrisCommon {
         // Close the zip filesystem that the shaderpack was loaded from
         //
         // This prevents a FileSystemAlreadyExistsException when reloading shaderpacks.
+        closeZipFileSystem();
+    }
+
+    private static void closeZipFileSystem() {
         if (zipFileSystem != null) {
             try {
                 zipFileSystem.close();
@@ -473,6 +510,8 @@ public class IrisCommon {
                 IRIS_LOGGER.warn("Failed to close the shaderpack zip when reloading because it was deleted, proceeding anyways.");
             } catch (IOException e) {
                 IRIS_LOGGER.error("Failed to close zip file system?", e);
+            } finally {
+                zipFileSystem = null;
             }
         }
     }

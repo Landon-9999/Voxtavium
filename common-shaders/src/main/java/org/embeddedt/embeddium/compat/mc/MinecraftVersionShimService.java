@@ -34,6 +34,10 @@ public interface MinecraftVersionShimService {
 
     boolean isOnOSX();
 
+    default boolean useShaderPackZipCache() {
+        return false;
+    }
+
     int getMipmapLevels();
 
     boolean isModLoaded(String modId);

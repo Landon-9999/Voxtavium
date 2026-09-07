@@ -81,6 +81,7 @@ public final class StandardOptions {
         public static final ResourceLocation USE_FASTER_CLOUDS = ResourceLocationUtil.make("celeritas", "use_faster_clouds");
         public static final ResourceLocation ASYNC_GRAPH_SEARCH = ResourceLocationUtil.make("celeritas", "async_graph_search");
         public static final ResourceLocation SOFT_SHADER_TERRAIN_RELOAD = ResourceLocationUtil.make("celeritas", "soft_shader_terrain_reload");
+        public static final ResourceLocation SHADER_PACK_ZIP_CACHE = ResourceLocationUtil.make("celeritas", "shader_pack_zip_cache");
         public static final ResourceLocation SEPARATE_SHADER_TERRAIN_CULLING = ResourceLocationUtil.make("celeritas", "separate_shader_terrain_culling");
         public static final ResourceLocation FLAT_OCCLUSION_TRAVERSAL = ResourceLocationUtil.make("celeritas", "flat_occlusion_traversal");
         public static final ResourceLocation OPTIMIZED_TERRAIN_BATCHING = ResourceLocationUtil.make("celeritas", "optimized_terrain_batching");

@@ -492,6 +492,11 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
     }
 
     @Override
+    public boolean useShaderPackZipCache() {
+        return CeleritasVintage.options().advanced.useShaderPackZipCache;
+    }
+
+    @Override
     public void markRendererReloadRequired() {
         if (CLIENT.renderGlobal != null) {
             CeleritasWorldRenderer renderer = CeleritasWorldRenderer.instanceNullable();
