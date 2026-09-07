@@ -6,6 +6,7 @@ import net.irisshaders.iris.config.IrisConfig;
 import net.irisshaders.iris.gui.VintageShaderPackSelectionScreen;
 import net.irisshaders.iris.pipeline.VanillaRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.minecraft.client.gui.GuiScreen;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
@@ -50,7 +51,7 @@ public class IrisApiV0ImplVintage implements CeleritasShadersApi {
 
     @Override
     public boolean isRenderingShadowPass() {
-        return false;
+        return CommonShadowRenderer.ACTIVE;
     }
 
     @Override
