@@ -97,6 +97,16 @@ public final class CeleritasFluidExtendedBlockState extends ExtendedBlockState.E
             return this.materialize().withProperty(property, value);
         }
 
+        if (index >= 1 && index <= 4 && value instanceof Float) {
+            float cornerLevel = (Float)value;
+            if (Float.isNaN(cornerLevel)) {
+                cornerLevel = 8.0F / 9.0F;
+            } else {
+                cornerLevel = Math.max(0.0F, Math.min(1.0F, cornerLevel));
+            }
+            value = property.getType().cast(cornerLevel);
+        }
+
         Optional<?> oldValue = this.baseUnlistedProperties.get(property);
         if (oldValue == null) {
             throw new IllegalArgumentException("Cannot set unlisted property " + property + " as it does not exist in " + getBlock().getBlockState());
