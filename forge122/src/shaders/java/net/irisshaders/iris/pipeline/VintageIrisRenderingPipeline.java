@@ -197,17 +197,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private List<BufferBlendOverride> vintageParticleCompatBufferBlendOverrides = Collections.emptyList();
     private boolean vintageParticleCompatRenderingActive;
 
-    @Nullable
-    private Program vintageBeaconBeamProgram;
-    @Nullable
-    private GlFramebuffer vintageBeaconBeamFramebufferBeforeTranslucent;
-    @Nullable
-    private GlFramebuffer vintageBeaconBeamFramebufferAfterTranslucent;
-    @Nullable
-    private BlendModeOverride vintageBeaconBeamBlendOverride;
-    private List<BufferBlendOverride> vintageBeaconBeamBufferBlendOverrides = Collections.emptyList();
-    private boolean vintageBeaconBeamRenderingActive;
-    private boolean vintageBeaconBeamBridgeLogged;
+    private boolean vintageCrystalBeamRenderingActive;
+    private boolean vintageCrystalBeamHadEntityParent;
+    private boolean vintageCrystalBeamShadowPass;
 
     @Nullable
     private VintageStageProgram vintageHandSolidProgram;
@@ -259,7 +251,6 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.createVintageLightningProgram(ProgramId.ShadowLightning);
         this.createVintageShadowProgram(ProgramId.ShadowBlock);
         this.createVintageParticleCompatibilityProgram();
-        this.createVintageBeaconBeamProgram();
         if (CeleritasVintage.options().advanced.useShaderHandDepth) {
             this.vintageHandSolidProgram = this.celeritas$createVintageStageProgram(
                     ProgramId.Hand, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA);
@@ -684,46 +675,6 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             this.vintageParticleCompatBlendOverride = null;
             this.vintageParticleCompatBufferBlendOverrides = Collections.emptyList();
             IRIS_LOGGER.warn("Failed to create the 1.12 legacy particle compatibility shader. Particles will use vanilla rendering for this shader pack.", e);
-        }
-    }
-
-    private void createVintageBeaconBeamProgram() {
-        ProgramSource source = this.resolver.resolve(ProgramId.BeaconBeam).orElse(null);
-        if (source == null || !source.isValid()) {
-            return;
-        }
-
-        try {
-            int[] drawBuffers = this.celeritas$drawBuffersOrDefault(source);
-            ProgramBuilder builder = ProgramBuilder.begin(
-                    source.getName() + "_celeritas_beam",
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT),
-                    IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
-
-            CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, FogMode.PER_VERTEX);
-            this.customUniforms.assignTo(builder);
-            this.addGbufferOrShadowSamplers(builder, builder, () -> this.isBeforeTranslucent ? this.flippedAfterPrepare : this.flippedAfterTranslucent,
-                    false, true, true, false);
-
-            this.vintageBeaconBeamProgram = builder.build();
-            this.customUniforms.mapholderToPass(builder, this.vintageBeaconBeamProgram);
-            this.vintageBeaconBeamFramebufferBeforeTranslucent = this.renderTargets.createGbufferFramebuffer(this.flippedAfterPrepare, drawBuffers);
-            this.vintageBeaconBeamFramebufferAfterTranslucent = this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers);
-            this.vintageBeaconBeamBlendOverride = source.getDirectives().getBlendModeOverride().orElse(ProgramId.BeaconBeam.getBlendModeOverride());
-            this.vintageBeaconBeamBufferBlendOverrides = this.celeritas$createBufferBlendOverrides(source);
-        } catch (RuntimeException e) {
-            if (this.vintageBeaconBeamProgram != null) {
-                this.vintageBeaconBeamProgram.delete();
-            }
-
-            this.vintageBeaconBeamProgram = null;
-            this.vintageBeaconBeamFramebufferBeforeTranslucent = null;
-            this.vintageBeaconBeamFramebufferAfterTranslucent = null;
-            this.vintageBeaconBeamBlendOverride = null;
-            this.vintageBeaconBeamBufferBlendOverrides = Collections.emptyList();
-            IRIS_LOGGER.warn("Failed to create the 1.12 beacon beam shader bridge. Crystal beams will use the active vanilla render state.", e);
         }
     }
 
@@ -1858,49 +1809,67 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.bindDefault();
     }
 
-    public boolean beginVintageBeaconBeamRendering() {
-        if (this.vintageBeaconBeamProgram == null) {
+    public boolean beginVintageCrystalBeamRendering() {
+        boolean shadow = CommonShadowRenderer.ACTIVE;
+        Program program = shadow ? this.vintageShadowEntityProgram : this.vintageEntityProgram;
+        GlFramebuffer framebuffer = shadow ? this.vintageShadowEntityFramebuffer : this.vintageEntityFramebuffer;
+        if (program == null || framebuffer == null) {
             return false;
         }
 
-        GlFramebuffer framebuffer = this.isBeforeTranslucent
-                ? this.vintageBeaconBeamFramebufferBeforeTranslucent
-                : this.vintageBeaconBeamFramebufferAfterTranslucent;
-
-        if (framebuffer == null) {
-            return false;
+        this.vintageCrystalBeamHadEntityParent = this.vintageShadowEntityRenderingActive
+                || this.vintageEntityRenderingActive || this.vintageEntityCompatRenderingActive;
+        this.vintageCrystalBeamShadowPass = shadow;
+        if (this.vintageCrystalBeamHadEntityParent) {
+            this.celeritas$suspendVintageEntityRendering();
+        } else {
+            this.removePhaseIfNeeded();
+            GbufferPrograms.beginEntities();
+            GbufferPrograms.runPhaseChangeNotifier();
         }
-
-        if (!this.vintageBeaconBeamBridgeLogged) {
-            IRIS_LOGGER.info("Using the shader pack beacon beam program for the 1.12 End crystal beam bridge.");
-            this.vintageBeaconBeamBridgeLogged = true;
-        }
-
         framebuffer.bind();
-        GlStateManager.colorMask(true, true, true, true);
-        GlStateManager.depthMask(true);
-        GlStateManager.enableDepth();
-        GlStateManager.depthFunc(GL11.GL_LEQUAL);
-        GL11.glDepthMask(true);
-        GL11.glEnable(GL11.GL_DEPTH_TEST);
-        GL11.glDepthFunc(GL11.GL_LEQUAL);
-        this.celeritas$applyBlendOverrides(this.vintageBeaconBeamBlendOverride, this.vintageBeaconBeamBufferBlendOverrides);
-        this.vintageBeaconBeamProgram.use();
+        if (shadow) {
+            this.celeritas$applyBlendOverrides(this.vintageShadowEntityBlendOverride,
+                    this.vintageShadowEntityBufferBlendOverrides);
+        } else {
+            this.celeritas$applyBlendOverrides(this.vintageEntityBlendOverride, this.vintageEntityBufferBlendOverrides);
+            this.celeritas$applySourceAlphaTestOverride();
+        }
+        program.use();
         this.bindVintageEntityLightmap();
-        this.customUniforms.push(this.vintageBeaconBeamProgram);
-        this.vintageBeaconBeamRenderingActive = true;
+        GbufferPrograms.runFallbackEntityListener();
+        this.customUniforms.push(program);
+        this.vintageCrystalBeamRenderingActive = true;
         return true;
     }
 
-    public void endVintageBeaconBeamRendering() {
-        if (!this.vintageBeaconBeamRenderingActive) {
+    public void endVintageCrystalBeamRendering() {
+        if (!this.vintageCrystalBeamRenderingActive) {
             return;
         }
 
         Program.unbind();
-        this.celeritas$restoreBlendOverrides(this.vintageBeaconBeamBlendOverride, this.vintageBeaconBeamBufferBlendOverrides);
-        this.vintageBeaconBeamRenderingActive = false;
-        this.celeritas$restoreActiveVintageRenderProgram();
+        if (this.vintageCrystalBeamShadowPass) {
+            this.celeritas$restoreBlendOverrides(this.vintageShadowEntityBlendOverride,
+                    this.vintageShadowEntityBufferBlendOverrides);
+        } else {
+            this.celeritas$restoreBlendOverrides(this.vintageEntityBlendOverride, this.vintageEntityBufferBlendOverrides);
+            this.celeritas$restoreSourceAlphaTest();
+        }
+        this.vintageCrystalBeamRenderingActive = false;
+        if (this.vintageCrystalBeamHadEntityParent) {
+            this.celeritas$resumeVintageEntityRendering();
+        } else {
+            GbufferPrograms.endEntities();
+            GbufferPrograms.runPhaseChangeNotifier();
+            if (this.vintageCrystalBeamShadowPass) {
+                this.bindDefaultShadow();
+            } else {
+                this.celeritas$restoreActiveVintageRenderProgram();
+            }
+        }
+        this.vintageCrystalBeamHadEntityParent = false;
+        this.vintageCrystalBeamShadowPass = false;
     }
 
     private void celeritas$restoreActiveVintageRenderProgram() {
@@ -2112,11 +2081,6 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         if (this.vintageParticleCompatProgram != null) {
             this.vintageParticleCompatProgram.delete();
             this.vintageParticleCompatProgram = null;
-        }
-
-        if (this.vintageBeaconBeamProgram != null) {
-            this.vintageBeaconBeamProgram.delete();
-            this.vintageBeaconBeamProgram = null;
         }
 
         if (this.vintageHandCompatProgram != null) {
