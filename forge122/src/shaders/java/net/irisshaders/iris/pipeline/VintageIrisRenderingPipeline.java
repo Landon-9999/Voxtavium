@@ -1205,6 +1205,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                 && vintageShadowRenderer.shouldRenderBlockEntityShadows();
     }
 
+    public boolean shouldRenderOnlyLightVintageShadowBlockEntities() {
+        return this.shadowRenderer instanceof VintageShadowRenderer vintageShadowRenderer
+                && vintageShadowRenderer.shouldRenderOnlyLightBlockEntityShadows();
+    }
+
     private boolean celeritas$beginVintageShadowEntityRendering() {
         if (this.vintageShadowEntityProgram == null || this.vintageShadowEntityFramebuffer == null) {
             return false;

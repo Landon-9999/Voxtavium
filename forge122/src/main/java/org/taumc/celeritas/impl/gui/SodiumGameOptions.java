@@ -164,6 +164,7 @@ public class SodiumGameOptions {
         public boolean useSoftShaderTerrainReload = true;
         public boolean useShaderPackZipCache = true;
         public boolean useSeparateShaderTerrainCulling = true;
+        public boolean useLightOnlyBlockEntityShadows = true;
         public boolean useFlatOcclusionTraversal = false;
         public boolean useOptimizedTerrainBatching = false;
         public boolean useSeparateTranslucentSortResults = false;

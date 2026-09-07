@@ -298,6 +298,10 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         boolean shadowPass = CommonShadowRenderer.ACTIVE;
         boolean renderBlockEntities = !shadowPass
                 || irisEntityPipeline != null && irisEntityPipeline.shouldRenderVintageShadowBlockEntities();
+        boolean lightOnlyShadows = shadowPass
+                && CeleritasVintage.options().advanced.useLightOnlyBlockEntityShadows
+                && irisEntityPipeline != null
+                && irisEntityPipeline.shouldRenderOnlyLightVintageShadowBlockEntities();
         boolean irisBlockEntityRendering = renderBlockEntities
                 && irisEntityPipeline != null
                 && irisEntityPipeline.beginVintageBlockEntityRendering();
@@ -326,7 +330,8 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             if (renderBlockEntities) {
                 prepareBlockEntityRenderState.run();
                 this.renderer.renderBlockEntities(new CeleritasWorldRenderer.TileEntityRenderContext(
-                        damagedBlocks, partialTicks, prepareBlockEntityRenderState, forcePrepareBlockEntityRenderState));
+                        damagedBlocks, partialTicks, prepareBlockEntityRenderState, forcePrepareBlockEntityRenderState,
+                        lightOnlyShadows));
             }
         } finally {
             if (irisBlockEntityRendering) {

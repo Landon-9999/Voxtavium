@@ -389,6 +389,10 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         return this.shouldRenderBlockEntities || this.shouldRenderLightBlockEntities;
     }
 
+    public boolean shouldRenderOnlyLightBlockEntityShadows() {
+        return !this.shouldRenderBlockEntities && this.shouldRenderLightBlockEntities;
+    }
+
     private static final class ShadowEntityCamera implements ICamera {
         private CommonFrustum frustum;
         private Viewport viewport;

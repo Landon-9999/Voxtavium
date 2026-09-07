@@ -12,6 +12,7 @@ import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.world.World;
 import net.minecraftforge.client.MinecraftForgeClient;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
@@ -34,7 +35,8 @@ import java.util.*;
  */
 public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, VintageRenderSectionManager, BlockRenderLayer, TileEntity, CeleritasWorldRenderer.TileEntityRenderContext>  {
     public record TileEntityRenderContext(Map<Integer, DestroyBlockProgress> damagedBlocks, float partialTicks,
-                                          Runnable prepareRenderState, Runnable forcePrepareRenderState) {}
+                                          Runnable prepareRenderState, Runnable forcePrepareRenderState,
+                                          boolean lightOnlyShadows) {}
     private int visibleBlockEntityCount;
 
     /**
@@ -129,6 +131,14 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
             boolean shadowPass = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
 
             try {
+                if (tileEntityRenderContext.lightOnlyShadows) {
+                    World blockEntityWorld = tileEntity.getWorld();
+                    BlockPos pos = tileEntity.getPos();
+                    if (blockEntityWorld == null || pos == null
+                            || blockEntityWorld.getBlockState(pos).getLightValue(blockEntityWorld, pos) <= 0) {
+                        continue;
+                    }
+                }
                 tileEntityRenderContext.prepareRenderState.run();
                 this.prepareBlockEntityLightmapCoordinates(tileEntity);
                 TileEntityRendererDispatcher.instance.render(tileEntity, partialTicks, -1);
