@@ -140,6 +140,11 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     }
 
     @Override
+    protected boolean shouldUseShadowOcclusionCulling(Viewport playerViewport, boolean spectator) {
+        return false;
+    }
+
+    @Override
     protected int getCameraSectionDirections(Viewport viewport) {
         if (!CeleritasVintage.options().performance.useCameraSectionOcclusion
                 || !ShaderModBridge.areShadersEnabled()) {

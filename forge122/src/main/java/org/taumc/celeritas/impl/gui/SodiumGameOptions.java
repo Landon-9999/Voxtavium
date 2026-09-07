@@ -162,6 +162,7 @@ public class SodiumGameOptions {
         public boolean useShadowCameraSnapping = true;
         public boolean useModernShadowDepthRange = true;
         public boolean useSoftShaderTerrainReload = true;
+        public boolean useSeparateShaderTerrainCulling = true;
         public boolean useFlatOcclusionTraversal = false;
         public boolean useOptimizedTerrainBatching = false;
         public boolean useSeparateTranslucentSortResults = false;

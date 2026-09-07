@@ -240,7 +240,7 @@ public abstract class RenderSectionManager {
 
         Vector3fc lightVector = null;
 
-        if (this.shouldUseOcclusionCulling(playerViewport, spectator)
+        if (this.shouldUseShadowOcclusionCulling(playerViewport, spectator)
                 && shadowViewport.getFrustum() instanceof ShadowSearchFrustum searchFrustum
                 && searchFrustum.supportsOcclusionSearch()) {
             lightVector = new Vector3f(searchFrustum.shadowLightX(), searchFrustum.shadowLightY(), searchFrustum.shadowLightZ());
@@ -248,6 +248,10 @@ public abstract class RenderSectionManager {
 
         this.shadowRenderListManager.startShadowGraphUpdate(shadowViewport, this.regions.getRegionIdsLength(),
                 this.getSearchDistance(null), lightVector, this.getTargetQueueSize());
+    }
+
+    protected boolean shouldUseShadowOcclusionCulling(Viewport playerViewport, boolean spectator) {
+        return this.shouldUseOcclusionCulling(playerViewport, spectator);
     }
 
     private void updateCameraPosition(Viewport positionedViewport) {

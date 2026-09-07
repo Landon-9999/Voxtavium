@@ -107,6 +107,7 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         this.terrainFrustumHolder.getFrustum().prepare(camera.x, camera.y, camera.z);
         Viewport normalViewport = renderer.getLastViewport();
         boolean renderChunksMany = client.renderChunksMany;
+        boolean separatePlayerCulling = CeleritasVintage.options().advanced.useSeparateShaderTerrainCulling;
         int normalVisibleSections = renderer.getVisibleChunkCount();
         int renderListFrame = ++this.renderListFrames;
         ACTIVE = true;
@@ -117,14 +118,14 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
 
             RenderDevice.enterManagedCode();
             try {
-                client.renderChunksMany = false;
+                client.renderChunksMany = separatePlayerCulling && renderChunksMany;
                 renderer.getRenderSectionManager().markShadowGraphDirty();
                 renderer.setupShadowTerrain(
                         normalViewport,
                         this.terrainFrustumHolder.getFrustum().sodium$createViewport(),
                         CeleritasWorldRenderer.captureCameraState(CapturedRenderingState.INSTANCE.getTickDelta()),
                         SystemTimeUniforms.COUNTER.getAsInt(),
-                        false);
+                        separatePlayerCulling && client.player != null && client.player.isSpectator());
                 if (!this.renderListLogged && renderListFrame >= 60) {
                     this.renderListLogged = true;
                     IRIS_LOGGER.info("Shadow render list: normalVisible={}, shadowVisible={}, total={}, shadowRenderDistance={}, halfPlane={}",
