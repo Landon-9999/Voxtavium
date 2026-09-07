@@ -710,8 +710,6 @@ public abstract class RenderSectionManager {
     private boolean submitRebuildTasks(ChunkJobCollector collector, ChunkUpdateType type) {
         var queue = this.getCurrentRenderListManager().getRebuildLists().byUpdateType().get(type);
 
-        int frame = this.getCurrentRenderListManager().getLastUpdatedFrame();
-
         while (!queue.isEmpty() && collector.canOffer()) {
             RenderSection section = queue.remove();
 
@@ -730,7 +728,8 @@ public abstract class RenderSectionManager {
                 continue;
             }
 
-            ChunkBuilderTask<? extends ChunkTaskOutput> task = type.isSort() ? this.createSortTask(section, frame) : this.createRebuildTask(section, frame);
+            int buildSequence = section.getLastSubmittedFrame() + 1;
+            ChunkBuilderTask<? extends ChunkTaskOutput> task = type.isSort() ? this.createSortTask(section, buildSequence) : this.createRebuildTask(section, buildSequence);
 
             if (task == null && type.isSort()) {
                 // Ignore sorts that became invalid
@@ -749,13 +748,13 @@ public abstract class RenderSectionManager {
                     section.setNeedsDynamicTranslucencySorting(false);
                 }
             } else {
-                var result = new ChunkJobResult.Success<>(new ChunkBuildOutput(section, RenderSection.EMPTY_DATA, Reference2ReferenceMaps.emptyMap(), frame), -1);
+                var result = new ChunkJobResult.Success<>(new ChunkBuildOutput(section, RenderSection.EMPTY_DATA, Reference2ReferenceMaps.emptyMap(), buildSequence), -1);
                 this.buildResults.add(result);
 
                 section.setBuildCancellationToken(null);
             }
 
-            section.setLastSubmittedFrame(frame);
+            section.setLastSubmittedFrame(buildSequence);
             section.setPendingUpdate(null);
         }
 
