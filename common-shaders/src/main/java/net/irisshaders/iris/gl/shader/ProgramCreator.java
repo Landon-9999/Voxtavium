@@ -19,6 +19,7 @@ public class ProgramCreator {
 		int program = GL_STATE_MANAGER.glCreateProgram();
 
 		GL_STATE_MANAGER.glBindAttribLocation(program, 11, "iris_Entity");
+		GL_STATE_MANAGER.glBindAttribLocation(program, 10, "celeritas_BlockEntityId");
 		GL_STATE_MANAGER.glBindAttribLocation(program, 11, "mc_Entity");
 		GL_STATE_MANAGER.glBindAttribLocation(program, 12, "mc_midTexCoord");
 		GL_STATE_MANAGER.glBindAttribLocation(program, 13, "at_tangent");
