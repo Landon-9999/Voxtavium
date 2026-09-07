@@ -3,6 +3,7 @@ package org.taumc.celeritas.mixin.shaders;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -43,6 +44,7 @@ public abstract class MixinTileEntityEndPortalRenderer_Shaders {
     private void celeritas$renderShaderPortal(TileEntityEndPortal portal, double x, double y, double z,
             float partialTicks, int destroyStage, float alpha, CallbackInfo ci) {
         WorldRenderingPipeline current = IrisCommon.getPipelineManager().getPipelineNullable();
+        int previousBlockEntityId = CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
         if (!(current instanceof VintageIrisRenderingPipeline pipeline)
                 || !pipeline.beginVintageEndPortalRendering(portal)) {
             return;
@@ -70,7 +72,7 @@ public abstract class MixinTileEntityEndPortalRenderer_Shaders {
             GL20.glVertexAttrib4f(13, 0.0F, 0.0F, 0.0F, 1.0F);
             GlStateManager.disableBlend();
             GlStateManager.enableLighting();
-            pipeline.endVintageEndPortalRendering();
+            pipeline.endVintageEndPortalRendering(previousBlockEntityId);
         }
     }
 
