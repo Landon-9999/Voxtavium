@@ -151,6 +151,7 @@ public class SodiumGameOptions {
         public boolean useDirectShaderLightmapBinding = true;
         public boolean useCachedShaderBlendState = true;
         public boolean useEntityShaderStateCache = true;
+        public boolean useEntityRenderStateBatching = true;
         public boolean useBlockEntityStateCache = true;
         public boolean useParticleCulling = true;
         public boolean useFastParticleRendering = true;

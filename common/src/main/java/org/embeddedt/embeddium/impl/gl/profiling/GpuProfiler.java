@@ -38,7 +38,9 @@ public final class GpuProfiler {
         ENTITIES,
         BLOCK_ENTITIES,
         SHADOW_ENTITIES,
-        SHADOW_BLOCK_ENTITIES
+        SHADOW_BLOCK_ENTITIES,
+        ENTITY_RENDER_STATE_BATCH_RESETS,
+        ENTITY_RENDER_STATE_BATCH_HITS
     }
 
     public interface RawFrameSink {
@@ -245,6 +247,8 @@ public final class GpuProfiler {
                 + " camera/" + getCount(Counter.SHADOW_ENTITIES) + " shadow"
                 + ", block entities " + getCount(Counter.BLOCK_ENTITIES)
                 + " camera/" + getCount(Counter.SHADOW_BLOCK_ENTITIES) + " shadow");
+        lines.add("Entity state batching: resets " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_RESETS)
+                + ", same-renderer hits " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_HITS));
         addTopLine(lines, "Top entities", Counter.ENTITIES);
         addTopLine(lines, "Top shadow entities", Counter.SHADOW_ENTITIES);
         addTopLine(lines, "Top block entities", Counter.BLOCK_ENTITIES);

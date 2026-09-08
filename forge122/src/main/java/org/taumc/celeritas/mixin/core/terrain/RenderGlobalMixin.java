@@ -17,6 +17,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.client.renderer.culling.ICamera;
+import net.minecraft.client.renderer.entity.Render;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.settings.GameSettings;
@@ -104,6 +105,9 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
     @Unique
     private boolean celeritas$blockEntityStatePrepared;
+
+    @Unique
+    private Class<?> celeritas$lastBatchedEntityRenderer;
 
     @Inject(method = "loadRenderers", at = @At("HEAD"))
     private void celeritas$prepareRendererReload(CallbackInfo ci) {
@@ -638,7 +642,11 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 && irisEntityPipeline.beginVintageEntityRendering();
         boolean irisEntityFallbackRendering = !irisEntityRendering && irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityFallbackRendering();
         boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive();
-        this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
+        boolean batchEntityRenderState = CeleritasVintage.options().advanced.useEntityRenderStateBatching;
+        this.celeritas$lastBatchedEntityRenderer = null;
+        if (!batchEntityRenderState) {
+            this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
+        }
 
         try {
             for(Entity entity : celeritas$collectedEntities[pass]) {
@@ -669,6 +677,22 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 {
                     ++this.countEntitiesRendered;
 
+                    Render<?> entityRenderer = batchEntityRenderState
+                            ? this.renderManager.getEntityRenderObject(entity)
+                            : null;
+                    boolean sameRendererBatch = batchEntityRenderState
+                            && entityRenderer != null
+                            && entityRenderer.getClass() == this.celeritas$lastBatchedEntityRenderer;
+                    if (sameRendererBatch) {
+                        GpuProfiler.count(GpuProfiler.Counter.ENTITY_RENDER_STATE_BATCH_HITS, "same_renderer");
+                    } else if (batchEntityRenderState) {
+                        GpuProfiler.count(GpuProfiler.Counter.ENTITY_RENDER_STATE_BATCH_RESETS, "renderer_change");
+                    }
+                    if (!sameRendererBatch) {
+                        this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
+                    }
+                    this.celeritas$lastBatchedEntityRenderer = entityRenderer == null ? null : entityRenderer.getClass();
+
                     int shaderEntityId = 0;
                     if (irisEntityRendering) {
                         shaderEntityId = this.celeritas$getEntityShaderId(entity);
@@ -677,7 +701,6 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                         irisEntityPipeline.updateVintageEntityUniforms();
                     }
 
-                    this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
                     if (irisEntityRendering) {
                         this.celeritas$setIrisEntityAttribute(shaderEntityId);
                     }
@@ -706,6 +729,10 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 }
             }
         } finally {
+            if (batchEntityRenderState) {
+                GpuProfiler.count(GpuProfiler.Counter.ENTITY_RENDER_STATE_BATCH_RESETS, "pass_end");
+                this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
+            }
             if (irisEntityRendering) {
                 CapturedRenderingState.INSTANCE.setCurrentEntity(0);
                 CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);
