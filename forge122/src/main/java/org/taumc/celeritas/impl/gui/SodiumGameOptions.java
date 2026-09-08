@@ -168,6 +168,7 @@ public class SodiumGameOptions {
         public boolean useShaderBlockEntityPrograms = true;
         public boolean useShaderTranslucentBlockEntities = true;
         public boolean useShaderFastBlockEntities = true;
+        public boolean useShaderItemGlint = true;
         public boolean useShadowBeamSuppression = true;
         public boolean useFlatOcclusionTraversal = false;
         public boolean useOptimizedTerrainBatching = false;

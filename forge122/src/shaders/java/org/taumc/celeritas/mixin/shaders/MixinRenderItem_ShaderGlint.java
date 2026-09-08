@@ -12,21 +12,21 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(RenderItem.class)
-public class MixinRenderItem_BlockEntityGlint {
+public class MixinRenderItem_ShaderGlint {
     @WrapOperation(method = "renderItem(Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/renderer/block/model/IBakedModel;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderItem;renderEffect(Lnet/minecraft/client/renderer/block/model/IBakedModel;)V"))
-    private void celeritas$renderBlockEntityItemGlint(RenderItem renderer, IBakedModel model, Operation<Void> original) {
+    private void celeritas$renderShaderItemGlint(RenderItem renderer, IBakedModel model, Operation<Void> original) {
         WorldRenderingPipeline current = IrisCommon.getPipelineManager().getPipelineNullable();
         if (!(current instanceof VintageIrisRenderingPipeline pipeline)) {
             original.call(renderer, model);
             return;
         }
 
-        int previousAlphaState = pipeline.beginVintageBlockEntityItemGlintRendering();
+        int previousAlphaState = pipeline.beginVintageItemGlintRendering();
         try {
             original.call(renderer, model);
         } finally {
-            pipeline.endVintageBlockEntityItemGlintRendering(previousAlphaState);
+            pipeline.endVintageItemGlintRendering(previousAlphaState);
         }
     }
 }
