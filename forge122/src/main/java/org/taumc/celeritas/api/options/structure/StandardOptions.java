@@ -85,6 +85,7 @@ public final class StandardOptions {
         public static final ResourceLocation SEPARATE_SHADER_TERRAIN_CULLING = ResourceLocationUtil.make("celeritas", "separate_shader_terrain_culling");
         public static final ResourceLocation LIGHT_ONLY_BLOCK_ENTITY_SHADOWS = ResourceLocationUtil.make("celeritas", "light_only_block_entity_shadows");
         public static final ResourceLocation SHADER_BLOCK_ENTITY_PROGRAMS = ResourceLocationUtil.make("celeritas", "shader_block_entity_programs");
+        public static final ResourceLocation SHADER_TRANSLUCENT_BLOCK_ENTITIES = ResourceLocationUtil.make("celeritas", "shader_translucent_block_entities");
         public static final ResourceLocation SHADER_FAST_BLOCK_ENTITIES = ResourceLocationUtil.make("celeritas", "shader_fast_block_entities");
         public static final ResourceLocation SHADOW_BEAM_SUPPRESSION = ResourceLocationUtil.make("celeritas", "shadow_beam_suppression");
         public static final ResourceLocation FLAT_OCCLUSION_TRAVERSAL = ResourceLocationUtil.make("celeritas", "flat_occlusion_traversal");
