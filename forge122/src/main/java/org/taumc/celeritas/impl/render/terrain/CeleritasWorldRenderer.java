@@ -5,9 +5,11 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.DestroyBlockProgress;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.entity.Entity;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityMobSpawner;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
@@ -37,7 +39,7 @@ import java.util.*;
 public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, VintageRenderSectionManager, BlockRenderLayer, TileEntity, CeleritasWorldRenderer.TileEntityRenderContext>  {
     public record TileEntityRenderContext(Map<Integer, DestroyBlockProgress> damagedBlocks, float partialTicks,
                                           Runnable prepareRenderState, Runnable forcePrepareRenderState,
-                                          boolean lightOnlyShadows) {}
+                                          boolean lightOnlyShadows, ICamera camera) {}
     private int visibleBlockEntityCount;
 
     /**
@@ -134,6 +136,22 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
             boolean shadowPass = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
 
             try {
+                if (!shadowPass && tileEntity.getClass() == TileEntityMobSpawner.class
+                        && CeleritasVintage.options().advanced.useSpawnerPreviewCulling
+                        && !SpawnerPreviewVisibility.isVisible(tileEntity,
+                                CeleritasVintage.options().advanced.spawnerPreviewDistance)) {
+                    continue;
+                }
+                if (!shadowPass && CeleritasVintage.options().advanced.useBlockEntityFrustumCulling
+                        && tileEntityRenderContext.camera != null) {
+                    AxisAlignedBB bounds = tileEntity.getRenderBoundingBox();
+                    if (bounds != null && Double.isFinite(bounds.minX) && Double.isFinite(bounds.minY)
+                            && Double.isFinite(bounds.minZ) && Double.isFinite(bounds.maxX)
+                            && Double.isFinite(bounds.maxY) && Double.isFinite(bounds.maxZ)
+                            && !tileEntityRenderContext.camera.isBoundingBoxInFrustum(bounds)) {
+                        continue;
+                    }
+                }
                 if (tileEntityRenderContext.lightOnlyShadows) {
                     World blockEntityWorld = tileEntity.getWorld();
                     BlockPos pos = tileEntity.getPos();

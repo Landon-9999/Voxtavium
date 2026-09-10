@@ -163,6 +163,10 @@ public class SodiumGameOptions {
         public boolean useSrpPersistentUploads = true;
         public boolean useSrpDisplayListTracking = true;
         public boolean useBlockEntityStateCache = true;
+        public boolean useBlockEntityFrustumCulling = true;
+        public boolean useSpawnerPreviewCulling = true;
+        public int spawnerPreviewDistance = 32;
+        public boolean suppressSpawnerPreviewGlint = true;
         public boolean useSignTextCache = true;
         public boolean useParticleCulling = true;
         public boolean useFastParticleRendering = true;

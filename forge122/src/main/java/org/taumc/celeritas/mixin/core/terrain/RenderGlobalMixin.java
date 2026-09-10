@@ -336,7 +336,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 prepareBlockEntityRenderState.run();
                 this.renderer.renderBlockEntities(new CeleritasWorldRenderer.TileEntityRenderContext(
                         damagedBlocks, partialTicks, prepareBlockEntityRenderState, forcePrepareBlockEntityRenderState,
-                        lightOnlyShadows));
+                        lightOnlyShadows, camera));
             }
         } finally {
             if (irisBlockEntityRendering) {

@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.terrain.sprite.SpriteUtil;
+import org.taumc.celeritas.impl.render.terrain.SpawnerPreviewGlint;
 
 import java.util.List;
 
@@ -29,8 +30,12 @@ public abstract class RenderItemMixin {
     @Unique
     private boolean celeritas$fastGlintActive;
 
-    @Inject(method = "renderEffect", at = @At("HEAD"))
+    @Inject(method = "renderEffect", at = @At("HEAD"), cancellable = true)
     private void celeritas$beginGlint(IBakedModel model, CallbackInfo ci) {
+        if (SpawnerPreviewGlint.isSuppressed()) {
+            ci.cancel();
+            return;
+        }
         this.celeritas$glintGeometry = null;
         this.celeritas$fastGlintActive = CeleritasVintage.options().performance.useFastEnchantmentGlintRendering;
     }
