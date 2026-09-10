@@ -163,6 +163,7 @@ public class SodiumGameOptions {
         public boolean useSrpPersistentUploads = true;
         public boolean useSrpDisplayListTracking = true;
         public boolean useBlockEntityStateCache = true;
+        public boolean useSignTextCache = true;
         public boolean useParticleCulling = true;
         public boolean useFastParticleRendering = true;
         public boolean useParticleLightCache = true;

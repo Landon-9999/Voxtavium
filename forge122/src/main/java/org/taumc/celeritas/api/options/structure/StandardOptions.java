@@ -102,6 +102,7 @@ public final class StandardOptions {
         public static final ResourceLocation SRP_PERSISTENT_UPLOADS = ResourceLocationUtil.make("celeritas", "srp_persistent_uploads");
         public static final ResourceLocation SRP_DISPLAY_LIST_TRACKING = ResourceLocationUtil.make("celeritas", "srp_display_list_tracking");
         public static final ResourceLocation BLOCK_ENTITY_STATE_CACHE = ResourceLocationUtil.make("celeritas", "block_entity_state_cache");
+        public static final ResourceLocation SIGN_TEXT_CACHE = ResourceLocationUtil.make("celeritas", "sign_text_cache");
         public static final ResourceLocation PARTICLE_CULLING = ResourceLocationUtil.make("celeritas", "particle_culling");
         public static final ResourceLocation FAST_PARTICLE_RENDERING = ResourceLocationUtil.make("celeritas", "fast_particle_rendering");
         public static final ResourceLocation PARTICLE_LIGHT_CACHE = ResourceLocationUtil.make("celeritas", "particle_light_cache");
