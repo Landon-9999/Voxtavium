@@ -26,6 +26,7 @@ import org.joml.Matrix4f;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 
 import java.util.*;
@@ -122,6 +123,8 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         int pass = MinecraftForgeClient.getRenderPass();
         float partialTicks = tileEntityRenderContext.partialTicks;
         int rendered = 0;
+        boolean reuseDispatcherLightmap = CeleritasVintage.options().advanced.useBlockEntityStateCache
+                && !CeleritasShadersApi.getInstance().isShaderPackInUse();
 
         for (TileEntity tileEntity : list) {
             if (TileEntityRenderToggle.isDisabled(tileEntity))
@@ -140,7 +143,10 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
                     }
                 }
                 tileEntityRenderContext.prepareRenderState.run();
-                this.prepareBlockEntityLightmapCoordinates(tileEntity);
+                if (!reuseDispatcherLightmap || tileEntity.hasFastRenderer()
+                        || tileEntity.getWorld() != TileEntityRendererDispatcher.instance.world) {
+                    this.prepareBlockEntityLightmapCoordinates(tileEntity);
+                }
                 TileEntityRendererDispatcher.instance.render(tileEntity, partialTicks, -1);
                 if (GpuProfiler.isProfiling()) {
                     GpuProfiler.Counter counter = shadowPass
