@@ -27,6 +27,7 @@ import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.frame.AbstractFrame;
 import org.taumc.celeritas.impl.gui.frame.BasicFrame;
 import org.taumc.celeritas.impl.gui.frame.OptionPageFrame;
+import org.taumc.celeritas.impl.gui.frame.ScrollableFrame;
 import org.taumc.celeritas.impl.gui.frame.components.SearchTextFieldComponent;
 import org.taumc.celeritas.impl.gui.frame.components.SearchTextFieldModel;
 import org.taumc.celeritas.impl.gui.frame.tab.Tab;
@@ -258,6 +259,9 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         super.mouseClicked(mouseX, mouseY, mouseButton);
+        if (!this.searchTextField.isMouseOver(mouseX, mouseY)) {
+            this.searchTextField.setFocused(false);
+        }
         processMouseClick(this.frame, false, mouseX, mouseY, mouseButton);
     }
 
@@ -309,12 +313,22 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         }
     }
 
-    private void processMouseClick(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
+    private boolean processMouseClick(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
         int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
-        element.mouseClicked(mouseX, localMouseY, mouseButton);
+        if ((element instanceof TabFrame || element instanceof ScrollableFrame)
+                && !element.isMouseOver(mouseX, localMouseY)) {
+            return false;
+        }
+        if (element.mouseClicked(mouseX, localMouseY, mouseButton)) {
+            return true;
+        }
         boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
-        new ArrayList<>(element.children()).forEach(child ->
-                processMouseClick(child, nextApplyOffset, mouseX, mouseY, mouseButton));
+        for (Element child : new ArrayList<>(element.children())) {
+            if (processMouseClick(child, nextApplyOffset, mouseX, mouseY, mouseButton)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void processMouseRelease(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
