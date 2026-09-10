@@ -98,6 +98,9 @@ public final class StandardOptions {
         public static final ResourceLocation ENTITY_SHADER_STATE_CACHE = ResourceLocationUtil.make("celeritas", "entity_shader_state_cache");
         public static final ResourceLocation ENTITY_RENDER_STATE_BATCHING = ResourceLocationUtil.make("celeritas", "entity_render_state_batching");
         public static final ResourceLocation MODEL_PART_TRANSFORMS = ResourceLocationUtil.make("celeritas", "model_part_transforms");
+        public static final ResourceLocation SRP_GPU_BATCHING = ResourceLocationUtil.make("celeritas", "srp_gpu_batching");
+        public static final ResourceLocation SRP_PERSISTENT_UPLOADS = ResourceLocationUtil.make("celeritas", "srp_persistent_uploads");
+        public static final ResourceLocation SRP_DISPLAY_LIST_TRACKING = ResourceLocationUtil.make("celeritas", "srp_display_list_tracking");
         public static final ResourceLocation BLOCK_ENTITY_STATE_CACHE = ResourceLocationUtil.make("celeritas", "block_entity_state_cache");
         public static final ResourceLocation PARTICLE_CULLING = ResourceLocationUtil.make("celeritas", "particle_culling");
         public static final ResourceLocation FAST_PARTICLE_RENDERING = ResourceLocationUtil.make("celeritas", "fast_particle_rendering");

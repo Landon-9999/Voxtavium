@@ -112,8 +112,16 @@ public class CeleritasVintage {
     }
 
     public static void waitForGpuFence(long fence) {
-        GL32C.glClientWaitSync(fence, GL32C.GL_SYNC_FLUSH_COMMANDS_BIT, Long.MAX_VALUE);
-        GL32C.glDeleteSync(fence);
+        waitForGpuFenceCompletion(fence);
+    }
+
+    public static boolean waitForGpuFenceCompletion(long fence) {
+        try {
+            int status = GL32C.glClientWaitSync(fence, GL32C.GL_SYNC_FLUSH_COMMANDS_BIT, Long.MAX_VALUE);
+            return status == GL32C.GL_ALREADY_SIGNALED || status == GL32C.GL_CONDITION_SATISFIED;
+        } finally {
+            GL32C.glDeleteSync(fence);
+        }
     }
 
     public static long createGpuFence() {

@@ -15,12 +15,22 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.compat.shouldersurfing.ShoulderSurfingCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
+import org.taumc.celeritas.impl.render.model.SrpGpuBatch;
 import org.taumc.celeritas.impl.world.biome.BiomeIdCache;
 
 @Mixin(Minecraft.class)
 public class MinecraftMixin {
     @Unique
     private final LongArrayFIFOQueue fences = new LongArrayFIFOQueue();
+
+    @Unique
+    private final LongArrayFIFOQueue celeritas$fenceFrames = new LongArrayFIFOQueue();
+
+    @Unique
+    private long celeritas$frameSequence;
+
+    @Unique
+    private long celeritas$completedFrame;
 
     @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V", at = @At("HEAD"))
     private void celeritas$clearBiomeIdCache(WorldClient worldClient, String loadingMessage, CallbackInfo ci) {
@@ -59,6 +69,7 @@ public class MinecraftMixin {
         int renderAheadLimit = SodiumGameOptions.AdvancedSettings.clampCpuRenderAheadLimit(CeleritasVintage.options().advanced.cpuRenderAheadLimit);
         while (!this.fences.isEmpty() && this.fences.size() > renderAheadLimit) {
             var fence = this.fences.dequeueLong();
+            long frame = this.celeritas$fenceFrames.dequeueLong();
             // We do a ClientWaitSync here instead of a WaitSync to not allow the CPU to get too far ahead of the GPU.
             // This is also needed to make sure that our persistently-mapped staging buffers function correctly, rather
             // than being overwritten by data meant for future frames before the current one has finished rendering on
@@ -76,14 +87,18 @@ public class MinecraftMixin {
             // Because we are also waiting on the client for the FenceSync to finish, the flush is effectively treated
             // like a Finish command, where we know that once ClientWaitSync returns, it's likely that everything
             // before it has been completed by the GPU.
-            CeleritasVintage.waitForGpuFence(fence);
+            if (CeleritasVintage.waitForGpuFenceCompletion(fence)) {
+                this.celeritas$completedFrame = frame;
+            }
         }
+        SrpGpuBatch.beginFrame(++this.celeritas$frameSequence, this.celeritas$completedFrame);
     }
 
     @Inject(method = "runGameLoop", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Minecraft;updateDisplay()V",
             shift = At.Shift.BEFORE))
     private void celeritas$endRenderFrame(CallbackInfo ci) {
+        SrpGpuBatch.endFrame();
         var fence = CeleritasVintage.createGpuFence();
 
         if (fence == 0) {
@@ -91,6 +106,7 @@ public class MinecraftMixin {
         }
 
         this.fences.enqueue(fence);
+        this.celeritas$fenceFrames.enqueue(this.celeritas$frameSequence);
     }
 
     @Inject(method = "shutdownMinecraftApplet", at = @At(value = "INVOKE",
@@ -100,5 +116,6 @@ public class MinecraftMixin {
         while (!this.fences.isEmpty()) {
             CeleritasVintage.deleteGpuFence(this.fences.dequeueLong());
         }
+        this.celeritas$fenceFrames.clear();
     }
 }

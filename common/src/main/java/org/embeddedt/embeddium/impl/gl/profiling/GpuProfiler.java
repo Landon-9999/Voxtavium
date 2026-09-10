@@ -31,7 +31,8 @@ public final class GpuProfiler {
         SHADER_PREPARE,
         SHADER_DEFERRED,
         SHADER_COMPOSITE,
-        SHADER_FINAL
+        SHADER_FINAL,
+        SRP
     }
 
     public enum Counter {
@@ -40,7 +41,19 @@ public final class GpuProfiler {
         SHADOW_ENTITIES,
         SHADOW_BLOCK_ENTITIES,
         ENTITY_RENDER_STATE_BATCH_RESETS,
-        ENTITY_RENDER_STATE_BATCH_HITS
+        ENTITY_RENDER_STATE_BATCH_HITS,
+        SRP_RENDER_CALLS,
+        SRP_BATCH_DRAWS,
+        SRP_BATCH_FALLBACKS,
+        SRP_PERSISTENT_UPLOADS,
+        SRP_LEGACY_UPLOADS,
+        SRP_CACHE_HITS,
+        SRP_CACHE_BUILDS,
+        SRP_SHARED_MESH_HITS,
+        SRP_POSE_CACHE_HITS,
+        SRP_GEOMETRY_BYTES,
+        SRP_POSE_BYTES,
+        SRP_POSE_MATRICES
     }
 
     public interface RawFrameSink {
@@ -85,6 +98,7 @@ public final class GpuProfiler {
     private static final double AVERAGE_WEIGHT = 0.2D;
     private static final Section[] SECTIONS = Section.values();
     private static final Counter[] COUNTERS = Counter.values();
+    private static final int[] LAST_TOTALS = new int[COUNTERS.length];
     private static final ArrayDeque<Frame> PENDING_FRAMES = new ArrayDeque<>();
     private static final ArrayDeque<Integer> AVAILABLE_QUERIES = new ArrayDeque<>();
     private static final EnumMap<Section, Integer> ACTIVE_QUERIES = new EnumMap<>(Section.class);
@@ -120,6 +134,7 @@ public final class GpuProfiler {
         discardAll();
         AVERAGE_TIMES.clear();
         LAST_COUNTERS.clear();
+        Arrays.fill(LAST_TOTALS, 0);
         hasResults = false;
         GpuProfiler.enabled = enabled;
     }
@@ -203,6 +218,10 @@ public final class GpuProfiler {
         }
     }
 
+    public static void add(Counter counter, int amount) {
+        if (currentFrame != null) currentFrame.counterTotals[counter.ordinal()] += amount;
+    }
+
     public static void count(Counter counter) {
         if (currentFrame != null) {
             currentFrame.counterTotals[counter.ordinal()]++;
@@ -249,6 +268,19 @@ public final class GpuProfiler {
                 + " camera/" + getCount(Counter.SHADOW_BLOCK_ENTITIES) + " shadow");
         lines.add("Entity state batching: resets " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_RESETS)
                 + ", same-renderer hits " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_HITS));
+        lines.add("SRP batches: " + formatTime(Section.SRP) + " ms/frame, "
+                + getCount(Counter.SRP_RENDER_CALLS) + " camera renders, "
+                + getCount(Counter.SRP_BATCH_DRAWS) + " GPU batches, "
+                + getCount(Counter.SRP_BATCH_FALLBACKS) + " fallback roots");
+        lines.add("SRP cache: " + getCount(Counter.SRP_CACHE_BUILDS) + " builds, "
+                + getCount(Counter.SRP_SHARED_MESH_HITS) + " shared meshes, "
+                + getCount(Counter.SRP_POSE_CACHE_HITS) + " unchanged poses");
+        lines.add("SRP bytes/frame: " + getCount(Counter.SRP_GEOMETRY_BYTES) + " geometry, "
+                + getCount(Counter.SRP_POSE_BYTES) + " pose parameters");
+        addTopLine(lines, "SRP fallback reasons", Counter.SRP_BATCH_FALLBACKS);
+        addTopLine(lines, "SRP batch models", Counter.SRP_BATCH_DRAWS);
+        lines.add("SRP uploads: " + getCount(Counter.SRP_PERSISTENT_UPLOADS)
+                + " persistent, " + getCount(Counter.SRP_LEGACY_UPLOADS) + " legacy");
         addTopLine(lines, "Top entities", Counter.ENTITIES);
         addTopLine(lines, "Top shadow entities", Counter.SHADOW_ENTITIES);
         addTopLine(lines, "Top block entities", Counter.BLOCK_ENTITIES);
@@ -282,6 +314,7 @@ public final class GpuProfiler {
                             (previous, current) -> previous + (current - previous) * AVERAGE_WEIGHT);
                 }
 
+                System.arraycopy(frame.counterTotals, 0, LAST_TOTALS, 0, LAST_TOTALS.length);
                 LAST_COUNTERS.clear();
                 frame.idCounters.forEach((counter, values) -> LAST_COUNTERS.put(counter, Map.copyOf(values)));
                 hasResults = true;
@@ -304,11 +337,7 @@ public final class GpuProfiler {
     }
 
     private static int getCount(Counter counter) {
-        Map<String, Integer> values = LAST_COUNTERS.get(counter);
-        if (values == null) {
-            return 0;
-        }
-        return values.values().stream().mapToInt(Integer::intValue).sum();
+        return LAST_TOTALS[counter.ordinal()];
     }
 
     private static void addTopLine(List<String> lines, String label, Counter counter) {

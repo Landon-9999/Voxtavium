@@ -114,6 +114,8 @@ public class SodiumGameOptions {
 
     private void normalize() {
         this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
+        this.advanced.setSrpGpuBatching(this.advanced.isSrpGpuBatchingEnabled());
+        this.advanced.setSrpPersistentUploads(this.advanced.isSrpPersistentUploadsEnabled());
     }
 
     static {
@@ -153,6 +155,13 @@ public class SodiumGameOptions {
         public boolean useEntityShaderStateCache = true;
         public boolean useEntityRenderStateBatching = true;
         public boolean useModelPartTransformOptimizations = false;
+        public boolean useSrpGpuBatching = false;
+        public boolean useSrpRigidCache = false;
+        public boolean useRigidPoseRing = false;
+
+        public boolean useAdditionalSrpModelBatching = false;
+        public boolean useSrpPersistentUploads = true;
+        public boolean useSrpDisplayListTracking = true;
         public boolean useBlockEntityStateCache = true;
         public boolean useParticleCulling = true;
         public boolean useFastParticleRendering = true;
@@ -181,6 +190,25 @@ public class SodiumGameOptions {
         public boolean useShaderHandDepth = true;
         public boolean useSourceShaderAlphaTest = true;
         public boolean useCpuCameraMatrices = false;
+
+        public boolean isSrpGpuBatchingEnabled() {
+            return this.useSrpGpuBatching && this.useSrpRigidCache && this.useAdditionalSrpModelBatching;
+        }
+
+        public void setSrpGpuBatching(boolean enabled) {
+            this.useSrpGpuBatching = enabled;
+            this.useSrpRigidCache = enabled;
+            this.useAdditionalSrpModelBatching = enabled;
+        }
+
+        public boolean isSrpPersistentUploadsEnabled() {
+            return this.useSrpPersistentUploads && this.useRigidPoseRing;
+        }
+
+        public void setSrpPersistentUploads(boolean enabled) {
+            this.useSrpPersistentUploads = enabled;
+            this.useRigidPoseRing = enabled;
+        }
 
         public static int clampCpuRenderAheadLimit(int value) {
             return Math.max(MIN_CPU_RENDER_AHEAD_LIMIT, Math.min(MAX_CPU_RENDER_AHEAD_LIMIT, value));

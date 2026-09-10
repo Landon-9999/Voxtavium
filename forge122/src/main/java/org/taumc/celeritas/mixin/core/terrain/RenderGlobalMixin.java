@@ -51,6 +51,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.render.entity.EntityGatherer;
+import org.taumc.celeritas.impl.render.model.SrpModelSupport;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.joml.Vector3d;
@@ -710,9 +711,16 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                     if (maskShadowPlayerColor) {
                         GlStateManager.colorMask(false, false, false, false);
                     }
+                    boolean profileSrp = !shadowPass && GpuProfiler.isProfiling()
+                            && SrpModelSupport.supportsEntity(entity.getClass());
+                    if (profileSrp) {
+                        GpuProfiler.count(GpuProfiler.Counter.SRP_RENDER_CALLS);
+                        GpuProfiler.start(GpuProfiler.Section.SRP);
+                    }
                     try {
                         this.renderManager.renderEntityStatic(entity, partialTicks, false);
                     } finally {
+                        if (profileSrp) GpuProfiler.finish(GpuProfiler.Section.SRP);
                         if (maskShadowPlayerColor) {
                             GlStateManager.colorMask(true, true, true, true);
                         }
