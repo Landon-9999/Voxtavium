@@ -136,6 +136,13 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
     }
 
     @Override
+    public long getCurrentTick() {
+        WorldClient world = CLIENT.world;
+        return world == null || !CeleritasVintage.options().advanced.useShaderTickUniforms
+                ? 0L : world.getTotalWorldTime();
+    }
+
+    @Override
     public long getDimensionTime(long orElse) {
         return orElse;
     }
