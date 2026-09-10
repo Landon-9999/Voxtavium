@@ -642,7 +642,8 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 && irisEntityPipeline != null
                 && irisEntityPipeline.beginVintageEntityRendering();
         boolean irisEntityFallbackRendering = !irisEntityRendering && irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityFallbackRendering();
-        boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive();
+        boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive()
+                && !CeleritasVintage.options().advanced.useShaderEntitySkylight;
         boolean batchEntityRenderState = CeleritasVintage.options().advanced.useEntityRenderStateBatching;
         this.celeritas$lastBatchedEntityRenderer = null;
         if (!batchEntityRenderState) {
@@ -758,7 +759,8 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         VintageIrisRenderingPipeline irisEntityPipeline = this.celeritas$getVintageIrisPipeline();
         boolean irisEntityRendering = irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityRendering();
         boolean irisEntityFallbackRendering = !irisEntityRendering && irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityFallbackRendering();
-        boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive();
+        boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive()
+                && !CeleritasVintage.options().advanced.useShaderEntitySkylight;
         boolean shadowPass = CommonShadowRenderer.ACTIVE;
         GpuProfiler.Section gpuSection = shadowPass
                 ? GpuProfiler.Section.SHADOW_ENTITIES
