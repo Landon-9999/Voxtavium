@@ -83,6 +83,13 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     private int cameraRegionQueuePeak;
     private CameraRegionResult cameraRegionLastResult = CameraRegionResult.COMPLETE;
 
+    @Override
+    public void uploadChunks() {
+        if (!org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.deferTerrainUploads()) {
+            super.uploadChunks();
+        }
+    }
+
     public VintageRenderSectionManager(RenderPassConfiguration<?> configuration, WorldClient world, int renderDistance, CommandList commandList, int minSection, int maxSection) {
         super(configuration, () -> new VintageChunkBuildContext(world, configuration), ChunkRenderer::new,
                 renderDistance, commandList, minSection, maxSection,

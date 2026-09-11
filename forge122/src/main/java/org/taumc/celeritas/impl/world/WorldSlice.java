@@ -1,5 +1,7 @@
 package org.taumc.celeritas.impl.world;
 
+import org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.PlacementLight;
+import org.taumc.celeritas.impl.shaders.FbpPlacementRenderer;
 import git.jbredwards.fluidlogged_api.api.util.FluidState;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
@@ -162,7 +164,8 @@ public class WorldSlice implements CeleritasBlockAccess {
             }
         }
 
-        return new ChunkRenderContext(origin, sections, volume);
+        return new ChunkRenderContext(origin, sections, volume,
+                FbpPlacementRenderer.snapshotLighting(world, volume));
     }
 
     private boolean hasSkyLight() {
@@ -201,7 +204,15 @@ public class WorldSlice implements CeleritasBlockAccess {
         }
     }
 
+    private Map<BlockPos, PlacementLight> placementLighting = Map.of();
+
+    public IBlockState getPlacementLightingState(BlockPos pos, IBlockState state) {
+        var placement = this.placementLighting.get(pos);
+        return placement != null && placement.dummy() == state.getBlock() ? placement.state() : state;
+    }
+
     public void copyData(ChunkRenderContext context) {
+        this.placementLighting = context.getPlacementLighting();
         this.origin = context.getOrigin();
         this.sections = context.getSections();
         this.volume = context.getVolume();
@@ -233,6 +244,7 @@ public class WorldSlice implements CeleritasBlockAccess {
     }
 
     public void reset() {
+        this.placementLighting = Map.of();
         this.extraClonedSections.clear();
     }
 

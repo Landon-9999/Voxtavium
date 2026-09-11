@@ -53,7 +53,10 @@ public class ParticleManagerMixin {
                                                   float partialTicks, float rotationX, float rotationXZ,
                                                   float rotationZ, float rotationYZ, float rotationXY) {
         Viewport viewport = this.celeritas$particleCullingViewport;
-        if (viewport == null || celeritas$isVisible(viewport, particle)) {
+        if (viewport == null || org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.needsCapture(particle)
+                || particle instanceof org.taumc.celeritas.impl.compat.fbp.VanillaPlacementHandoff.RetainedPlacement placement
+                && placement.celeritas$hasVanillaHandoff()
+                || celeritas$isVisible(viewport, particle)) {
             particle.renderParticle(buffer, entity, partialTicks, rotationX, rotationXZ,
                     rotationZ, rotationYZ, rotationXY);
         }

@@ -119,6 +119,7 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
             RenderDevice.enterManagedCode();
             try {
                 client.renderChunksMany = separatePlayerCulling && renderChunksMany;
+                org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.prepareShadowTerrain(renderer);
                 renderer.getRenderSectionManager().markShadowGraphDirty();
                 renderer.setupShadowTerrain(
                         normalViewport,
@@ -147,6 +148,9 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
             }
 
             this.renderEntityShadows(client, camera);
+            if (this.shouldRenderTerrain && this.pipeline instanceof net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline vintagePipeline) {
+                org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.render(vintagePipeline, false);
+            }
             this.targets.copyPreTranslucentDepth();
 
             RenderDevice.enterManagedCode();
@@ -158,6 +162,9 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                 RenderDevice.exitManagedCode();
             }
 
+            if (this.shouldRenderTranslucent && this.pipeline instanceof net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline vintagePipeline) {
+                org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.render(vintagePipeline, true);
+            }
             generateMipmaps();
             this.pipeline.removePhaseIfNeeded();
             this.compositeRenderer.renderAll();

@@ -76,6 +76,9 @@ public class RenderSection extends AbstractSection {
     private CancellationToken buildCancellationToken = null;
 
     private int lastBuiltFrame = -1;
+    @Getter
+    @Setter
+    private int lastFullBuildFrame = -1;
     private int lastSubmittedFrame = -1;
 
     // Lifetime state

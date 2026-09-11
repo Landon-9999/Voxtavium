@@ -30,9 +30,9 @@ public class MixinParticleManager_Shaders {
     }
 
     @Unique
-    private boolean celeritas$beginParticles() {
+    private boolean celeritas$beginParticles(boolean ordinaryParticles) {
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
-        return pipeline != null && pipeline.beginVintageParticleRendering();
+        return pipeline != null && pipeline.beginVintageParticleRendering(ordinaryParticles);
     }
 
     @Unique
@@ -49,7 +49,7 @@ public class MixinParticleManager_Shaders {
 
     @Inject(method = "renderParticles", at = @At("HEAD"))
     private void celeritas$beginParticleShaderBridge(Entity entityIn, float partialTicks, CallbackInfo ci) {
-        this.celeritas$particlesActive = this.celeritas$beginParticles();
+        this.celeritas$particlesActive = this.celeritas$beginParticles(true);
     }
 
     @Inject(method = "renderParticles", at = @At("RETURN"))
@@ -60,7 +60,7 @@ public class MixinParticleManager_Shaders {
 
     @Inject(method = "renderLitParticles", at = @At("HEAD"))
     private void celeritas$beginLitParticleShaderBridge(Entity entityIn, float partialTicks, CallbackInfo ci) {
-        this.celeritas$litParticlesActive = this.celeritas$beginParticles();
+        this.celeritas$litParticlesActive = this.celeritas$beginParticles(false);
     }
 
     @Inject(method = "renderLitParticles", at = @At("RETURN"))

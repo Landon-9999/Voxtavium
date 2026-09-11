@@ -94,6 +94,8 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_TRANSLUCENT_BLOCK_ENTITIES = ResourceLocationUtil.make("celeritas", "shader_translucent_block_entities");
         public static final ResourceLocation SHADER_FAST_BLOCK_ENTITIES = ResourceLocationUtil.make("celeritas", "shader_fast_block_entities");
         public static final ResourceLocation SHADER_ITEM_GLINT = ResourceLocationUtil.make("celeritas", "shader_item_glint");
+        public static final ResourceLocation SHADER_PARTICLE_PROGRAMS = ResourceLocationUtil.make("celeritas", "shader_particle_programs");
+        public static final ResourceLocation SHADER_FBP_PLACEMENT = ResourceLocationUtil.make("celeritas", "shader_fbp_placement");
         public static final ResourceLocation SHADOW_BEAM_SUPPRESSION = ResourceLocationUtil.make("celeritas", "shadow_beam_suppression");
         public static final ResourceLocation FLAT_OCCLUSION_TRAVERSAL = ResourceLocationUtil.make("celeritas", "flat_occlusion_traversal");
         public static final ResourceLocation OPTIMIZED_TERRAIN_BATCHING = ResourceLocationUtil.make("celeritas", "optimized_terrain_batching");
@@ -113,6 +115,7 @@ public final class StandardOptions {
         public static final ResourceLocation SPAWNER_PREVIEW_DISTANCE = ResourceLocationUtil.make("celeritas", "spawner_preview_distance");
         public static final ResourceLocation SPAWNER_PREVIEW_GLINT = ResourceLocationUtil.make("celeritas", "spawner_preview_glint");
         public static final ResourceLocation SIGN_TEXT_CACHE = ResourceLocationUtil.make("celeritas", "sign_text_cache");
+        public static final ResourceLocation FBP_PLACEMENT_LIGHTING = ResourceLocationUtil.make("celeritas", "fbp_placement_lighting");
         public static final ResourceLocation PARTICLE_CULLING = ResourceLocationUtil.make("celeritas", "particle_culling");
         public static final ResourceLocation FAST_PARTICLE_RENDERING = ResourceLocationUtil.make("celeritas", "fast_particle_rendering");
         public static final ResourceLocation PARTICLE_LIGHT_CACHE = ResourceLocationUtil.make("celeritas", "particle_light_cache");

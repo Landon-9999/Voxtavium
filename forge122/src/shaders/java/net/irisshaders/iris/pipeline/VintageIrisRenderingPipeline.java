@@ -39,6 +39,9 @@ import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.block.state.IBlockState;
+import org.taumc.celeritas.impl.shaders.FbpPlacementRenderer;
+import java.nio.FloatBuffer;
+import org.lwjgl.BufferUtils;
 import net.minecraft.tileentity.TileEntityEndPortal;
 import net.minecraft.client.shader.Framebuffer;
 import net.minecraftforge.client.MinecraftForgeClient;
@@ -221,6 +224,13 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     @Nullable
     private Program vintageParticleCompatProgram;
+    private VintageStageProgram vintageTranslucentParticleProgram;
+    private VintageStageProgram vintageActiveParticleProgram;
+    private VintageStageProgram vintageFbpPlacementProgram;
+    private int vintageFbpOpaqueFrame = -1;
+    private VintageStageProgram vintageFbpTranslucentPlacementProgram;
+    private VintageStageProgram vintageFbpShadowPlacementProgram;
+    private boolean vintageParticleBatchBridgeLogged;
     @Nullable
     private GlFramebuffer vintageParticleCompatFramebufferBeforeTranslucent;
     @Nullable
@@ -297,6 +307,16 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.createVintageShadowProgram(ProgramId.ShadowBlock);
         this.createVintageShadowProgram(ProgramId.ShadowBlock, true);
         this.createVintageParticleCompatibilityProgram();
+        this.vintageFbpPlacementProgram = this.celeritas$createVintageStageProgram(
+                ProgramId.Block, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA, false, true);
+        this.vintageFbpTranslucentPlacementProgram = this.celeritas$createVintageStageProgram(
+                ProgramId.BlockTrans, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA, false, true);
+        if (this.shadowRenderTargets != null) {
+            this.vintageFbpShadowPlacementProgram = this.celeritas$createVintageStageProgram(
+                    ProgramId.ShadowBlock, FogMode.OFF, true, true, AlphaTests.ONE_TENTH_ALPHA, false, true);
+        }
+        this.vintageTranslucentParticleProgram = this.celeritas$createVintageStageProgram(
+                ProgramId.ParticlesTrans, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA);
         if (CeleritasVintage.options().advanced.useShaderHandDepth) {
             this.vintageHandSolidProgram = this.celeritas$createVintageStageProgram(
                     ProgramId.Hand, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA);
@@ -370,6 +390,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     @Nullable
     private VintageStageProgram celeritas$createVintageStageProgram(ProgramId programId, FogMode fogMode,
             boolean hasTexture, boolean hasLightmap, AlphaTest fallbackAlpha, boolean fastBlockEntities) {
+        return this.celeritas$createVintageStageProgram(programId, fogMode, hasTexture, hasLightmap, fallbackAlpha, fastBlockEntities, false);
+    }
+
+    @Nullable
+    private VintageStageProgram celeritas$createVintageStageProgram(ProgramId programId, FogMode fogMode,
+            boolean hasTexture, boolean hasLightmap, AlphaTest fallbackAlpha, boolean fastBlockEntities, boolean placement) {
         ProgramSource source = this.resolver.resolve(programId).orElse(null);
         if (source == null || !source.isValid()) {
             return null;
@@ -395,25 +421,34 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                         FastBlockEntityShaderPatcher.Stage.GEOMETRY, true);
             }
             ProgramBuilder builder = ProgramBuilder.begin(
-                    source.getName() + (fastBlockEntities ? "_celeritas_fast_block" : ""),
+                    source.getName() + (placement ? "_celeritas_fbp_placement" : fastBlockEntities ? "_celeritas_fast_block" : ""),
                     vertexSource,
                     geometrySource,
                     fragmentSource,
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
 
+            if (placement) {
+                builder.bindAttributeLocation(10, "mc_Entity");
+                builder.bindAttributeLocation(11, "mc_midTexCoord");
+                builder.bindAttributeLocation(12, "at_tangent");
+            }
+
             CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, fogMode);
             this.customUniforms.assignTo(builder);
             this.addGbufferOrShadowSamplers(builder, builder,
-                    () -> this.isBeforeTranslucent ? this.flippedAfterPrepare : this.flippedAfterTranslucent,
-                    false, hasTexture, hasLightmap, false);
+                    () -> programId == ProgramId.ShadowBlock ? ImmutableSet.of()
+                            : this.isBeforeTranslucent ? this.flippedAfterPrepare : this.flippedAfterTranslucent,
+                    programId == ProgramId.ShadowBlock, hasTexture, hasLightmap, false);
 
             program = builder.build();
             this.customUniforms.mapholderToPass(builder, program);
             int[] drawBuffers = this.celeritas$drawBuffersOrDefault(source);
             return new VintageStageProgram(
                     program,
-                    this.renderTargets.createGbufferFramebuffer(this.flippedAfterPrepare, drawBuffers),
-                    this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers),
+                    programId == ProgramId.ShadowBlock ? this.shadowRenderTargets.createShadowFramebuffer(ImmutableSet.of(), drawBuffers)
+                            : this.renderTargets.createGbufferFramebuffer(this.flippedAfterPrepare, drawBuffers),
+                    programId == ProgramId.ShadowBlock ? this.shadowRenderTargets.createShadowFramebuffer(ImmutableSet.of(), drawBuffers)
+                            : this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers),
                     source.getDirectives().getBlendModeOverride().orElse(programId.getBlendModeOverride()),
                     this.celeritas$createBufferBlendOverrides(source));
         } catch (RuntimeException e) {
@@ -2011,6 +2046,127 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     public boolean beginVintageParticleRendering() {
+        return this.beginVintageParticleRendering(false);
+    }
+
+    public boolean supportsFbpPlacement() {
+        return CeleritasVintage.options().advanced.useShaderFbpPlacement
+                && this.vintageFbpPlacementProgram != null
+                && this.vintageFbpTranslucentPlacementProgram != null
+                && (this.shadowRenderTargets == null || this.vintageFbpShadowPlacementProgram != null);
+    }
+
+    public void renderFbpPlacement(IBlockState state, boolean translucent, Runnable draw) {
+        boolean shadow = CommonShadowRenderer.ACTIVE;
+        VintageStageProgram stage = shadow ? this.vintageFbpShadowPlacementProgram
+                : translucent ? this.vintageFbpTranslucentPlacementProgram : this.vintageFbpPlacementProgram;
+        WorldRenderingPhase previousPhase = this.getPhase();
+        int previousId = CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
+        boolean alphaLocked = VintageAlphaTestStorage.isLocked();
+        Program program = stage.program;
+        int entityAttribute = GL20.glGetAttribLocation(program.getProgramId(), "mc_Entity");
+        FloatBuffer previousEntityAttribute = null;
+        boolean entityArrayEnabled = entityAttribute >= 0 && GL20.glGetVertexAttribi(entityAttribute, GL20.GL_VERTEX_ATTRIB_ARRAY_ENABLED) != 0;
+        if (entityAttribute >= 0) {
+            GL20.glDisableVertexAttribArray(entityAttribute);
+            previousEntityAttribute = BufferUtils.createFloatBuffer(4);
+            GL20.glGetVertexAttribfv(entityAttribute, GL20.GL_CURRENT_VERTEX_ATTRIB, previousEntityAttribute);
+            GL20.glVertexAttrib4f(entityAttribute, VintageWorldRenderingSettings.INSTANCE.getBlockStateIds().getInt(state), 0, 0, 0);
+        }
+        CapturedRenderingState.INSTANCE.setCurrentBlockEntity(Math.max(0,
+                VintageWorldRenderingSettings.INSTANCE.getBlockStateIds().getInt(state)));
+        try {
+            this.removePhaseIfNeeded();
+            this.setPhase(WorldRenderingPhase.BLOCK_ENTITIES);
+            GbufferPrograms.runPhaseChangeNotifier();
+            GbufferPrograms.runFallbackBlockEntityListener();
+            this.celeritas$applySourceAlphaTestOverride();
+            if (shadow) {
+                stage.framebufferBeforeTranslucent.bind();
+                this.celeritas$applyBlendOverrides(stage.blendOverride, stage.bufferBlendOverrides);
+                stage.program.use();
+                this.customUniforms.push(stage.program);
+            } else {
+                this.celeritas$bindVintageStage(stage, WorldRenderingPhase.BLOCK_ENTITIES);
+            }
+            this.bindVintageEntityLightmap();
+            draw.run();
+        } finally {
+            if (previousEntityAttribute != null) {
+                GL20.glVertexAttrib4f(entityAttribute, previousEntityAttribute.get(0), previousEntityAttribute.get(1),
+                        previousEntityAttribute.get(2), previousEntityAttribute.get(3));
+                if (entityArrayEnabled) GL20.glEnableVertexAttribArray(entityAttribute);
+            }
+            Program.unbind();
+            if (shadow) {
+                this.celeritas$restoreBlendOverrides(stage.blendOverride, stage.bufferBlendOverrides);
+                this.bindDefaultShadow();
+            } else {
+                this.celeritas$restoreBlendOverrides(stage.blendOverride, stage.bufferBlendOverrides);
+                this.bindDefault();
+            }
+            if (alphaLocked) {
+                VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityShaderStateCache);
+            } else {
+                VintageAlphaTestStorage.restore();
+            }
+            CapturedRenderingState.INSTANCE.setCurrentBlockEntity(previousId);
+            this.setPhase(previousPhase);
+            GbufferPrograms.runFallbackBlockEntityListener();
+            GbufferPrograms.runPhaseChangeNotifier();
+        }
+    }
+
+    private void renderOpaqueFbpPlacements() {
+        int frame = net.irisshaders.iris.uniforms.SystemTimeUniforms.COUNTER.getAsInt();
+        if (this.isBeforeTranslucent && this.vintageFbpOpaqueFrame != frame) {
+            this.vintageFbpOpaqueFrame = frame;
+            FbpPlacementRenderer.render(this, false);
+        }
+    }
+
+    @Override
+    public void beginHand() {
+        this.renderOpaqueFbpPlacements();
+        super.beginHand();
+    }
+
+    @Override
+    public void beginTranslucents() {
+        if (this.isBeforeTranslucent) {
+            this.renderOpaqueFbpPlacements();
+            super.beginTranslucents();
+            FbpPlacementRenderer.render(this, true);
+        }
+    }
+
+    public boolean beginVintageParticleBatchRendering() {
+        if (!this.isRenderingWorld || CommonShadowRenderer.ACTIVE
+                || !CeleritasVintage.options().advanced.useShaderParticlePrograms
+                || this.vintageActiveParticleProgram != null || this.vintageParticleCompatRenderingActive) {
+            return false;
+        }
+
+        boolean active = this.beginVintageParticleRendering(true);
+        if (active && !this.vintageParticleBatchBridgeLogged) {
+            IRIS_LOGGER.info("Using the {} shader for deferred particle batch draws.",
+                    this.vintageActiveParticleProgram != null ? "shader pack particle" : "legacy compatibility particle");
+            this.vintageParticleBatchBridgeLogged = true;
+        }
+        return active;
+    }
+
+    public boolean beginVintageParticleRendering(boolean ordinaryParticles) {
+        if (ordinaryParticles && !this.isBeforeTranslucent
+                && CeleritasVintage.options().advanced.useShaderParticlePrograms
+                && this.vintageTranslucentParticleProgram != null) {
+            this.removePhaseIfNeeded();
+            if (this.celeritas$bindVintageStage(this.vintageTranslucentParticleProgram, WorldRenderingPhase.PARTICLES)) {
+                this.vintageActiveParticleProgram = this.vintageTranslucentParticleProgram;
+                return true;
+            }
+        }
+
         if (this.vintageParticleCompatProgram == null) {
             return false;
         }
@@ -2035,6 +2191,15 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     public void endVintageParticleRendering() {
+        if (this.vintageActiveParticleProgram != null) {
+            this.celeritas$unbindVintageStage(this.vintageActiveParticleProgram);
+            this.vintageActiveParticleProgram = null;
+            this.setPhase(WorldRenderingPhase.NONE);
+            GbufferPrograms.runPhaseChangeNotifier();
+            this.bindDefault();
+            return;
+        }
+
         if (!this.vintageParticleCompatRenderingActive) {
             return;
         }
@@ -2273,6 +2438,17 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             return;
         }
 
+        if (this.vintageActiveParticleProgram != null) {
+            VintageStageProgram stage = this.vintageActiveParticleProgram;
+            GlFramebuffer framebuffer = this.isBeforeTranslucent
+                    ? stage.framebufferBeforeTranslucent : stage.framebufferAfterTranslucent;
+            framebuffer.bind();
+            stage.program.use();
+            this.bindVintageEntityLightmap();
+            this.customUniforms.push(stage.program);
+            return;
+        }
+
         if (this.vintageParticleCompatRenderingActive) {
             GlFramebuffer framebuffer = this.isBeforeTranslucent
                     ? this.vintageParticleCompatFramebufferBeforeTranslucent
@@ -2398,6 +2574,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     @Override
     public void destroy() {
+        FbpPlacementRenderer.clear();
         this.celeritas$deleteVintageStage(this.vintageSkyBasicProgram);
         this.celeritas$deleteVintageStage(this.vintageSkyTexturedProgram);
         this.celeritas$deleteVintageStage(this.vintageCloudProgram);
@@ -2422,6 +2599,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         }
         this.celeritas$deleteVintageStage(this.vintageBeaconBeamProgram);
         this.celeritas$deleteVintageStage(this.vintageItemGlintProgram);
+        this.celeritas$deleteVintageStage(this.vintageTranslucentParticleProgram);
+        this.celeritas$deleteVintageStage(this.vintageFbpPlacementProgram);
+        this.celeritas$deleteVintageStage(this.vintageFbpTranslucentPlacementProgram);
+        this.celeritas$deleteVintageStage(this.vintageFbpShadowPlacementProgram);
         this.vintageSkyBasicProgram = null;
         this.vintageSkyTexturedProgram = null;
         this.vintageCloudProgram = null;
@@ -2434,6 +2615,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.vintageTranslucentBlockEntityProgram = null;
         this.vintageBeaconBeamProgram = null;
         this.vintageItemGlintProgram = null;
+        this.vintageTranslucentParticleProgram = null;
+        this.vintageFbpPlacementProgram = null;
+        this.vintageFbpTranslucentPlacementProgram = null;
+        this.vintageFbpShadowPlacementProgram = null;
+        this.vintageActiveParticleProgram = null;
         this.vintageSourceBlockEntityPrograms.clear();
 
         if (this.vintageEntityProgram != null) {

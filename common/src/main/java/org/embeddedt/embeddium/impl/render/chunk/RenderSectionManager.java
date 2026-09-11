@@ -610,6 +610,7 @@ public abstract class RenderSectionManager {
         for (var holder : filtered) {
             var result = holder.output();
             if (result instanceof ChunkBuildOutput buildResult && !buildResult.isIndexOnlyUpload()) {
+                result.render.setLastFullBuildFrame(result.buildTime);
                 boolean changed = this.updateSectionInfo(result.render, buildResult.info);
 
                 if (changed) {
@@ -1000,7 +1001,7 @@ public abstract class RenderSectionManager {
         return this.renderDistance * 16.0f;
     }
 
-    private RenderSection getRenderSection(int x, int y, int z) {
+    public RenderSection getRenderSection(int x, int y, int z) {
         return this.sectionByPosition.get(PositionUtil.packSection(x, y, z));
     }
 

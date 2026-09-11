@@ -84,6 +84,10 @@ celeritas.options.shader_translucent_block_entities.name=Shaderpack Translucent 
 celeritas.options.shader_translucent_block_entities.tooltip=Uses gbuffers_block_translucent for block entities in Forge's translucent render pass. Requires Shaderpack Block Entity Programs; FastTESR batches also require Shaderpack FastTESR Batches. Disable to use gbuffers_block in both passes. Shadows, beacon beams, and item glint keep their existing routes.
 celeritas.options.shader_fast_block_entities.name=Shaderpack FastTESR Batches
 celeritas.options.shader_item_glint.name=Shaderpack Item Glint
+celeritas.options.shader_particle_programs.name=Shaderpack Particle Programs
+celeritas.options.shader_fbp_placement.name=Shaderpack FBP Placement
+celeritas.options.shader_fbp_placement.tooltip=Preserves lighting during FBP placement animations, renders their models and shadows from the same captured pose, and waits for terrain uploads before removing them. Adds one frame of animation delay. Disable to restore FBP's previous placement rendering.
+celeritas.options.shader_particle_programs.tooltip=Uses the shader pack's particle program for ordinary particles and Fancier Block Particles batches drawn after deferred lighting. Disable to restore the previous rendering path. Pickup animations keep their existing renderer.
 celeritas.options.shader_item_glint.tooltip=Uses gbuffers_armor_glint for enchanted items held in first or third person and dropped in the world. Restores the hand or entity shader afterward. Disable to restore the previous item-glint route. Block-entity item glint remains controlled by Shaderpack Block Entity Programs. Inventory icons, worn armor, and shadows are unchanged.
 celeritas.options.shader_fast_block_entities.tooltip=Uses shaderpack block and shadow programs for batched modded block entities, with per-vertex block IDs. Keeps Forge's vertex format and shared draws. Main-view rendering also requires Shaderpack Block Entity Programs. Disable to restore the previous batch rendering path.
 celeritas.options.shader_block_entity_programs.tooltip=Uses the shaderpack's block-entity program in the main view. Batched FastTESRs also require Shaderpack FastTESR Batches. Disable to restore the generated compatibility shader if blocks render incorrectly. Shadows and the existing portal/gateway surface adapter are unchanged.
@@ -219,3 +223,6 @@ sodium.console.pojav_launcher=PojavLauncher is not supported when using Celerita
 sodium.console.core_shaders_error=The following resource packs are incompatible with Celeritas:
 sodium.console.core_shaders_warn=The following resource packs may be incompatible with Celeritas:
 sodium.console.core_shaders_info=Check the game log for detailed information.
+
+celeritas.options.fbp_placement_lighting.name=FBP Placement Lighting
+celeritas.options.fbp_placement_lighting.tooltip=Uses smooth color interpolation, respects smooth lighting, and keeps the final FBP placement model visible until terrain is ready without shaderpacks. Disable to restore FBP's original rendering.
