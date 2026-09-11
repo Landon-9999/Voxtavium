@@ -263,6 +263,9 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
             return null;
         }
 
+        if (this.currentViewport.getFrustum() instanceof org.taumc.celeritas.impl.render.frustum.JomlFrustumAdapter adapter) {
+            return adapter.getParticleViewport();
+        }
         return this.currentViewport;
     }
 

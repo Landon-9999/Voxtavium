@@ -29,7 +29,7 @@ public class FrustumMixin implements ViewportProvider {
     @Override
     public Viewport sodium$createViewport() {
         var frustum = ((IClippingHelper)clippingHelper).celeritas$getJomlFrustum();
-        return new Viewport(new JomlFrustumAdapter(frustum),
+        return new Viewport(new JomlFrustumAdapter(frustum, this.x, this.y, this.z),
                 new org.joml.Vector3d(this.x, this.y, this.z).add(CameraHelper.getThirdPersonOffset()));
     }
 }
