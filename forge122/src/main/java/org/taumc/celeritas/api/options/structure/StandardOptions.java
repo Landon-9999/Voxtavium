@@ -54,6 +54,7 @@ public final class StandardOptions {
         public static final ResourceLocation SMOOTH_SKY = ResourceLocationUtil.make("celeritas", "smooth_sky");
         public static final ResourceLocation FAST_CLOUD_CACHE = ResourceLocationUtil.make("celeritas", "fast_cloud_cache");
         public static final ResourceLocation DETECT_SHADER_CLOUDS = ResourceLocationUtil.make("celeritas", "detect_shader_clouds");
+        public static final ResourceLocation PRESERVE_MODDED_FLUID_MATERIALS = ResourceLocationUtil.make("celeritas", "preserve_modded_fluid_materials");
         public static final ResourceLocation PROVIDER_SHADER_DIMENSIONS = ResourceLocationUtil.make("celeritas", "provider_shader_dimensions");
         public static final ResourceLocation SHADOW_FALLBACK_FRAMEBUFFER = ResourceLocationUtil.make("celeritas", "shadow_fallback_framebuffer");
         public static final ResourceLocation UNDERNEATH_SHADERS = ResourceLocationUtil.make("celeritas", "underneath_shaders");

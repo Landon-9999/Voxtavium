@@ -25,6 +25,9 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.IFluidBlock;
 import org.embeddedt.embeddium.impl.model.quad.properties.ModelQuadFacing;
 import org.embeddedt.embeddium.impl.render.chunk.RenderPassConfiguration;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkBuildBuffers;
@@ -276,6 +279,13 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     }
 
     private static int shaderFluidFallbackId(IBlockState state, Object2IntMap<IBlockState> mappedBlockIds) {
+        if (CeleritasVintage.options().quality.preserveModdedFluidMaterials
+                && state.getBlock() instanceof IFluidBlock fluidBlock) {
+            Fluid fluid = fluidBlock.getFluid();
+            if (fluid != FluidRegistry.WATER && fluid != FluidRegistry.LAVA) {
+                return genericMaterialFallbackId();
+            }
+        }
         net.minecraft.block.material.Material material = state.getMaterial();
         if (material == net.minecraft.block.material.Material.WATER) {
             return mappedIdForBlocks(mappedBlockIds, Blocks.WATER, Blocks.FLOWING_WATER);
