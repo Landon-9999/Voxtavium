@@ -231,3 +231,6 @@ celeritas.options.provider_shader_dimensions.name=Provider-Based Shader Dimensio
 celeritas.options.provider_shader_dimensions.tooltip=Honors explicit pack dimension mappings, then selects shaders from the Forge provider's sky behavior. Other custom dimensions retain their own shader ID. Disable to use the legacy Overworld fallback. Underneath has a separate Nether option.
 celeritas.options.underneath_shaders.name=Nether Shaders for Underneath
 celeritas.options.underneath_shaders.tooltip=Uses the pack's Nether shaders for the dimension type named Underneath, including Nether fog and lighting. Explicit pack mappings take priority when Provider-Based Shader Dimensions is enabled. Disable to use normal dimension selection.
+
+celeritas.options.shadow_fallback_framebuffer.name=Shadow Fallback Framebuffer
+celeritas.options.shadow_fallback_framebuffer.tooltip=Keeps terrain shadow draws in the shadow framebuffer when a pack omits its shadow program. Prevents shadow geometry from appearing over the main view. Disable to restore the previous binding behavior.

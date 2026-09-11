@@ -1,7 +1,11 @@
 package org.taumc.celeritas.mixin.shaders;
 
 import net.irisshaders.iris.compat.sodium.impl.shader_overrides.IrisChunkProgramOverrides;
+import net.irisshaders.iris.compat.sodium.impl.shader_overrides.IrisChunkShaderInterface;
+import net.irisshaders.iris.compat.sodium.impl.shader_overrides.IrisTerrainPass;
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
+import org.taumc.celeritas.CeleritasVintage;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
 import org.embeddedt.embeddium.impl.gl.shader.GlProgram;
@@ -9,6 +13,7 @@ import org.embeddedt.embeddium.impl.render.chunk.RenderPassConfiguration;
 import org.embeddedt.embeddium.impl.render.chunk.ShaderChunkRenderer;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderInterface;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderOptions;
+import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -31,6 +36,9 @@ public abstract class MixinShaderChunkRenderer {
     @Final
     protected RenderPassConfiguration<?> renderPassConfiguration;
 
+    @Shadow
+    protected GlProgram<ChunkShaderInterface> activeProgram;
+
     @Unique
     private IrisChunkProgramOverrides iris$chunkProgramOverrides;
 
@@ -50,6 +58,29 @@ public abstract class MixinShaderChunkRenderer {
 
         if (override != null) {
             cir.setReturnValue(override);
+        }
+    }
+
+    @Inject(method = "begin", at = @At("RETURN"))
+    private void celeritas$bindFallbackShadowTarget(TerrainRenderPass pass, CallbackInfo ci) {
+        if (!CeleritasVintage.options().advanced.useShadowFallbackFramebuffer
+                || !ShadowRenderingState.areShadowsCurrentlyBeingRendered()
+                || this.activeProgram == null
+                || this.activeProgram.getInterface() instanceof IrisChunkShaderInterface) {
+            return;
+        }
+
+        var worldPipeline = IrisCommon.getPipelineManager().getPipelineNullable();
+        var terrainPipeline = worldPipeline == null ? null : worldPipeline.getSodiumTerrainPipeline();
+        if (terrainPipeline == null) {
+            return;
+        }
+
+        IrisTerrainPass shadowPass = pass.isReverseOrder() ? IrisTerrainPass.SHADOW_TRANSLUCENT
+                : pass.supportsFragmentDiscard() ? IrisTerrainPass.SHADOW_CUTOUT : IrisTerrainPass.SHADOW;
+        var framebuffer = terrainPipeline.getPassInfo(shadowPass).framebuffer();
+        if (framebuffer != null) {
+            framebuffer.bind();
         }
     }
 

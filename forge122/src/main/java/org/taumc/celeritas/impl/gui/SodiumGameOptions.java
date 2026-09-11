@@ -178,6 +178,7 @@ public class SodiumGameOptions {
         public boolean useParticleLightCache = true;
         public boolean enablePbrTerrainTextures = true;
         public boolean useShadowFrustumCache = true;
+        public boolean useShadowFallbackFramebuffer = true;
         public boolean useRenderedCameraShadowOrigins = true;
         public boolean useRenderedCameraMatrixNormalization = true;
         public boolean useShadowCameraSnapping = true;
