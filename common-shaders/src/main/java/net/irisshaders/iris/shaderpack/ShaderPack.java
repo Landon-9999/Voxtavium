@@ -516,6 +516,10 @@ public class ShaderPack {
 		}
 	}
 
+    public boolean hasDimensionMapping(NamespacedId dimension) {
+        return dimensionMap.containsKey(dimension);
+    }
+
 	public ProgramSet getProgramSet(NamespacedId dimension) {
 		ProgramSetInterface overrides;
 

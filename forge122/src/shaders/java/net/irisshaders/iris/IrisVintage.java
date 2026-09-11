@@ -24,7 +24,9 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.WorldProviderEnd;
 import org.taumc.celeritas.CeleritasShaderVersionService;
+import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.lwjgl.BufferUtils;
@@ -379,17 +381,41 @@ public class IrisVintage implements CeleritasShaderVersionService {
 
     public static NamespacedId getDimensionId(WorldClient world) {
         if (world == null) {
-            return DimensionId.OVERWORLD;
+            return IrisCommon.lastDimension == null ? DimensionId.OVERWORLD : IrisCommon.lastDimension;
         }
 
         int dimension = world.provider.getDimension();
-        if (dimension == -1) {
+        NamespacedId dimensionId;
+        String typeName = world.provider.getDimensionType().getName().toLowerCase(Locale.ROOT);
+        if (dimension == 0) {
+            dimensionId = DimensionId.OVERWORLD;
+        } else if (dimension == -1) {
+            dimensionId = DimensionId.NETHER;
+        } else if (dimension == 1) {
+            dimensionId = DimensionId.END;
+        } else {
+            String name = typeName.replaceAll("[^a-z0-9_./:-]", "_");
+            dimensionId = name.contains(":") ? new NamespacedId(name) : new NamespacedId("forge", name);
+        }
+
+        var quality = CeleritasVintage.options().quality;
+        if (quality.useProviderShaderDimensions && IrisCommon.getCurrentPack()
+                .map(pack -> pack.hasDimensionMapping(dimensionId)).orElse(false)) {
+            return dimensionId;
+        }
+        if (dimension == 0 || dimension == -1 || dimension == 1) {
+            return dimensionId;
+        }
+        if (quality.useNetherShadersForUnderneath && typeName.equals("underneath")) {
             return DimensionId.NETHER;
         }
-        if (dimension == 1) {
+        if (!quality.useProviderShaderDimensions) {
+            return DimensionId.OVERWORLD;
+        }
+        if (world.provider instanceof WorldProviderEnd) {
             return DimensionId.END;
         }
-        return DimensionId.OVERWORLD;
+        return world.provider.isSurfaceWorld() ? DimensionId.OVERWORLD : dimensionId;
     }
 
     @Override

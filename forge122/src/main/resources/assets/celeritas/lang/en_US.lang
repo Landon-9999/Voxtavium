@@ -226,3 +226,8 @@ sodium.console.core_shaders_info=Check the game log for detailed information.
 
 celeritas.options.fbp_placement_lighting.name=FBP Placement Lighting
 celeritas.options.fbp_placement_lighting.tooltip=Uses smooth color interpolation, respects smooth lighting, and keeps the final FBP placement model visible until terrain is ready without shaderpacks. Disable to restore FBP's original rendering.
+
+celeritas.options.provider_shader_dimensions.name=Provider-Based Shader Dimensions
+celeritas.options.provider_shader_dimensions.tooltip=Honors explicit pack dimension mappings, then selects shaders from the Forge provider's sky behavior. Other custom dimensions retain their own shader ID. Disable to use the legacy Overworld fallback. Underneath has a separate Nether option.
+celeritas.options.underneath_shaders.name=Nether Shaders for Underneath
+celeritas.options.underneath_shaders.tooltip=Uses the pack's Nether shaders for the dimension type named Underneath, including Nether fog and lighting. Explicit pack mappings take priority when Provider-Based Shader Dimensions is enabled. Disable to use normal dimension selection.

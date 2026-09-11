@@ -238,6 +238,9 @@ public class SodiumGameOptions {
         public boolean useSmoothSky;
         public boolean useFastCloudCache;
         public boolean detectShaderClouds;
+        public boolean useProviderShaderDimensions = true;
+        @SerializedName(value = "use_nether_shaders_for_underneath", alternate = {"use_nether_shaders_for_no_sky_dimensions"})
+        public boolean useNetherShadersForUnderneath = true;
 
         public QualitySettings() {
             this.weatherQuality = SodiumGameOptions.GraphicsQuality.DEFAULT;

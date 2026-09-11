@@ -63,18 +63,18 @@ public class IrisChunkProgramOverrides {
             }
         }
 
-        BlendModeOverride blendOverride = pipeline.getPassInfo(pass).blendModeOverride();
-        List<BufferBlendOverride> bufferOverrides = pipeline.getPassInfo(pass).bufferOverrides();
-        float alpha = pipeline.getPassInfo(pass).alphaTest()
-                .orElseThrow(() -> new IllegalStateException("Expected alpha test to be available"))
-                .reference();
-
         if (createdShaders.get(ShaderType.VERTEX) == null || createdShaders.get(ShaderType.FRAGMENT) == null) {
             createdShaders.values().forEach(GlShader::delete);
             return null;
         }
 
         try {
+            BlendModeOverride blendOverride = pipeline.getPassInfo(pass).blendModeOverride();
+            List<BufferBlendOverride> bufferOverrides = pipeline.getPassInfo(pass).bufferOverrides();
+            float alpha = pipeline.getPassInfo(pass).alphaTest()
+                    .orElseThrow(() -> new IllegalStateException("Expected alpha test to be available"))
+                    .reference();
+
             GlProgram.Builder builder = GlProgram.builder("iris:sodium_chunk_shader_for_" + pass.getName());
             createdShaders.values().forEach(builder::attachShader);
 
