@@ -17,6 +17,7 @@ public abstract class MultiDrawBatch {
     protected int size;
 
     protected int maxElementCount;
+    protected int totalElementCount;
 
     protected MultiDrawBatch(int capacity) {
         // Always allow room for one extra command, to allow branchless tricks
@@ -34,6 +35,11 @@ public abstract class MultiDrawBatch {
     public void clear() {
         this.size = 0;
         this.maxElementCount = 0;
+        this.totalElementCount = 0;
+    }
+
+    public final int getTotalElementCount() {
+        return this.totalElementCount;
     }
 
     public abstract void delete();

@@ -12,6 +12,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
+import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
 import org.embeddedt.embeddium.impl.render.ShaderModBridge;
@@ -549,6 +551,23 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         @Override
         protected boolean useOptimizedTerrainBatching() {
             return CeleritasVintage.options().advanced.useOptimizedTerrainBatching;
+        }
+
+        @Override
+        protected void recordTerrainSubmission(TerrainRenderPass pass, int elementCount) {
+            if (!GpuProfiler.isProfiling()) {
+                return;
+            }
+            boolean shadow = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
+            GpuProfiler.Counter counter;
+            if (pass.isReverseOrder()) {
+                counter = shadow ? GpuProfiler.Counter.SHADOW_TRANSLUCENT_TRIANGLES : GpuProfiler.Counter.TERRAIN_TRANSLUCENT_TRIANGLES;
+            } else if (pass.supportsFragmentDiscard()) {
+                counter = shadow ? GpuProfiler.Counter.SHADOW_CUTOUT_TRIANGLES : GpuProfiler.Counter.TERRAIN_CUTOUT_TRIANGLES;
+            } else {
+                counter = shadow ? GpuProfiler.Counter.SHADOW_SOLID_TRIANGLES : GpuProfiler.Counter.TERRAIN_SOLID_TRIANGLES;
+            }
+            GpuProfiler.add(counter, elementCount / 3);
         }
 
         @Override

@@ -61,6 +61,7 @@ public final class IndirectMultiDrawBatch extends MultiDrawBatch {
 
         // Safe to apply unconditionally: an empty command cannot raise the maximum.
         this.maxElementCount = Math.max(this.maxElementCount, elementCount);
+        this.totalElementCount += elementCount;
     }
 
     @Override
@@ -70,6 +71,7 @@ public final class IndirectMultiDrawBatch extends MultiDrawBatch {
 
         LWJGL.memPutInt(countPointer, mergedCount);
         this.maxElementCount = Math.max(this.maxElementCount, mergedCount);
+        this.totalElementCount += additionalElementCount;
     }
 
     @Override

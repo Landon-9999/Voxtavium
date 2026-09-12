@@ -96,7 +96,15 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
      * Performs a render pass for the given {@link BlockRenderLayer} and draws all visible chunks for it.
      */
     public void drawChunkLayer(BlockRenderLayer renderLayer, double x, double y, double z) {
-        super.drawChunkLayer(renderLayer, x, y, z);
+        GpuProfiler.Section section = CommonShadowRenderer.ACTIVE
+                ? GpuProfiler.Section.SHADOW_TERRAIN
+                : GpuProfiler.Section.TERRAIN;
+        GpuProfiler.start(section);
+        try {
+            super.drawChunkLayer(renderLayer, x, y, z);
+        } finally {
+            GpuProfiler.finish(section);
+        }
 
         GlStateManager.resetColor();
     }

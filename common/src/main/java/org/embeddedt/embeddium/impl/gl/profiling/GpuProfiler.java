@@ -53,7 +53,13 @@ public final class GpuProfiler {
         SRP_POSE_CACHE_HITS,
         SRP_GEOMETRY_BYTES,
         SRP_POSE_BYTES,
-        SRP_POSE_MATRICES
+        SRP_POSE_MATRICES,
+        TERRAIN_SOLID_TRIANGLES,
+        TERRAIN_CUTOUT_TRIANGLES,
+        TERRAIN_TRANSLUCENT_TRIANGLES,
+        SHADOW_SOLID_TRIANGLES,
+        SHADOW_CUTOUT_TRIANGLES,
+        SHADOW_TRANSLUCENT_TRIANGLES
     }
 
     public interface RawFrameSink {
@@ -266,6 +272,10 @@ public final class GpuProfiler {
                 + " camera/" + getCount(Counter.SHADOW_ENTITIES) + " shadow"
                 + ", block entities " + getCount(Counter.BLOCK_ENTITIES)
                 + " camera/" + getCount(Counter.SHADOW_BLOCK_ENTITIES) + " shadow");
+        addTriangleLine(lines, "Camera terrain input tris", Counter.TERRAIN_SOLID_TRIANGLES,
+                Counter.TERRAIN_CUTOUT_TRIANGLES, Counter.TERRAIN_TRANSLUCENT_TRIANGLES);
+        addTriangleLine(lines, "Shadow terrain input tris", Counter.SHADOW_SOLID_TRIANGLES,
+                Counter.SHADOW_CUTOUT_TRIANGLES, Counter.SHADOW_TRANSLUCENT_TRIANGLES);
         lines.add("Entity state batching: resets " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_RESETS)
                 + ", same-renderer hits " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_HITS));
         lines.add("SRP batches: " + formatTime(Section.SRP) + " ms/frame, "
@@ -338,6 +348,14 @@ public final class GpuProfiler {
 
     private static int getCount(Counter counter) {
         return LAST_TOTALS[counter.ordinal()];
+    }
+
+    private static void addTriangleLine(List<String> lines, String label, Counter solid, Counter cutout, Counter translucent) {
+        int solidCount = getCount(solid);
+        int cutoutCount = getCount(cutout);
+        int translucentCount = getCount(translucent);
+        lines.add(String.format(Locale.ROOT, "%s: %,d (solid %,d, cutout %,d, translucent %,d)",
+                label, (long) solidCount + cutoutCount + translucentCount, solidCount, cutoutCount, translucentCount));
     }
 
     private static void addTopLine(List<String> lines, String label, Counter counter) {
