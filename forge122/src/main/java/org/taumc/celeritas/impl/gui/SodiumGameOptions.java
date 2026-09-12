@@ -160,6 +160,7 @@ public class SodiumGameOptions {
         public boolean useEntityRenderStateBatching = true;
         public boolean useModelPartTransformOptimizations = false;
         public boolean useSrpGpuBatching = false;
+        public boolean useSrpShaderBatching = false;
         public boolean useSrpRigidCache = false;
         public boolean useRigidPoseRing = false;
 

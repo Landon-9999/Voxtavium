@@ -1256,6 +1256,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         return this.celeritas$beginVintageShaderPackEntityRendering();
     }
 
+    public boolean supportsSrpShaderBatching() {
+        Program program = this.vintageShadowEntityRenderingActive ? this.vintageShadowEntityProgram
+                : this.vintageEntityRenderingActive ? this.vintageEntityProgram : null;
+        return program != null && GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) == program.getProgramId();
+    }
+
     public boolean shouldRenderVintageShadowEntities() {
         return this.shadowRenderer instanceof VintageShadowRenderer vintageShadowRenderer
                 && vintageShadowRenderer.shouldRenderEntityShadows();

@@ -237,3 +237,6 @@ celeritas.options.shadow_fallback_framebuffer.tooltip=Keeps terrain shadow draws
 
 celeritas.options.preserve_modded_fluid_materials.name=Preserve Modded Fluid Appearance
 celeritas.options.preserve_modded_fluid_materials.tooltip=Keeps unmapped modded fluids such as blood from receiving shader water or lava effects. Explicit shader pack mappings still apply. Disable to restore material-based water and lava fallback.
+
+celeritas.options.srp_shader_batching.name=SRP Shader Batching
+celeritas.options.srp_shader_batching.tooltip=Experimental: combines supported parasite model parts while keeping the shader pack active. Transforms vertices on the CPU to reduce draw calls. Independent of SRP GPU Batching. Disable to restore individual model draws if lighting or animation changes.

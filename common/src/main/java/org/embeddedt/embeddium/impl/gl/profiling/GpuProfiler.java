@@ -59,7 +59,9 @@ public final class GpuProfiler {
         TERRAIN_TRANSLUCENT_TRIANGLES,
         SHADOW_SOLID_TRIANGLES,
         SHADOW_CUTOUT_TRIANGLES,
-        SHADOW_TRANSLUCENT_TRIANGLES
+        SHADOW_TRANSLUCENT_TRIANGLES,
+        SRP_SHADER_BATCH_DRAWS,
+        SRP_SHADER_BATCH_VERTICES
     }
 
     public interface RawFrameSink {
@@ -282,6 +284,8 @@ public final class GpuProfiler {
                 + getCount(Counter.SRP_RENDER_CALLS) + " camera renders, "
                 + getCount(Counter.SRP_BATCH_DRAWS) + " GPU batches, "
                 + getCount(Counter.SRP_BATCH_FALLBACKS) + " fallback roots");
+        lines.add("SRP shader batches: " + getCount(Counter.SRP_SHADER_BATCH_DRAWS)
+                + ", streamed vertices " + getCount(Counter.SRP_SHADER_BATCH_VERTICES));
         lines.add("SRP cache: " + getCount(Counter.SRP_CACHE_BUILDS) + " builds, "
                 + getCount(Counter.SRP_SHARED_MESH_HITS) + " shared meshes, "
                 + getCount(Counter.SRP_POSE_CACHE_HITS) + " unchanged poses");
