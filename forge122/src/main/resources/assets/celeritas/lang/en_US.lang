@@ -88,6 +88,8 @@ celeritas.options.shader_particle_programs.name=Shaderpack Particle Programs
 celeritas.options.shader_fbp_placement.name=Shaderpack FBP Placement
 celeritas.options.shader_hand_materials.name=Shaderpack Hand Materials
 celeritas.options.shader_entity_material_isolation.name=Shaderpack Entity Material Isolation
+celeritas.options.shader_shadow_terrain_phase.name=Shaderpack Shadow Terrain Stage
+celeritas.options.shader_shadow_terrain_phase.tooltip=Reports terrain render stages during shadow draws so shader packs can voxelize blocks for colored lighting. Disable to restore the previous shadow-stage behavior.
 celeritas.options.shader_entity_pbr_textures.name=Shaderpack Entity PBR
 celeritas.options.shader_entity_tangents.name=Shaderpack Entity Tangents
 celeritas.options.shader_entity_tangents.tooltip=Supplies UV tangents and texture midpoints for ordinary entity models and SRP shader batches only while shaders are enabled. Cached model lists are rebuilt when changing this option or switching between shaders and vanilla. Disable to restore the previous vertex upload path.
@@ -262,3 +264,12 @@ celeritas.options.rlfoliage_shader_materials.tooltip=Use RLFoliage grass and lea
 
 celeritas.options.shadow_terrain_backface_culling.name=Shadow Terrain Backface Culling (Experimental)
 celeritas.options.shadow_terrain_backface_culling.tooltip=Enables GPU face culling for terrain drawn with shadow shaders. Applies immediately. Affects all shader terrain, not only foliage; may cause missing shadows or change shader voxelization. Leave off for normal behavior.
+
+celeritas.options.shader_stained_glass_aliases.name=Shaderpack Legacy Material Mapping
+celeritas.options.shader_stained_glass_aliases.tooltip=Translates supported modern block names and states to 1.12 while keeping shaderpack material IDs. Explicit legacy mappings take priority. Disable to restore the previous mapping.
+
+celeritas.options.shader_texture_sampler_rename.name=Shaderpack Texture Sampler Compatibility
+celeritas.options.shader_texture_sampler_rename.tooltip=Renames the texture sampler in 1.12 shader bridges to avoid conflicts with GLSL sampling functions. Disable to restore the previous shader source behavior.
+
+celeritas.options.shader_modern_light_map.name=Shaderpack Legacy Colored Light Repair
+celeritas.options.shader_modern_light_map.tooltip=Uses modern block mappings for recognized BSL-style legacy maps missing colored light data. Requires Legacy Material Mapping. Disable to restore the pack legacy map.

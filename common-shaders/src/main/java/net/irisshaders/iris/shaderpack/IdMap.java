@@ -74,17 +74,26 @@ public class IdMap {
 		if (blockProperties.isPresent()) {
 			blockPropertiesMap = parseBlockMap(blockProperties.get(), "block.", "block.properties");
 			blockRenderTypeMap = parseRenderTypeMap(blockProperties.get(), "layer.", "block.properties");
-			if (blockPropertiesMap.isEmpty()) {
+			if (blockPropertiesMap.isEmpty() || CeleritasShaderVersionService.INSTANCE.shouldReadModernBlockProperties(blockProperties.get())) {
 				Optional<Properties> modernBlockProperties = loadProperties(shaderPath, "block.properties", shaderPackOptions,
 					forceModernPropertiesVersion(environmentDefines));
-				if (modernBlockProperties.isPresent()) {
-					Int2ObjectMap<List<IBlockEntry>> modernBlockMap = parseBlockMap(modernBlockProperties.get(), "block.", "block.properties");
+				if (modernBlockProperties.isPresent() && (blockPropertiesMap.isEmpty()
+                        || CeleritasShaderVersionService.INSTANCE.useModernBlockProperties(blockProperties.get(), modernBlockProperties.get()))) {
+                    boolean emptyLegacyMap = blockPropertiesMap.isEmpty();
+					Properties modernMappings = modernBlockProperties.get();
+                    if (!emptyLegacyMap) {
+                        modernMappings = net.irisshaders.iris.shaderpack.materialmap.LegacyBlockMapCompatibility
+                                .normalizeModernPlantNames(modernMappings);
+                    }
+                    Int2ObjectMap<List<IBlockEntry>> modernBlockMap = parseBlockMap(modernMappings, "block.", "block.properties");
 					if (!modernBlockMap.isEmpty()) {
 						blockPropertiesMap = modernBlockMap;
 						if (blockRenderTypeMap.isEmpty()) {
 							blockRenderTypeMap = parseRenderTypeMap(modernBlockProperties.get(), "layer.", "block.properties");
 						}
-						IRIS_LOGGER.info("Shader pack's Minecraft 1.12 block map is empty; using its modern block map");
+						IRIS_LOGGER.info(emptyLegacyMap
+                                ? "Shader pack's Minecraft 1.12 block map is empty; using its modern block map"
+                                : "Using modern block.properties mappings to restore missing legacy colored-light data");
 					}
 				}
 			}

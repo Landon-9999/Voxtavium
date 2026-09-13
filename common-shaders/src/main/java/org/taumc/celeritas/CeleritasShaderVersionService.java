@@ -43,6 +43,14 @@ public interface CeleritasShaderVersionService {
     IBlockEntry createBlockEntry(NamespacedId id);
 
 
+    default boolean shouldReadModernBlockProperties(java.util.Properties legacy) {
+        return false;
+    }
+
+    default boolean useModernBlockProperties(java.util.Properties legacy, java.util.Properties modern) {
+        return false;
+    }
+
     void onEarlyInitialize();
     void onRenderSystemInit();
     void onLoadingComplete();

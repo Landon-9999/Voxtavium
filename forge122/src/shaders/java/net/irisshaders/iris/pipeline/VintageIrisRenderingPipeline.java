@@ -358,6 +358,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             return null;
         }
 
+        if (CeleritasVintage.options().advanced.useShaderTextureSamplerRename) {
+            source = TransformPatcherBridge.patchTextureSampler(source);
+        }
+
         Matcher version = GLSL_VERSION.matcher(source);
         if (version.find() && Integer.parseInt(version.group(1)) < 130) {
             source = version.replaceFirst("#version 130");

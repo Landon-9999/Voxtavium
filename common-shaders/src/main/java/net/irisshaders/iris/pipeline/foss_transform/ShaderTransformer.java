@@ -109,7 +109,9 @@ public class ShaderTransformer {
         versionedReservedWords.put(400, List.of("sample"));
     }
 
-    private static final Pattern texturePattern = Pattern.compile("\\btexture\\s*\\(|(\\btexture\\b)");
+    private static final String GLSL_TRIVIA = "(?:\\s|/\\*(?s:.*?)\\*/|//[^\\r\\n]*(?:\\r\\n|[\\r\\n]|$))*";
+    private static final Pattern texturePattern = Pattern.compile(
+            "/\\*(?s:.*?)\\*/|//[^\\r\\n]*|\\btexture" + GLSL_TRIVIA + "\\(|(\\btexture\\b)");
     private static final Pattern sampler2DPattern = Pattern.compile("\\bsampler2D\\s+([A-Za-z_]\\w*)\\b");
     private static final Pattern dynamicTextureLodOffset2DPattern = Pattern.compile(
             "\\btextureLodOffset\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,\\s*([A-Za-z_]\\w*)\\s*,\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?)\\s*,\\s*([A-Za-z_]\\w*)\\s*\\)");
@@ -157,7 +159,7 @@ public class ShaderTransformer {
         return result.toString();
     }
 
-    private static String replaceTexture(String input) {
+    static String replaceTexture(String input) {
         var matcher = texturePattern.matcher(input);
 
         StringBuilder builder = new StringBuilder();

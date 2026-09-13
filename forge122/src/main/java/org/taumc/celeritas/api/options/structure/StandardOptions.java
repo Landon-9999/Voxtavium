@@ -57,6 +57,10 @@ public final class StandardOptions {
         public static final ResourceLocation PRESERVE_MODDED_FLUID_MATERIALS = ResourceLocationUtil.make("celeritas", "preserve_modded_fluid_materials");
         public static final ResourceLocation PROVIDER_SHADER_DIMENSIONS = ResourceLocationUtil.make("celeritas", "provider_shader_dimensions");
         public static final ResourceLocation SHADOW_TERRAIN_BACKFACE_CULLING = ResourceLocationUtil.make("celeritas", "shadow_terrain_backface_culling");
+        public static final ResourceLocation SHADER_TEXTURE_SAMPLER_RENAME = ResourceLocationUtil.make("celeritas", "shader_texture_sampler_rename");
+        public static final ResourceLocation SHADER_MODERN_LIGHT_MAP = ResourceLocationUtil.make("celeritas", "shader_modern_light_map");
+        public static final ResourceLocation SHADER_STAINED_GLASS_ALIASES = ResourceLocationUtil.make("celeritas", "shader_stained_glass_aliases");
+        public static final ResourceLocation SHADER_SHADOW_TERRAIN_PHASE = ResourceLocationUtil.make("celeritas", "shader_shadow_terrain_phase");
         public static final ResourceLocation SHADOW_FALLBACK_FRAMEBUFFER = ResourceLocationUtil.make("celeritas", "shadow_fallback_framebuffer");
         public static final ResourceLocation UNDERNEATH_SHADERS = ResourceLocationUtil.make("celeritas", "underneath_shaders");
         public static final ResourceLocation LEAVES = ResourceLocationUtil.make("minecraft", "leaves");

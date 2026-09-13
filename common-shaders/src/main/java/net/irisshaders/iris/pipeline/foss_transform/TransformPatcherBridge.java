@@ -26,6 +26,10 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public class TransformPatcherBridge {
 
+    public static String patchTextureSampler(String source) {
+        return ShaderTransformer.replaceTexture(source);
+    }
+
     public static String patchAlphaTest(String source, AlphaTest alpha) {
         if (alpha.equals(AlphaTest.ALWAYS)) {
             return source;

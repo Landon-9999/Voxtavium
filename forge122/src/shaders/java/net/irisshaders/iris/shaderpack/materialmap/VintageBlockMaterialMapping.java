@@ -8,12 +8,15 @@ import net.minecraft.block.properties.IProperty;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.ResourceLocation;
+import org.taumc.celeritas.CeleritasVintage;
 import org.embeddedt.embeddium.compat.iris.IBlockEntry;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
@@ -21,19 +24,62 @@ public class VintageBlockMaterialMapping {
     public static Object2IntMap<IBlockState> createBlockStateIdMap(Int2ObjectMap<List<IBlockEntry>> blockPropertiesMap) {
         Object2IntMap<IBlockState> blockStateIds = new Object2IntOpenHashMap<>();
         blockStateIds.defaultReturnValue(-1);
+        Set<String> expandedFamilies = new HashSet<>();
+        if (CeleritasVintage.options().advanced.useShaderStainedGlassAliases) {
+            blockPropertiesMap.values().forEach(entries -> entries.forEach(entry -> collectVariantFamilies(entry, expandedFamilies)));
+        }
+
 
         blockPropertiesMap.forEach((intId, entries) -> {
             for (IBlockEntry entry : entries) {
-                addBlockStates(entry, blockStateIds, intId);
+                addBlockStates(entry, blockStateIds, intId, false, expandedFamilies);
             }
         });
+
+        if (CeleritasVintage.options().advanced.useShaderStainedGlassAliases) {
+            blockPropertiesMap.forEach((intId, entries) -> {
+                for (IBlockEntry entry : entries) {
+                    addBlockStates(entry, blockStateIds, intId, true, expandedFamilies);
+                }
+            });
+        }
 
         return blockStateIds;
     }
 
-    private static void addBlockStates(IBlockEntry entry, Object2IntMap<IBlockState> idMap, int intId) {
+    private static void collectVariantFamilies(IBlockEntry entry, Set<String> families) {
         if (entry.isTag()) {
-            entry.expandEntries().forEach(nested -> addBlockStates(nested, idMap, intId));
+            entry.expandEntries().forEach(nested -> collectVariantFamilies(nested, families));
+            return;
+        }
+        String family = LegacyBlockAliases.variantFamily(entry.id().getNamespace(), entry.id().getName());
+        if (family != null) {
+            families.add(family);
+        }
+    }
+
+    private static void addBlockStates(IBlockEntry entry, Object2IntMap<IBlockState> idMap, int intId, boolean aliasesOnly, Set<String> expandedFamilies) {
+        if (entry.isTag()) {
+            entry.expandEntries().forEach(nested -> addBlockStates(nested, idMap, intId, aliasesOnly, expandedFamilies));
+            return;
+        }
+
+        List<LegacyBlockAliases.Target> aliases = CeleritasVintage.options().advanced.useShaderStainedGlassAliases
+                ? LegacyBlockAliases.resolve(entry.id().getNamespace(), entry.id().getName(), entry.propertyPredicates())
+                : null;
+        if (aliases == null && CeleritasVintage.options().advanced.useShaderStainedGlassAliases) {
+            aliases = LegacyBlockAliases.resolveBaseVariant(entry.id().getNamespace(), entry.id().getName(),
+                    entry.propertyPredicates(), !entry.metadataIds().isEmpty(), expandedFamilies);
+        }
+        if (aliases != null) {
+            if (aliasesOnly) {
+                for (LegacyBlockAliases.Target alias : aliases) {
+                    addAliasStates(alias, entry, idMap, intId);
+                }
+            }
+            return;
+        }
+        if (aliasesOnly) {
             return;
         }
 
@@ -44,6 +90,40 @@ public class VintageBlockMaterialMapping {
             }
 
             addBlockStates(block, location, entry, idMap, intId);
+        }
+    }
+
+    private static void addAliasStates(LegacyBlockAliases.Target alias, IBlockEntry entry,
+                                       Object2IntMap<IBlockState> idMap, int intId) {
+        ResourceLocation location = new ResourceLocation("minecraft", alias.name());
+        Block block = Block.REGISTRY.getObject(location);
+        if (block == null || block == Blocks.AIR) {
+            return;
+        }
+        Map<IProperty<?>, String> properties = new HashMap<>();
+        for (var predicate : alias.properties().entrySet()) {
+            IProperty<?> property = findProperty(block, predicate.getKey());
+            if (property == null) {
+                return;
+            }
+            properties.put(property, predicate.getValue());
+        }
+        if (!entry.metadataIds().isEmpty()) {
+            for (int metadata : entry.metadataIds()) {
+                try {
+                    IBlockState state = block.getStateFromMeta(metadata);
+                    if (checkState(state, properties)) {
+                        idMap.putIfAbsent(state, intId);
+                    }
+                } catch (RuntimeException ignored) {
+                }
+            }
+        } else {
+            for (IBlockState state : block.getBlockState().getValidStates()) {
+                if (checkState(state, properties)) {
+                    idMap.putIfAbsent(state, intId);
+                }
+            }
         }
     }
 

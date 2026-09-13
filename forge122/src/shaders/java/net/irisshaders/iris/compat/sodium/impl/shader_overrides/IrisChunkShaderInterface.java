@@ -260,7 +260,8 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
     }
 
     private void setRenderingPhase(TerrainRenderPass pass) {
-        if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+        if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()
+                && !CeleritasVintage.options().advanced.useShaderShadowTerrainPhase) {
             return;
         }
 

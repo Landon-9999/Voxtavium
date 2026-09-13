@@ -136,6 +136,20 @@ public class IrisVintage implements CeleritasShaderVersionService {
     }
 
     @Override
+    public boolean shouldReadModernBlockProperties(java.util.Properties legacy) {
+        return org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderModernLightMap
+                && org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderStainedGlassAliases
+                && net.irisshaders.iris.shaderpack.materialmap.LegacyBlockMapCompatibility.isIncompleteLegacyMap(legacy);
+    }
+
+    @Override
+    public boolean useModernBlockProperties(java.util.Properties legacy, java.util.Properties modern) {
+        return org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderModernLightMap
+                && org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderStainedGlassAliases
+                && net.irisshaders.iris.shaderpack.materialmap.LegacyBlockMapCompatibility.needsColoredLightMap(legacy, modern);
+    }
+
+    @Override
     public IBlockEntry parseBlockEntry(@NotNull String entry) {
         if (entry.isEmpty()) {
             throw new IllegalArgumentException("Called BlockEntry::parse with an empty string");

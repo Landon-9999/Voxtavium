@@ -9,6 +9,38 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TransformPatcherBridgeTest {
     @Test
+    void commentsDoNotTurnSamplingFunctionsIntoVariables() {
+        for (String trivia : new String[]{" /* texture */ ", " // texture\n", "/* first */\n/* second */"}) {
+            String source = "#version 430 compatibility\nuniform sampler2D texture;"
+                    + "void main(){gl_FragColor=texture" + trivia + "(texture,vec2(0.5));}";
+            String expected = "#version 430 compatibility\nuniform sampler2D iris_renamed_texture;"
+                    + "void main(){gl_FragColor=texture" + trivia + "(iris_renamed_texture,vec2(0.5));}";
+            assertEquals(expected, TransformPatcherBridge.patchTextureSampler(source));
+        }
+        String source = "#version 430 compatibility\nuniform sampler2D gtexture;"
+                + "void main(){gl_FragColor=texture /* sample */ (gtexture,vec2(0.5));}";
+        assertEquals(source, TransformPatcherBridge.patchTextureSampler(source));
+    }
+
+    @Test
+    void textureSamplerRenamePreservesSamplingFunctionsAndLegacyCalls() {
+        String source = "#version 430 compatibility\nuniform sampler2D texture;"
+                + "void main(){gl_FragColor=texture(texture,vec2(0))+texture2D(texture,vec2(0));}";
+        String patched = TransformPatcherBridge.patchTextureSampler(source).replaceAll("\\s+", "");
+        assertTrue(patched.contains("uniformsampler2Diris_renamed_texture;"));
+        assertTrue(patched.contains("texture(iris_renamed_texture,vec2(0))"));
+        assertTrue(patched.contains("texture2D(iris_renamed_texture,vec2(0))"));
+        assertEquals(patched, TransformPatcherBridge.patchTextureSampler(patched));
+    }
+
+    @Test
+    void ordinarySamplerAndTextureFunctionsStayUnchanged() {
+        String source = "#version 430 compatibility\nuniform sampler2D gtexture;"
+                + "void main(){gl_FragColor=texture(gtexture,vec2(0));}";
+        assertEquals(source, TransformPatcherBridge.patchTextureSampler(source));
+    }
+
+    @Test
     void unconditionalAlphaTestsKeepTheirSemantics() {
         String source = "#version 330 compatibility\nvoid main(){gl_FragDepth=0.5;}";
         assertEquals(source, TransformPatcherBridge.patchAlphaTest(source, AlphaTest.ALWAYS));
