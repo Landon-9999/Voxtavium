@@ -871,6 +871,7 @@ public class SodiumGameOptionPages {
         List<OptionGroup> groups = new ArrayList<>();
         boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
         boolean distantHorizonsLoaded = Loader.isModLoaded("distanthorizons");
+        boolean neatLoaded = Loader.isModLoaded("neat");
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.MOD_COMPATIBILITY)
@@ -957,6 +958,16 @@ public class SodiumGameOptionPages {
                                     .setBinding((opts, value) -> opts.advanced.useDistantHorizonsCompatibility = value,
                                             opts -> opts.advanced.useDistantHorizonsCompatibility)
                                     .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                                    .build())
+                .addConditionally(neatLoaded, () ->
+                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                                    .setId(StandardOptions.Option.CACHED_NEAT_LIGHTING_STATE)
+                                    .setName(ComponentUtil.translatable("celeritas.options.cached_neat_lighting_state.name"))
+                                    .setTooltip(ComponentUtil.translatable("celeritas.options.cached_neat_lighting_state.tooltip"))
+                                    .setControl(TickBoxControl::new)
+                                    .setImpact(OptionImpact.MEDIUM)
+                                    .setBinding((opts, value) -> opts.advanced.useCachedNeatLightingState = value,
+                                            opts -> opts.advanced.useCachedNeatLightingState)
                                     .build())
                 .build());
 

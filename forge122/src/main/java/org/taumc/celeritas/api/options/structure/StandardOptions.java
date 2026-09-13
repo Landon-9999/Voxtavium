@@ -131,6 +131,7 @@ public final class StandardOptions {
         public static final ResourceLocation RLFOLIAGE_SHADER_MATERIALS = ResourceLocationUtil.make("celeritas", "rlfoliage_shader_materials");
         public static final ResourceLocation RLFOLIAGE_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "rlfoliage_compatibility");
         public static final ResourceLocation DISTANT_HORIZONS_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "distant_horizons_compatibility");
+        public static final ResourceLocation CACHED_NEAT_LIGHTING_STATE = ResourceLocationUtil.make("celeritas", "cached_neat_lighting_state");
         public static final ResourceLocation CPU_CAMERA_MATRICES = ResourceLocationUtil.make("celeritas", "cpu_camera_matrices");
     }
 }

@@ -205,6 +205,7 @@ public class SodiumGameOptions {
         public boolean useRLFoliageCompatibility = true;
         public boolean useRLFoliageShaderMaterials = true;
         public boolean useDistantHorizonsCompatibility = true;
+        public boolean useCachedNeatLightingState = true;
         public boolean useShaderHandDepth = true;
         public boolean useSourceShaderAlphaTest = true;
         public boolean useCpuCameraMatrices = false;
