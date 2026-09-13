@@ -83,6 +83,9 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
 
         var dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
         boolean betterFoliageCompatibility = CeleritasVintage.options().advanced.useRLFoliageCompatibility;
+        boolean captureFoliage = betterFoliageCompatibility
+                && CeleritasVintage.options().advanced.useRLFoliageShaderMaterials
+                && net.minecraftforge.fml.common.Loader.isModLoaded("betterfoliage");
 
         if (VintageBlockRenderer.keepCompatibilityCallsite()) {
             VintageBlockRenderer legacyRenderer = null;
@@ -138,13 +141,19 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                                 var buffer = buildContext.getBufferForLayer(layer);
                                 int startVertex = buffer.getVertexCount();
 
-                                if (betterFoliageCompatibility) {
-                                    dispatcher.renderBlock(blockState, blockPos, slice, buffer);
-                                } else {
-                                    BetterFoliageCompat.renderBlock(dispatcher, blockState, blockPos, slice, buffer);
+                                var previousCapture = captureFoliage ? buildContext.foliageCapture.begin(buffer) : null;
+                                try {
+                                    if (betterFoliageCompatibility) {
+                                        dispatcher.renderBlock(blockState, blockPos, slice, buffer);
+                                    } else {
+                                        BetterFoliageCompat.renderBlock(dispatcher, blockState, blockPos, slice, buffer);
+                                    }
+                                    buildContext.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), blockState, blockPos);
+                                } finally {
+                                    if (captureFoliage) {
+                                        buildContext.foliageCapture.end(previousCapture);
+                                    }
                                 }
-
-                                buildContext.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), blockState, blockPos);
                             }
                         }
 

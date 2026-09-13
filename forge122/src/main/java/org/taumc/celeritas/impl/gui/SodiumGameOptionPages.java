@@ -892,6 +892,14 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.useShadowFallbackFramebuffer)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.SHADOW_TERRAIN_BACKFACE_CULLING)
+                        .setName(ComponentUtil.translatable("celeritas.options.shadow_terrain_backface_culling.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.shadow_terrain_backface_culling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.advanced.useShadowTerrainBackfaceCulling = value,
+                                opts -> opts.advanced.useShadowTerrainBackfaceCulling)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.PRESERVE_MODDED_FLUID_MATERIALS)
                         .setName(ComponentUtil.translatable("celeritas.options.preserve_modded_fluid_materials.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.preserve_modded_fluid_materials.tooltip"))
@@ -927,6 +935,16 @@ public class SodiumGameOptionPages {
                                     .setImpact(OptionImpact.HIGH)
                                     .setBinding((opts, value) -> opts.advanced.useRLFoliageCompatibility = value,
                                             opts -> opts.advanced.useRLFoliageCompatibility)
+                                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                                    .build())
+                .addConditionally(betterFoliageLoaded, () ->
+                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                                    .setId(StandardOptions.Option.RLFOLIAGE_SHADER_MATERIALS)
+                                    .setName(ComponentUtil.translatable("celeritas.options.rlfoliage_shader_materials.name"))
+                                    .setTooltip(ComponentUtil.translatable("celeritas.options.rlfoliage_shader_materials.tooltip"))
+                                    .setControl(TickBoxControl::new)
+                                    .setBinding((opts, value) -> opts.advanced.useRLFoliageShaderMaterials = value,
+                                            opts -> opts.advanced.useRLFoliageShaderMaterials)
                                     .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                                     .build())
                 .addConditionally(distantHorizonsLoaded, () ->

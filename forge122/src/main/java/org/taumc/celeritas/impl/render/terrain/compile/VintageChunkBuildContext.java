@@ -40,6 +40,7 @@ import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexEncode
 import org.embeddedt.embeddium.impl.util.QuadUtil;
 import org.lwjgl.opengl.GL11C;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.betterfoliage.BetterFoliageCompat;
 import org.taumc.celeritas.impl.extensions.TextureMapExtension;
 import org.taumc.celeritas.impl.world.WorldSlice;
 
@@ -57,6 +58,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             BlockRenderLayer.CUTOUT,
             BlockRenderLayer.TRANSLUCENT
     };
+    public final BetterFoliageCompat.Capture foliageCapture = new BetterFoliageCompat.Capture();
     private final TextureMapExtension textureAtlas;
     private final net.minecraft.client.renderer.BufferBuilder[] worldRenderers = new net.minecraft.client.renderer.BufferBuilder[LAYERS.length];
     private final boolean[] usedWorldRenderers = new boolean[LAYERS.length];
@@ -99,6 +101,19 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     }
 
     public void recordRenderedQuads(BlockRenderLayer layer, int startVertex, int endVertex, IBlockState state, BlockPos pos) {
+        for (var range : this.foliageCapture.ranges) {
+            if (range.startVertex() < startVertex || range.endVertex() > endVertex) {
+                continue;
+            }
+            this.recordQuadRange(layer, startVertex, range.startVertex(), state, state, pos);
+            this.recordQuadRange(layer, range.startVertex(), range.endVertex(), range.state(), state, pos);
+            startVertex = range.endVertex();
+        }
+        this.recordQuadRange(layer, startVertex, endVertex, state, state, pos);
+    }
+
+    private void recordQuadRange(BlockRenderLayer layer, int startVertex, int endVertex,
+                                 IBlockState materialState, IBlockState sourceState, BlockPos pos) {
         int startQuad = startVertex / 4;
         int endQuad = endVertex / 4;
 
@@ -109,12 +124,12 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.quadMetadataByLayer[layer.ordinal()].add(new QuadMetadata(
                 startQuad,
                 endQuad,
-                shaderBlockId(state),
-                shaderRenderType(state),
+                shaderBlockId(materialState),
+                shaderRenderType(materialState),
                 pos.getX() - this.offX,
                 pos.getY() - this.offY,
                 pos.getZ() - this.offZ,
-                (byte) state.getLightValue()));
+                (byte) sourceState.getLightValue()));
     }
 
     public void convertVanillaDataToCeleritasData(ChunkBuildBuffers buffers) {

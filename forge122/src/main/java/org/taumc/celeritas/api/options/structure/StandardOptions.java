@@ -56,6 +56,7 @@ public final class StandardOptions {
         public static final ResourceLocation DETECT_SHADER_CLOUDS = ResourceLocationUtil.make("celeritas", "detect_shader_clouds");
         public static final ResourceLocation PRESERVE_MODDED_FLUID_MATERIALS = ResourceLocationUtil.make("celeritas", "preserve_modded_fluid_materials");
         public static final ResourceLocation PROVIDER_SHADER_DIMENSIONS = ResourceLocationUtil.make("celeritas", "provider_shader_dimensions");
+        public static final ResourceLocation SHADOW_TERRAIN_BACKFACE_CULLING = ResourceLocationUtil.make("celeritas", "shadow_terrain_backface_culling");
         public static final ResourceLocation SHADOW_FALLBACK_FRAMEBUFFER = ResourceLocationUtil.make("celeritas", "shadow_fallback_framebuffer");
         public static final ResourceLocation UNDERNEATH_SHADERS = ResourceLocationUtil.make("celeritas", "underneath_shaders");
         public static final ResourceLocation LEAVES = ResourceLocationUtil.make("minecraft", "leaves");
@@ -127,6 +128,7 @@ public final class StandardOptions {
         public static final ResourceLocation PBR_TERRAIN_TEXTURES = ResourceLocationUtil.make("celeritas", "pbr_terrain_textures");
         public static final ResourceLocation SHADOW_FRUSTUM_CACHE = ResourceLocationUtil.make("celeritas", "shadow_frustum_cache");
         public static final ResourceLocation BIOME_ID_CACHE = ResourceLocationUtil.make("celeritas", "biome_id_cache");
+        public static final ResourceLocation RLFOLIAGE_SHADER_MATERIALS = ResourceLocationUtil.make("celeritas", "rlfoliage_shader_materials");
         public static final ResourceLocation RLFOLIAGE_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "rlfoliage_compatibility");
         public static final ResourceLocation DISTANT_HORIZONS_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "distant_horizons_compatibility");
         public static final ResourceLocation CPU_CAMERA_MATRICES = ResourceLocationUtil.make("celeritas", "cpu_camera_matrices");

@@ -180,6 +180,7 @@ public class SodiumGameOptions {
         public boolean enablePbrTerrainTextures = true;
         public boolean useShadowFrustumCache = true;
         public boolean useShadowFallbackFramebuffer = true;
+        public boolean useShadowTerrainBackfaceCulling = false;
         public boolean useRenderedCameraShadowOrigins = true;
         public boolean useRenderedCameraMatrixNormalization = true;
         public boolean useShadowCameraSnapping = true;
@@ -202,6 +203,7 @@ public class SodiumGameOptions {
         public boolean useSeparateTranslucentSortResults = false;
         public boolean useBiomeIdCache = true;
         public boolean useRLFoliageCompatibility = true;
+        public boolean useRLFoliageShaderMaterials = true;
         public boolean useDistantHorizonsCompatibility = true;
         public boolean useShaderHandDepth = true;
         public boolean useSourceShaderAlphaTest = true;

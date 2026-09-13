@@ -107,7 +107,11 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
         setRenderingPhase(pass);
 
         if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
-            RENDER_SYSTEM.disableCullFace();
+            if (CeleritasVintage.options().advanced.useShadowTerrainBackfaceCulling) {
+                RENDER_SYSTEM.enableCullFace();
+            } else {
+                RENDER_SYSTEM.disableCullFace();
+            }
         }
 
         int blockTextureId = getBlockTextureId();
