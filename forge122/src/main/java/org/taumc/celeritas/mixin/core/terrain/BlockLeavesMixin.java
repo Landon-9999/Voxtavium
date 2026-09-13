@@ -24,6 +24,9 @@ public class BlockLeavesMixin {
 
         BlockPos adjacentPos = pos.offset(side);
         IBlockState adjacentState = world.getBlockState(adjacentPos);
+        if (!adjacentState.isFullCube()) {
+            return;
+        }
         Block adjacentBlock = adjacentState.getBlock();
 
         if (adjacentBlock instanceof BlockLeaves
