@@ -13,10 +13,12 @@ import net.minecraft.util.ResourceLocation;
 import org.embeddedt.embeddium.compat.mc.MCResourceManager;
 import org.embeddedt.embeddium.impl.resource.VintageResourceManager;
 import org.lwjgl.opengl.GL11;
+import org.taumc.celeritas.CeleritasVintage;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.Map;
+import org.taumc.celeritas.impl.render.terrain.EmissiveItemTextures;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
@@ -71,14 +73,29 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
             int width, int height, int mipmapLevels, int minFilter, int magFilter, int wrapS, int wrapT) {
         VintagePBRAtlasTexture pbrAtlas = null;
         int count = 0;
+        int emissiveCount = 0;
+        String emissiveSuffix = type == PBRType.SPECULAR
+                && CeleritasVintage.options().advanced.useShaderEmissiveTextures ? EmissiveItemTextures.readSuffix(resources) : null;
 
         for (Map.Entry<String, TextureAtlasSprite> entry : access.celeritas$getUploadedSprites().entrySet()) {
             ResourceLocation spriteName = new ResourceLocation(entry.getKey());
             ResourceLocation pbrLocation = new ResourceLocation(spriteName.getNamespace(),
                     access.celeritas$getBasePath() + "/" + type.appendSuffix(spriteName.getPath()) + ".png");
             try {
-                VintagePBRTextureAtlasSprite sprite = VintagePBRTextureAtlasSprite.load(resources, pbrLocation,
-                        entry.getValue(), type, width, height, mipmapLevels);
+                VintagePBRTextureAtlasSprite sprite;
+                try {
+                    sprite = VintagePBRTextureAtlasSprite.load(resources, pbrLocation,
+                            entry.getValue(), type, width, height, mipmapLevels);
+                } catch (FileNotFoundException missingSpecular) {
+                    if (emissiveSuffix == null) {
+                        continue;
+                    }
+                    ResourceLocation emissiveLocation = new ResourceLocation(spriteName.getNamespace(),
+                            access.celeritas$getBasePath() + "/" + spriteName.getPath() + emissiveSuffix + ".png");
+                    sprite = VintagePBRTextureAtlasSprite.load(resources, emissiveLocation,
+                            entry.getValue(), type, width, height, mipmapLevels, true);
+                    emissiveCount++;
+                }
                 if (pbrAtlas == null) {
                     pbrAtlas = new VintagePBRAtlasTexture(type, width, height, mipmapLevels,
                             minFilter, magFilter, wrapS, wrapT);
@@ -93,6 +110,9 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
             }
         }
 
+        if (emissiveCount > 0) {
+            IRIS_LOGGER.info("Converted {} emissive textures to LabPBR emission masks", emissiveCount);
+        }
         return new LoadResult(pbrAtlas, count);
     }
 

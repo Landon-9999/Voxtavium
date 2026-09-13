@@ -28,12 +28,19 @@ import org.taumc.celeritas.impl.render.terrain.ItemVertexColors;
 import org.taumc.celeritas.impl.render.terrain.ItemGlintGeometryCache;
 import org.taumc.celeritas.impl.render.terrain.ItemQuadWriter;
 import org.taumc.celeritas.impl.render.terrain.StandardItemModel;
+import org.taumc.celeritas.impl.render.terrain.EmissiveItemTextures;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
 import java.util.List;
 
 @Mixin(RenderItem.class)
 public abstract class RenderItemMixin {
+    @Inject(method = "renderModel(Lnet/minecraft/client/renderer/block/model/IBakedModel;ILnet/minecraft/item/ItemStack;)V",
+            at = @At("RETURN"))
+    private void celeritas$renderEmissiveItem(IBakedModel model, int color, ItemStack stack, CallbackInfo ci) {
+        EmissiveItemTextures.render((RenderItem) (Object) this, model, stack);
+    }
+
     @Shadow
     @Final
     private ItemColors itemColors;

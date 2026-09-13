@@ -12,11 +12,13 @@ public class GbufferPrograms {
 	private static Runnable phaseChangeListener;
 	private static Runnable fallbackEntityListener;
 	private static Runnable fallbackBlockEntityListener;
+	private static Runnable fallbackItemListener;
 
 	static {
 		StateUpdateNotifiers.phaseChangeNotifier = listener -> phaseChangeListener = listener;
 		StateUpdateNotifiers.fallbackEntityNotifier = listener -> fallbackEntityListener = listener;
 		StateUpdateNotifiers.fallbackBlockEntityNotifier = listener -> fallbackBlockEntityListener = listener;
+		StateUpdateNotifiers.fallbackItemNotifier = listener -> fallbackItemListener = listener;
 	}
 
 	private static void checkReentrancy() {
@@ -112,6 +114,12 @@ public class GbufferPrograms {
 	public static void runFallbackBlockEntityListener() {
 		if (fallbackBlockEntityListener != null) {
 			fallbackBlockEntityListener.run();
+		}
+	}
+
+	public static void runFallbackItemListener() {
+		if (fallbackItemListener != null) {
+			fallbackItemListener.run();
 		}
 	}
 

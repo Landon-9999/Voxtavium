@@ -2,13 +2,24 @@
 
 package org.taumc.celeritas.mixin.shaders;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.layer.GbufferPrograms;
+import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
+import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings;
+import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.pathways.VintageHandRenderer;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.renderer.RenderItem;
+import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.util.EnumHand;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.event.ForgeEventFactory;
@@ -17,9 +28,49 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
 @Mixin(ItemRenderer.class)
 public abstract class MixinItemRenderer_Shaders {
+    @WrapOperation(method = "renderItemSide",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderItem;renderItem(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/client/renderer/block/model/ItemCameraTransforms$TransformType;Z)V"))
+    private void celeritas$renderHeldItemMaterial(RenderItem renderer, ItemStack stack, EntityLivingBase entity,
+            ItemCameraTransforms.TransformType transform, boolean leftHand, Operation<Void> original) {
+        if (!CeleritasVintage.options().advanced.useShaderHandMaterials
+                || !CeleritasShadersApi.getInstance().isShaderPackInUse()) {
+            original.call(renderer, stack, entity, transform, leftHand);
+            return;
+        }
+        var captured = CapturedRenderingState.INSTANCE;
+        int previousItem = captured.getCurrentRenderedItem();
+        int previousBlock = captured.getCurrentRenderedBlockEntity();
+        int itemId = 0;
+        var item = stack.getItem();
+        if (item instanceof ItemBlock blockItem) {
+            var state = blockItem.getBlock().getStateFromMeta(item.getMetadata(stack.getMetadata()));
+            itemId = VintageWorldRenderingSettings.INSTANCE.getBlockStateIds().getOrDefault(state, 0);
+            captured.setCurrentBlockEntity(1);
+        } else {
+            var name = item.getRegistryName();
+            var ids = WorldRenderingSettings.INSTANCE.getItemIds();
+            if (name != null && ids != null) {
+                itemId = ids.getInt(new NamespacedId(name.getNamespace(), name.getPath()));
+            }
+        }
+        captured.setCurrentRenderedItem(itemId);
+        try {
+            GbufferPrograms.runFallbackBlockEntityListener();
+            GbufferPrograms.runFallbackItemListener();
+            original.call(renderer, stack, entity, transform, leftHand);
+        } finally {
+            captured.setCurrentRenderedItem(previousItem);
+            captured.setCurrentBlockEntity(previousBlock);
+            GbufferPrograms.runFallbackBlockEntityListener();
+            GbufferPrograms.runFallbackItemListener();
+        }
+    }
+
     @Redirect(
             method = "renderItemInFirstPerson(F)V",
             at = @At(

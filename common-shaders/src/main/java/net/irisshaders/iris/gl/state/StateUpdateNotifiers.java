@@ -14,4 +14,5 @@ public class StateUpdateNotifiers {
 	public static ValueUpdateNotifier phaseChangeNotifier;
 	public static ValueUpdateNotifier fallbackEntityNotifier;
 	public static ValueUpdateNotifier fallbackBlockEntityNotifier;
+	public static ValueUpdateNotifier fallbackItemNotifier;
 }

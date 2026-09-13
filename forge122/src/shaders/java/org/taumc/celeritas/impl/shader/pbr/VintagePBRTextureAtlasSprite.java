@@ -19,6 +19,7 @@ import net.minecraft.client.resources.data.IMetadataSection;
 import net.minecraft.util.ResourceLocation;
 import org.embeddedt.embeddium.compat.mc.MCNativeImage;
 import org.taumc.celeritas.mixin.shaders.texture.MixinTextureAtlasSpritePBRAccessor;
+import org.taumc.celeritas.impl.shaders.EmissiveTextureMask;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -49,6 +50,12 @@ public final class VintagePBRTextureAtlasSprite extends TextureAtlasSprite {
     public static VintagePBRTextureAtlasSprite load(IResourceManager resourceManager, ResourceLocation location,
             TextureAtlasSprite baseSprite, PBRType type, int atlasWidth, int atlasHeight, int mipmapLevels)
             throws IOException {
+        return load(resourceManager, location, baseSprite, type, atlasWidth, atlasHeight, mipmapLevels, false);
+    }
+
+    public static VintagePBRTextureAtlasSprite load(IResourceManager resourceManager, ResourceLocation location,
+            TextureAtlasSprite baseSprite, PBRType type, int atlasWidth, int atlasHeight, int mipmapLevels,
+            boolean emissive) throws IOException {
         VintagePBRTextureAtlasSprite sprite = new VintagePBRTextureAtlasSprite(location, baseSprite);
         PngSizeInfo size;
 
@@ -67,6 +74,13 @@ public final class VintagePBRTextureAtlasSprite extends TextureAtlasSprite {
             sprite.loadSpriteFrames(spriteResource, mipmapLevels + 1);
         }
 
+        if (emissive) {
+            for (int[][] frame : sprite.framesTextureData) {
+                if (frame != null) {
+                    EmissiveTextureMask.convertToLabPbr(frame[0]);
+                }
+            }
+        }
         sprite.resizeFrames(baseSprite.getIconWidth(), baseSprite.getIconHeight());
         sprite.generatePBRMipmaps(mipmapLevels, type);
         sprite.initSprite(atlasWidth, atlasHeight, baseSprite.getOriginX(), baseSprite.getOriginY(), false);

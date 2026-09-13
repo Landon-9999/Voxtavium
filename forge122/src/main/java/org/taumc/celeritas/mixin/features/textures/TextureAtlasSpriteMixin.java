@@ -9,10 +9,19 @@ import org.taumc.celeritas.impl.extensions.SpriteExtension;
 @Mixin(TextureAtlasSprite.class)
 public abstract class TextureAtlasSpriteMixin implements SpriteExtension {
     private boolean celeritas$isActive = false;
+    private TextureAtlasSprite celeritas$emissiveSprite;
+
+    @Override
+    public void celeritas$setEmissiveSprite(TextureAtlasSprite sprite) {
+        this.celeritas$emissiveSprite = sprite;
+    }
 
     @Override
     public void celeritas$markActive() {
         this.celeritas$isActive = true;
+        if (this.celeritas$emissiveSprite != null) {
+            ((SpriteExtension) this.celeritas$emissiveSprite).celeritas$markActive();
+        }
     }
 
     @Override
@@ -27,7 +36,7 @@ public abstract class TextureAtlasSpriteMixin implements SpriteExtension {
 
     @ModifyReturnValue(method = { "getMinU", "getInterpolatedU" }, at = @At("RETURN"))
     private float markActiveWhenGettingCoords(float original) {
-        this.celeritas$isActive = true;
+        this.celeritas$markActive();
         return original;
     }
 }
