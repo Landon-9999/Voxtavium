@@ -29,7 +29,7 @@ import org.joml.Math;
  * are not sensitive to the specific internal ordering of planes and corners, in order to avoid potential bugs at the
  * cost of slightly more computations.</p>
  */
-public class AdvancedShadowCullingFrustum extends CommonFrustum implements ViewportProvider, org.embeddedt.embeddium.impl.render.viewport.frustum.Frustum, ShadowSearchFrustum {
+public class AdvancedShadowCullingFrustum extends CommonFrustum implements ViewportProvider, org.embeddedt.embeddium.impl.render.viewport.frustum.Frustum, ShadowSearchFrustum, org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowCoverage {
 	private static final int MAX_CLIPPING_PLANES = 13;
 	protected final BoxCuller boxCuller;
 	/**
@@ -80,6 +80,11 @@ public class AdvancedShadowCullingFrustum extends CommonFrustum implements Viewp
 
 		this.boxCuller = boxCuller;
 	}
+
+    @Override
+    public Category classifyShadowCoverage(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        return this.testAab(minX, minY, minZ, maxX, maxY, maxZ) ? Category.CASTER : Category.OTHER;
+    }
 
 	private void addPlane(Vector4f plane) {
 		planes[planeCount] = plane;

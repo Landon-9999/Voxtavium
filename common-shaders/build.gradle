@@ -39,6 +39,7 @@ dependencies {
     implementation("commons-codec:commons-codec:1.17.0")
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.13.0'
+    testImplementation 'org.joml:joml:1.10.5'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly "com.google.guava:guava:31.1-jre"
 

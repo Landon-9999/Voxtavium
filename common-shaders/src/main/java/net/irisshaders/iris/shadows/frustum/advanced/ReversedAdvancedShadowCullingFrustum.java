@@ -13,6 +13,18 @@ public class ReversedAdvancedShadowCullingFrustum extends AdvancedShadowCullingF
 		this.distanceCuller = distanceCuller;
 	}
 
+    @Override
+    public Category classifyShadowCoverage(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        if (distanceCuller != null && distanceCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ)) {
+            return Category.OTHER;
+        }
+        if (this.checkCornerVisibility(minX, minY, minZ, maxX, maxY, maxZ) > 0) {
+            return Category.CASTER;
+        }
+        return boxCuller != null && !boxCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ)
+                ? Category.VOXEL_ONLY : Category.OTHER;
+    }
+
 	@Override
 	public boolean supportsOcclusionSearch() {
 		return false;

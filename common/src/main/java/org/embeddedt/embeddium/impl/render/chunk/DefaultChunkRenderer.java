@@ -53,6 +53,11 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
     protected void recordTerrainSubmission(TerrainRenderPass pass, int elementCount) {
     }
 
+    protected void recordTerrainSubmission(TerrainRenderPass pass, int elementCount,
+                                           ChunkRenderList renderList, SectionRenderDataStorage storage) {
+        this.recordTerrainSubmission(pass, elementCount);
+    }
+
     @Override
     public void render(ChunkRenderMatrices matrices,
                        CommandList commandList,
@@ -127,7 +132,7 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
                     setModelMatrixUniforms(shader, region, camera);
                     shader.setSectionAges(timestamp, region.getSectionLoadTimes());
                     batch.execute(commandList, tessellation, primitiveType);
-                    this.recordTerrainSubmission(renderPass, batch.getTotalElementCount());
+                    this.recordTerrainSubmission(renderPass, batch.getTotalElementCount(), renderList, storage);
                 }
             }
 

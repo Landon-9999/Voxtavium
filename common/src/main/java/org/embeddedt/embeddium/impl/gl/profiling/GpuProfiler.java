@@ -32,7 +32,13 @@ public final class GpuProfiler {
         SHADER_DEFERRED,
         SHADER_COMPOSITE,
         SHADER_FINAL,
-        SRP
+        SRP,
+        TERRAIN_SOLID,
+        TERRAIN_CUTOUT,
+        TERRAIN_TRANSLUCENT,
+        SHADOW_TERRAIN_SOLID,
+        SHADOW_TERRAIN_CUTOUT,
+        SHADOW_TERRAIN_TRANSLUCENT
     }
 
     public enum Counter {
@@ -61,7 +67,12 @@ public final class GpuProfiler {
         SHADOW_CUTOUT_TRIANGLES,
         SHADOW_TRANSLUCENT_TRIANGLES,
         SRP_SHADER_BATCH_DRAWS,
-        SRP_SHADER_BATCH_VERTICES
+        SRP_SHADER_BATCH_VERTICES,
+        SHADOW_CAMERA_SECTION_TRIANGLES,
+        SHADOW_VOXEL_ONLY_TRIANGLES,
+        SHADOW_EXTRA_CASTER_TRIANGLES,
+        SHADOW_OTHER_TRIANGLES,
+        SHADOW_COVERAGE_MISMATCHES
     }
 
     public interface RawFrameSink {
@@ -265,6 +276,12 @@ public final class GpuProfiler {
                 + ", terrain " + formatTime(Section.SHADOW_TERRAIN)
                 + ", entities " + formatTime(Section.SHADOW_ENTITIES)
                 + ", block entities " + formatTime(Section.SHADOW_BLOCK_ENTITIES) + " ms");
+        lines.add("Camera terrain GPU: solid " + formatTime(Section.TERRAIN_SOLID)
+                + ", cutout " + formatTime(Section.TERRAIN_CUTOUT)
+                + ", translucent " + formatTime(Section.TERRAIN_TRANSLUCENT) + " ms");
+        lines.add("Shadow terrain GPU: solid " + formatTime(Section.SHADOW_TERRAIN_SOLID)
+                + ", cutout " + formatTime(Section.SHADOW_TERRAIN_CUTOUT)
+                + ", translucent " + formatTime(Section.SHADOW_TERRAIN_TRANSLUCENT) + " ms");
         lines.add("Shaders: begin " + formatTime(Section.SHADER_BEGIN)
                 + ", prepare " + formatTime(Section.SHADER_PREPARE)
                 + ", deferred " + formatTime(Section.SHADER_DEFERRED) + " ms");
@@ -278,6 +295,12 @@ public final class GpuProfiler {
                 Counter.TERRAIN_CUTOUT_TRIANGLES, Counter.TERRAIN_TRANSLUCENT_TRIANGLES);
         addTriangleLine(lines, "Shadow terrain input tris", Counter.SHADOW_SOLID_TRIANGLES,
                 Counter.SHADOW_CUTOUT_TRIANGLES, Counter.SHADOW_TRANSLUCENT_TRIANGLES);
+        lines.add(String.format(Locale.ROOT, "Shadow tris by section: camera %,d, voxel-only %,d, extra casters %,d, other %,d",
+                getCount(Counter.SHADOW_CAMERA_SECTION_TRIANGLES), getCount(Counter.SHADOW_VOXEL_ONLY_TRIANGLES),
+                getCount(Counter.SHADOW_EXTRA_CASTER_TRIANGLES), getCount(Counter.SHADOW_OTHER_TRIANGLES)));
+        if (getCount(Counter.SHADOW_COVERAGE_MISMATCHES) != 0) {
+            lines.add("Shadow coverage: " + getCount(Counter.SHADOW_COVERAGE_MISMATCHES) + " unmatched batches counted as other");
+        }
         lines.add("Entity state batching: resets " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_RESETS)
                 + ", same-renderer hits " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_HITS));
         lines.add("SRP batches: " + formatTime(Section.SRP) + " ms/frame, "

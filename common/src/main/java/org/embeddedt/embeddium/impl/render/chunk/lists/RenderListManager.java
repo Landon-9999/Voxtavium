@@ -30,6 +30,11 @@ public class RenderListManager {
     @NotNull
     private ChunkRebuildLists rebuildLists;
 
+    @Getter
+    @Nullable
+    private Viewport searchViewport;
+    private Viewport pendingSearchViewport;
+
     private final SectionGraph graph;
     private final SectionLattice lattice;
     // Whether this manager produces the shadow pass's lists. The shadow search is orthographic and receiver-driven;
@@ -115,7 +120,7 @@ public class RenderListManager {
         this.lattice.ensureWindowCovers(viewport.getChunkCoord(), searchDistance);
         int searchGeneration = this.graph.nextSearchGeneration();
 
-        this.submitSearch(searchGeneration, regionIdsLength, targetQueueSize, visitor ->
+        this.submitSearch(searchGeneration, viewport, regionIdsLength, targetQueueSize, visitor ->
                 this.lattice.findVisible(visitor, viewport, searchDistance, regionIdsLength,
                         useOcclusionCulling, this.useOptimizedTraversal, cameraSectionDirections,
                         cameraOcclusionSections, searchGeneration));
@@ -135,12 +140,12 @@ public class RenderListManager {
         this.lattice.ensureWindowCovers(shadowViewport.getChunkCoord(), searchDistance);
         int searchGeneration = this.graph.nextSearchGeneration();
 
-        this.submitSearch(searchGeneration, regionIdsLength, targetQueueSize, visitor ->
+        this.submitSearch(searchGeneration, shadowViewport, regionIdsLength, targetQueueSize, visitor ->
                 this.lattice.findShadowVisible(visitor, shadowViewport, searchDistance, regionIdsLength,
                         lightVector, this.useOptimizedTraversal, searchGeneration));
     }
 
-    private void submitSearch(int frame, int regionIdsLength, int targetQueueSize,
+    private void submitSearch(int frame, Viewport viewport, int regionIdsLength, int targetQueueSize,
                               Function<VisibleChunkCollector, SectionLattice.VisibilitySnapshot> search) {
         if (this.currentOcclusionFuture != null) {
             throw new IllegalStateException("Occlusion work in progress while trying to submit next task");
@@ -160,6 +165,7 @@ public class RenderListManager {
             return visitor;
         };
 
+        this.pendingSearchViewport = viewport;
         this.pendingLastUpdatedFrame = frame;
         this.currentOcclusionFuture = this.graph.submit(occlusionTask, this.async);
 
@@ -181,6 +187,8 @@ public class RenderListManager {
             // reader that observes the new frame also observes the snapshot produced for it.
             this.visibilitySnapshot = this.pendingVisibilitySnapshot;
             this.pendingVisibilitySnapshot = null;
+            this.searchViewport = this.pendingSearchViewport;
+            this.pendingSearchViewport = null;
 
             this.currentOcclusionFuture = null;
             this.lastUpdatedFrame = this.pendingLastUpdatedFrame;

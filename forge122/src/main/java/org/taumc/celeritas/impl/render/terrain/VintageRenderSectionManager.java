@@ -1,5 +1,14 @@
 package org.taumc.celeritas.impl.render.terrain;
 
+import org.embeddedt.embeddium.impl.render.chunk.LocalSectionIndex;
+import org.embeddedt.embeddium.impl.render.chunk.data.SectionRenderDataStorage;
+import org.embeddedt.embeddium.impl.render.chunk.data.SectionRenderDataUnsafe;
+import org.embeddedt.embeddium.impl.render.chunk.lists.ChunkRenderList;
+import org.embeddedt.embeddium.impl.render.chunk.lists.ChunkRenderListIterable;
+import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
+import org.embeddedt.embeddium.impl.model.quad.properties.ModelQuadFacing;
+import org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowCoverage;
+
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -146,6 +155,27 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         }
 
         return useOcclusionCulling;
+    }
+
+    private GpuProfiler.Counter shadowCoverageCounter(int x, int y, int z) {
+        if (this.renderListManager.isSectionVisible(x, y, z)) {
+            return GpuProfiler.Counter.SHADOW_CAMERA_SECTION_TRIANGLES;
+        }
+        Viewport viewport = this.shadowRenderListManager.getSearchViewport();
+        if (viewport == null || !(viewport.getFrustum() instanceof ShadowCoverage coverage)) {
+            return GpuProfiler.Counter.SHADOW_OTHER_TRIANGLES;
+        }
+        var camera = viewport.getTransform();
+        float cx = ((x << 4) + 8 - camera.intX) - camera.fracX;
+        float cy = ((y << 4) + 8 - camera.intY) - camera.fracY;
+        float cz = ((z << 4) + 8 - camera.intZ) - camera.fracZ;
+        float radius = 9.125f;
+        return switch (coverage.classifyShadowCoverage(cx - radius, cy - radius, cz - radius,
+                cx + radius, cy + radius, cz + radius)) {
+            case VOXEL_ONLY -> GpuProfiler.Counter.SHADOW_VOXEL_ONLY_TRIANGLES;
+            case CASTER -> GpuProfiler.Counter.SHADOW_EXTRA_CASTER_TRIANGLES;
+            case OTHER -> GpuProfiler.Counter.SHADOW_OTHER_TRIANGLES;
+        };
     }
 
     @Override
@@ -543,6 +573,28 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         }
 
         @Override
+        public void render(ChunkRenderMatrices matrices, CommandList commandList,
+                           ChunkRenderListIterable renderLists, TerrainRenderPass pass,
+                           CameraTransform occlusionCamera, CameraTransform camera) {
+            if (!renderLists.hasPass(pass)) return;
+            boolean shadow = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
+            GpuProfiler.Section section;
+            if (pass.isReverseOrder()) {
+                section = shadow ? GpuProfiler.Section.SHADOW_TERRAIN_TRANSLUCENT : GpuProfiler.Section.TERRAIN_TRANSLUCENT;
+            } else if (pass.supportsFragmentDiscard()) {
+                section = shadow ? GpuProfiler.Section.SHADOW_TERRAIN_CUTOUT : GpuProfiler.Section.TERRAIN_CUTOUT;
+            } else {
+                section = shadow ? GpuProfiler.Section.SHADOW_TERRAIN_SOLID : GpuProfiler.Section.TERRAIN_SOLID;
+            }
+            GpuProfiler.start(section);
+            try {
+                super.render(matrices, commandList, renderLists, pass, occlusionCamera, camera);
+            } finally {
+                GpuProfiler.finish(section);
+            }
+        }
+
+        @Override
         public boolean useBlockFaceCulling(){
             return CeleritasVintage.options().performance.useBlockFaceCulling
                     && !ShadowRenderingState.areShadowsCurrentlyBeingRendered();
@@ -554,7 +606,8 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         }
 
         @Override
-        protected void recordTerrainSubmission(TerrainRenderPass pass, int elementCount) {
+        protected void recordTerrainSubmission(TerrainRenderPass pass, int elementCount,
+                                               ChunkRenderList renderList, SectionRenderDataStorage storage) {
             if (!GpuProfiler.isProfiling()) {
                 return;
             }
@@ -568,6 +621,40 @@ public class VintageRenderSectionManager extends RenderSectionManager {
                 counter = shadow ? GpuProfiler.Counter.SHADOW_SOLID_TRIANGLES : GpuProfiler.Counter.TERRAIN_SOLID_TRIANGLES;
             }
             GpuProfiler.add(counter, elementCount / 3);
+            if (shadow) {
+                var renderer = CeleritasWorldRenderer.instanceNullable();
+                if (renderer == null) {
+                    GpuProfiler.add(GpuProfiler.Counter.SHADOW_OTHER_TRIANGLES, elementCount / 3);
+                    return;
+                }
+                var manager = renderer.getRenderSectionManager();
+                int[] totals = new int[4];
+                var strategy = pass.isSorted() ? SectionRenderDataUnsafe.Strategy.FULL : SectionRenderDataUnsafe.Strategy.COMPACT;
+                var region = renderList.getRegion();
+                byte[] sections = renderList.getSectionsWithGeometry();
+                for (int i = 0; i < renderList.getSectionsWithGeometryCount(); i++) {
+                    int section = sections[i] & 0xFF;
+                    long pointer = storage.getDataPointer(section);
+                    int elements = 0;
+                    for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
+                        elements += strategy.getElementCount(pointer, facing, storage.getPrimitiveType());
+                    }
+                    if (elements == 0) continue;
+                    var bucket = manager.shadowCoverageCounter(region.getChunkX() + LocalSectionIndex.unpackX(section),
+                            region.getChunkY() + LocalSectionIndex.unpackY(section),
+                            region.getChunkZ() + LocalSectionIndex.unpackZ(section));
+                    totals[bucket.ordinal() - GpuProfiler.Counter.SHADOW_CAMERA_SECTION_TRIANGLES.ordinal()] += elements / 3;
+                }
+                if (totals[0] + totals[1] + totals[2] + totals[3] != elementCount / 3) {
+                    GpuProfiler.count(GpuProfiler.Counter.SHADOW_COVERAGE_MISMATCHES);
+                    GpuProfiler.add(GpuProfiler.Counter.SHADOW_OTHER_TRIANGLES, elementCount / 3);
+                } else {
+                    GpuProfiler.add(GpuProfiler.Counter.SHADOW_CAMERA_SECTION_TRIANGLES, totals[0]);
+                    GpuProfiler.add(GpuProfiler.Counter.SHADOW_VOXEL_ONLY_TRIANGLES, totals[1]);
+                    GpuProfiler.add(GpuProfiler.Counter.SHADOW_EXTRA_CASTER_TRIANGLES, totals[2]);
+                    GpuProfiler.add(GpuProfiler.Counter.SHADOW_OTHER_TRIANGLES, totals[3]);
+                }
+            }
         }
 
         @Override
