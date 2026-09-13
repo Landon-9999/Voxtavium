@@ -101,6 +101,7 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_ITEM_GLINT = ResourceLocationUtil.make("celeritas", "shader_item_glint");
         public static final ResourceLocation SHADER_PARTICLE_PROGRAMS = ResourceLocationUtil.make("celeritas", "shader_particle_programs");
         public static final ResourceLocation SHADER_FBP_PLACEMENT = ResourceLocationUtil.make("celeritas", "shader_fbp_placement");
+        public static final ResourceLocation SHADER_FANCY_LEAVES = ResourceLocationUtil.make("celeritas", "shader_fancy_leaves");
         public static final ResourceLocation SHADOW_BEAM_SUPPRESSION = ResourceLocationUtil.make("celeritas", "shadow_beam_suppression");
         public static final ResourceLocation FLAT_OCCLUSION_TRAVERSAL = ResourceLocationUtil.make("celeritas", "flat_occlusion_traversal");
         public static final ResourceLocation OPTIMIZED_TERRAIN_BATCHING = ResourceLocationUtil.make("celeritas", "optimized_terrain_batching");

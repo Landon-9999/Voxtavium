@@ -197,6 +197,7 @@ public class SodiumGameOptions {
         public boolean useShaderItemGlint = true;
         public boolean useShaderParticlePrograms = true;
         public boolean useShaderFbpPlacement = true;
+        public boolean useShaderFancyLeaves = true;
         public boolean useShadowBeamSuppression = true;
         public boolean useFlatOcclusionTraversal = false;
         public boolean useOptimizedTerrainBatching = false;
