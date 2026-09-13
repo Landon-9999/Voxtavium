@@ -15,6 +15,7 @@ public final class VintagePBRTextureLoaderRegistry implements PBRTextureLoaderRe
 
     public VintagePBRTextureLoaderRegistry() {
         this.register(VintageAtlasTexture.class, new VintageAtlasPBRLoader());
+        this.register(VintageSimpleTexture.class, new VintageSimplePBRLoader());
     }
 
     @Override

@@ -102,6 +102,9 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_PARTICLE_PROGRAMS = ResourceLocationUtil.make("celeritas", "shader_particle_programs");
         public static final ResourceLocation SHADER_FBP_PLACEMENT = ResourceLocationUtil.make("celeritas", "shader_fbp_placement");
         public static final ResourceLocation SHADER_HAND_MATERIALS = ResourceLocationUtil.make("celeritas", "shader_hand_materials");
+        public static final ResourceLocation SHADER_ENTITY_MATERIAL_ISOLATION = ResourceLocationUtil.make("celeritas", "shader_entity_material_isolation");
+        public static final ResourceLocation SHADER_ENTITY_PBR_TEXTURES = ResourceLocationUtil.make("celeritas", "shader_entity_pbr_textures");
+        public static final ResourceLocation SHADER_ENTITY_TANGENTS = ResourceLocationUtil.make("celeritas", "shader_entity_tangents");
         public static final ResourceLocation SHADER_EMISSIVE_TEXTURES = ResourceLocationUtil.make("celeritas", "shader_emissive_textures");
         public static final ResourceLocation VANILLA_EMISSIVE_ITEMS = ResourceLocationUtil.make("celeritas", "vanilla_emissive_items");
         public static final ResourceLocation SHADER_FANCY_LEAVES = ResourceLocationUtil.make("celeritas", "shader_fancy_leaves");
