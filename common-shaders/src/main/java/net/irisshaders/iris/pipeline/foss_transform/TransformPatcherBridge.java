@@ -2,6 +2,8 @@ package net.irisshaders.iris.pipeline.foss_transform;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.irisshaders.iris.gl.blending.AlphaTest;
+import net.irisshaders.iris.gl.blending.AlphaTestFunction;
+import net.irisshaders.iris.gl.blending.AlphaTests;
 import net.irisshaders.iris.gl.state.ShaderAttributeInputs;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.helpers.Tri;
@@ -31,8 +33,12 @@ public class TransformPatcherBridge {
 
         var parsedShader = ShaderParser.parseShader(source);
         var transformer = new Transformer(parsedShader.full());
+        String output = findAlphaOutput(transformer);
+        if (output == null && (alpha.function() != AlphaTestFunction.NEVER || alpha == AlphaTests.VERTEX_ALPHA)) {
+            return source;
+        }
         transformer.appendMain(alpha.toExpression(
-                "gl_FragData[0].a",
+                output + ".a",
                 Float.toString(alpha.reference()),
                 ""));
 
@@ -40,6 +46,16 @@ public class TransformPatcherBridge {
         String header = ShaderTransformer.getFormattedShader(parsedShader.pre(), "").trim();
         transformer.mutateTree(tree -> result[0] = ShaderTransformer.getFormattedShader(tree, header));
         return result[0];
+    }
+
+    private static String findAlphaOutput(Transformer transformer) {
+        if (transformer.containsCall("gl_FragData")) {
+            return "gl_FragData[0]";
+        }
+        if (transformer.containsCall("gl_FragColor")) {
+            return "gl_FragColor";
+        }
+        return null;
     }
 
     private static Map<ShaderType, String> transform(String name, Map<ShaderType, String> sources,
