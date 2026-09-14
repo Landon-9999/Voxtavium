@@ -1,13 +1,11 @@
 package org.taumc.celeritas.mixin;
 
-import com.gtnewhorizons.retrofuturabootstrap.SharedConfig;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.embeddedt.embeddium.impl.util.MixinClassValidator;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
-import org.taumc.celeritas.core.CeleritasLwjgl3ifyCompat;
 
 import java.io.IOException;
 import java.net.URI;
@@ -23,12 +21,8 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         LOGGER.info("Loaded Celeritas mixin plugin");
-        try {
-            Class.forName("com.gtnewhorizons.retrofuturabootstrap.SharedConfig");
-            // class exists, apply compat
-            CeleritasLwjgl3ifyCompat.apply();
-        } catch (Throwable e) {
-            LOGGER.warn("RFB class not found, hopefully we're not running with lwjgl3ify, otherwise bad things are about to happen");
+        if (!Boolean.TRUE.equals(net.minecraft.launchwrapper.Launch.blackboard.get("celeritas:lwjgl3ify-ready"))) {
+            throw new IllegalStateException("Celeritas mixins loaded before lwjgl3ify/RFB initialization");
         }
     }
 

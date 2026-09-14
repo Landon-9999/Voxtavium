@@ -1,20 +1,22 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.jvm.tasks.Jar
 import org.embeddedt.embeddium.gradle.build.conventions.LWJGLHelper
 import org.embeddedt.embeddium.gradle.unimined.ProductionJarHelper
-import xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar
-import xyz.wagyourtail.jvmdg.gradle.task.ShadeJar
-import xyz.wagyourtail.jvmdg.gradle.task.files.DowngradeFiles
 
 plugins {
     id("celeritas.platform-conventions")
     id("celeritas-unimined-plugin")
     id("xyz.wagyourtail.unimined") version "1.3.16-SNAPSHOT"
-    id("xyz.wagyourtail.jvmdowngrader") version "1.1.3"
 }
 
 group = "org.embeddedt"
 version = rootProject.version
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
 
 data class VersionData(val mcpVersion: String, val forgeVersion: String)
 
@@ -35,6 +37,16 @@ val lwjgl3ifyRuntime by configurations.creating
 val commonLwjglCommon = project(":common").sourceSets.getByName("lwjglCommon")
 val commonLwjgl2 = project(":common").sourceSets.getByName("lwjgl2")
 val commonLwjgl3 = project(":common").sourceSets.getByName("lwjgl3")
+val bootstrap = sourceSets.create("bootstrap")
+
+tasks.named<JavaCompile>("compileJava") {
+    options.release.set(21)
+}
+
+tasks.named<JavaCompile>(bootstrap.compileJavaTaskName) {
+    classpath = files(tasks.named<JavaCompile>("compileJava").map { it.classpath })
+    options.release.set(8)
+}
 
 if (minecraftVersion == "1.10.2") {
     configurations {
@@ -67,15 +79,10 @@ unimined.minecraft {
         accessTransformer(rootProject.file("forge122/src/main/resources/META-INF/celeritas_at.cfg"))
     }
 
-    val downgradeClient = tasks.register<DowngradeFiles>("downgradeClient") {
-        inputCollection = sourceSet.output.classesDirs + sourceSet.runtimeClasspath
-        classpath = files()
-    }
-
     runs.config("client") {
         javaVersion = JavaVersion.VERSION_21
         mainClass = "com.gtnewhorizons.retrofuturabootstrap.Main"
-        classpath = lwjgl3ifyRuntime + downgradeClient.get().outputCollection + files(jvmdg.getDowngradedApi(JavaVersion.VERSION_1_8))
+        classpath = lwjgl3ifyRuntime + sourceSet.runtimeClasspath + bootstrap.output
         jvmArgs = listOf(
                 "-Dfile.encoding=UTF-8",
                 "-Djava.system.class.loader=com.gtnewhorizons.retrofuturabootstrap.RfbSystemClassLoader",
@@ -143,24 +150,21 @@ sourceSets {
 }
 
 tasks.named<Jar>("jar") {
-    from(commonLwjglCommon.output, commonLwjgl2.output, commonLwjgl3.output)
-}
-
-tasks.named("preRunClient") {
-    dependsOn("downgradeClient")
+    from(commonLwjglCommon.output, commonLwjgl2.output, commonLwjgl3.output, bootstrap.output)
+    doFirst {
+        manifest.attributes.remove("MixinConfigs")
+    }
 }
 
 LWJGLHelper.addLwjgl3(project, lwjgl3ifyRuntime.name)
 LWJGLHelper.addLwjgl3(project, "compileOnly")
-
-jvmdg.downgradeTo = JavaVersion.VERSION_1_8
 
 ProductionJarHelper.configureProcessedResources(project)
 ProductionJarHelper.setupLegacyFMLManifest(project)
 ProductionJarHelper.createShadowRemapJar(project)
 
 val shadowRemapJar = tasks.named<ShadowJar>("shadowRemapJar") {
-    archiveClassifier.set("pre-downgrade")
+    archiveClassifier.set("")
     relocate("org.slf4j", "org.taumc.celeritas.impl.shadow.slf4j")
 }
 
@@ -180,18 +184,8 @@ tasks.withType<Jar>().configureEach {
     )
 }
 
-val downgradeShadowRemapJar = tasks.register<DowngradeJar>("downgradeShadowRemapJar") {
-    inputFile = shadowRemapJar.get().archiveFile
-    archiveClassifier.set("post-downgrade")
-}
-
-val shadeDowngradedShadowRemapJar = tasks.register<ShadeJar>("shadeDowngradedShadowRemapJar") {
-    inputFile = downgradeShadowRemapJar.get().archiveFile
-    archiveClassifier.set("")
-}
-
 val prismJar = tasks.register<Copy>("prismJar") {
-    from(shadeDowngradedShadowRemapJar.get().archiveFile) {
+    from(shadowRemapJar.flatMap { it.archiveFile }) {
         rename { "${base.archivesName.get()}-prism.jar" }
     }
     into(project(":forge122").layout.buildDirectory.dir("libs"))
@@ -199,6 +193,6 @@ val prismJar = tasks.register<Copy>("prismJar") {
 
 tasks.register("packageJar", Copy::class) {
     dependsOn(prismJar)
-    from(shadeDowngradedShadowRemapJar.get().archiveFile)
+    from(shadowRemapJar.flatMap { it.archiveFile })
     into("${rootProject.layout.buildDirectory.get()}/libs/${project.version}")
 }
