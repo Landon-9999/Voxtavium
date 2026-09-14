@@ -51,6 +51,10 @@ public interface CeleritasShaderVersionService {
         return false;
     }
 
+    default net.irisshaders.iris.gl.program.Program createFallbackFinalProgram(java.util.function.IntSupplier sourceTexture) {
+        return null;
+    }
+
     void onEarlyInitialize();
     void onRenderSystemInit();
     void onLoadingComplete();

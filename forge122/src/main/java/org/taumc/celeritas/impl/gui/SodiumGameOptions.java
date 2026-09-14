@@ -185,6 +185,7 @@ public class SodiumGameOptions {
         public boolean useShaderStainedGlassAliases = true;
         public boolean useShaderModernLightMap = true;
         public boolean useShaderTextureSamplerRename = true;
+        public boolean useShaderFinalCopy = true;
         public boolean useRenderedCameraShadowOrigins = true;
         public boolean useRenderedCameraMatrixNormalization = true;
         public boolean useShadowCameraSnapping = true;

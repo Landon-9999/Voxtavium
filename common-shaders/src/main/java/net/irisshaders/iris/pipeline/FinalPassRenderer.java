@@ -54,6 +54,8 @@ public class FinalPassRenderer {
 
 	@Nullable
 	private final Pass finalPass;
+	@Nullable
+	private final Program fallbackFinalProgram;
 	private final ImmutableList<SwapPass> swapPasses;
 	private final GlFramebuffer baseline;
 	private final GlFramebuffer colorHolder;
@@ -113,6 +115,9 @@ public class FinalPassRenderer {
 		this.lastColorTextureId = MINECRAFT_SHIM.getColorTextureId();
 		this.lastColorTextureVersion = MINECRAFT_SHIM.getColorBufferVersion();
 		this.colorHolder.addColorAttachment(0, lastColorTextureId);
+		this.fallbackFinalProgram = finalPass == null && !renderTargets.getOrCreate(0).getInternalFormat().getPixelFormat().isInteger()
+			? org.taumc.celeritas.CeleritasShaderVersionService.INSTANCE.createFallbackFinalProgram(() -> baseline.getColorAttachment(0))
+			: null;
 
 		// TODO: We don't actually fully swap the content, we merely copy it from alt to main
 		// This works for the most part, but it's not perfect. A better approach would be creating secondary
@@ -248,6 +253,16 @@ public class FinalPassRenderer {
 
 			FullScreenQuadRenderer.INSTANCE.end();
             GLDebug.popGroup();
+		} else if (fallbackFinalProgram != null) {
+			colorHolder.bind();
+			RENDER_SYSTEM.glViewport(0, 0, baseWidth, baseHeight);
+			FullScreenQuadRenderer.INSTANCE.begin();
+			try {
+				fallbackFinalProgram.use();
+				FullScreenQuadRenderer.INSTANCE.renderQuad();
+			} finally {
+				FullScreenQuadRenderer.INSTANCE.end();
+			}
 		} else {
 			// If there are no passes, we somehow need to transfer the content of the Iris color render targets into
 			// the main Minecraft framebuffer.
@@ -441,6 +456,9 @@ public class FinalPassRenderer {
 	public void destroy() {
 		if (finalPass != null) {
 			finalPass.destroy();
+		}
+		if (fallbackFinalProgram != null) {
+			fallbackFinalProgram.destroy();
 		}
 		colorHolder.destroy();
 	}

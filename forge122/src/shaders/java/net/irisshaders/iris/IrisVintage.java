@@ -143,6 +143,14 @@ public class IrisVintage implements CeleritasShaderVersionService {
     }
 
     @Override
+    public net.irisshaders.iris.gl.program.Program createFallbackFinalProgram(java.util.function.IntSupplier sourceTexture) {
+        if (!org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderFinalCopy) {
+            return null;
+        }
+        return org.taumc.celeritas.impl.shaders.VintageFinalCopyProgram.create(sourceTexture);
+    }
+
+    @Override
     public boolean useModernBlockProperties(java.util.Properties legacy, java.util.Properties modern) {
         return org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderModernLightMap
                 && org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderStainedGlassAliases
