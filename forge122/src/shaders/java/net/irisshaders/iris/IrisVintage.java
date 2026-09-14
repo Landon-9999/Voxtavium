@@ -143,6 +143,20 @@ public class IrisVintage implements CeleritasShaderVersionService {
     }
 
     @Override
+    public java.util.Optional<String> getShaderPackBlockReason(java.nio.file.Path shaders) throws IOException {
+        return org.taumc.celeritas.impl.shaderpack.ShaderPackBlacklist.getShaderDirectoryBlockReason(shaders,
+                org.taumc.celeritas.CeleritasVintage.options().advanced.allowIncompatibleShaderPacks)
+                .map(key -> net.minecraft.client.resources.I18n.format(key));
+    }
+
+    @Override
+    public java.util.Optional<String> getShaderPackNameBlockReason(String name) {
+        return org.taumc.celeritas.impl.shaderpack.ShaderPackBlacklist.getPackNameBlockReason(name,
+                org.taumc.celeritas.CeleritasVintage.options().advanced.allowIncompatibleShaderPacks)
+                .map(key -> net.minecraft.client.resources.I18n.format(key));
+    }
+
+    @Override
     public net.irisshaders.iris.gl.program.Program createFallbackFinalProgram(java.util.function.IntSupplier sourceTexture) {
         if (!org.taumc.celeritas.CeleritasVintage.options().advanced.useShaderFinalCopy) {
             return null;

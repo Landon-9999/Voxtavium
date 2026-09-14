@@ -47,6 +47,14 @@ public interface CeleritasShaderVersionService {
         return false;
     }
 
+    default java.util.Optional<String> getShaderPackBlockReason(java.nio.file.Path shaders) throws IOException {
+        return java.util.Optional.empty();
+    }
+
+    default java.util.Optional<String> getShaderPackNameBlockReason(String name) {
+        return java.util.Optional.empty();
+    }
+
     default boolean useModernBlockProperties(java.util.Properties legacy, java.util.Properties modern) {
         return false;
     }

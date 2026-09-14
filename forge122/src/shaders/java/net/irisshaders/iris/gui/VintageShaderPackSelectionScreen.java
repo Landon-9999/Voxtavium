@@ -8,6 +8,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Mouse;
 import org.taumc.celeritas.CeleritasShaderVersionService;
+import org.taumc.celeritas.impl.shaderpack.ShaderPackBlacklist;
 
 import java.awt.Desktop;
 import java.io.IOException;
@@ -16,6 +17,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.stream.Stream;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
@@ -32,6 +35,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
 
     private final GuiScreen parent;
     private final List<String> shaderPacks = new ArrayList<>();
+    private final Map<String, String> blockedPacks = new HashMap<>();
     private int scrollOffset;
     private int visiblePackRows;
     private String statusMessage = "";
@@ -64,8 +68,12 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
 
             String packName = this.shaderPacks.get(packIndex);
             boolean selected = this.isPackSelected(packName);
-            this.buttonList.add(new GuiButton(PACK_BUTTON_ID_BASE + row, left, packTop + row * rowHeight, listWidth, 20,
-                    this.trimToButtonWidth(this.formatSelectionLabel(packName, selected), listWidth)));
+            boolean blocked = this.blockedPacks.containsKey(packName);
+            String label = blocked ? text("blocked_pack", packName) : this.formatSelectionLabel(packName, selected);
+            GuiButton packButton = new GuiButton(PACK_BUTTON_ID_BASE + row, left, packTop + row * rowHeight, listWidth, 20,
+                    this.trimToButtonWidth(label, listWidth));
+            packButton.enabled = !blocked;
+            this.buttonList.add(packButton);
         }
 
         int navX = left + listWidth + 6;
@@ -89,6 +97,9 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
 
         String selected = this.getSelectedPackName();
         String selectedLabel = selected == null || this.isOffSelected() ? text("current_off") : text("current", selected);
+        if (selected != null && this.blockedPacks.containsKey(selected)) {
+            selectedLabel = text("blocked_pack", selected);
+        }
         this.drawCenteredString(this.fontRenderer, selectedLabel, this.width / 2, 34, 0xA0A0A0);
 
         if (this.shaderPacks.isEmpty()) {
@@ -100,6 +111,17 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);
+        for (GuiButton button : this.buttonList) {
+            int index = this.scrollOffset + button.id - PACK_BUTTON_ID_BASE;
+            if (button.id >= PACK_BUTTON_ID_BASE && index < this.shaderPacks.size()
+                    && mouseX >= button.x && mouseX < button.x + button.width
+                    && mouseY >= button.y && mouseY < button.y + button.height) {
+                String reason = this.blockedPacks.get(this.shaderPacks.get(index));
+                if (reason != null) {
+                    this.drawHoveringText(this.fontRenderer.listFormattedStringToWidth(reason, Math.min(300, this.width - 30)), mouseX, mouseY);
+                }
+            }
+        }
     }
 
     @Override
@@ -164,6 +186,10 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
     }
 
     private void selectShaderPack(String packName) {
+        if (packName != null && this.blockedPacks.containsKey(packName)) {
+            this.statusMessage = this.blockedPacks.get(packName);
+            return;
+        }
         IrisConfig config = IrisCommon.getIrisConfig();
         if (config == null) {
             this.statusMessage = text("configuration_unavailable");
@@ -197,7 +223,8 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
             }
         }
 
-        this.statusMessage = packName == null ? text("disabled") : text("selected", packName);
+        this.statusMessage = packName == null ? text("disabled") : IrisCommon.getCurrentPack().isPresent()
+                ? text("selected", packName) : text("load_failed");
         this.initGui();
     }
 
@@ -222,6 +249,7 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
 
     private void refreshShaderPackList() {
         this.shaderPacks.clear();
+        this.blockedPacks.clear();
         Path shaderpacksDirectory = IrisCommon.getShaderpacksDirectory();
 
         try {
@@ -232,7 +260,17 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
                         .filter(IrisCommon::isValidShaderpack)
                         .map(path -> path.getFileName().toString())
                         .sorted(Comparator.comparing(String::toLowerCase))
-                        .forEach(this.shaderPacks::add);
+                        .forEach(name -> {
+                            this.shaderPacks.add(name);
+                            try {
+                                ShaderPackBlacklist.getPackBlockReason(shaderpacksDirectory.resolve(name),
+                                                org.taumc.celeritas.CeleritasVintage.options().advanced.allowIncompatibleShaderPacks)
+                                        .ifPresent(key -> this.blockedPacks.put(name, I18n.format(key)));
+                            } catch (IOException e) {
+                                this.blockedPacks.put(name, text("inspection_failed"));
+                                IRIS_LOGGER.warn("Could not check shader pack compatibility: {}", name, e);
+                            }
+                        });
             }
         } catch (IOException e) {
             IRIS_LOGGER.error("Failed to scan shaderpacks directory!", e);
@@ -279,7 +317,8 @@ public class VintageShaderPackSelectionScreen extends GuiScreen {
 
     private boolean canOpenShaderPackOptions() {
         IrisConfig config = IrisCommon.getIrisConfig();
-        return config != null && config.areShadersEnabled() && config.getShaderPackName().isPresent();
+        return config != null && config.areShadersEnabled() && config.getShaderPackName().isPresent()
+                && !this.blockedPacks.containsKey(config.getShaderPackName().get());
     }
 
     private String getSelectedPackName() {

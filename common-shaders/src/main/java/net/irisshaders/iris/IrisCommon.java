@@ -386,6 +386,11 @@ public class IrisCommon {
 
     @SuppressWarnings("unchecked")
 	private static boolean loadExternalShaderpack(String name) {
+		Optional<String> blockReason = org.taumc.celeritas.CeleritasShaderVersionService.INSTANCE.getShaderPackNameBlockReason(name);
+		if (blockReason.isPresent()) {
+			IRIS_LOGGER.error("Shader pack blocked: {}: {}", name, blockReason.get());
+			return false;
+		}
 		Path shaderPackRoot;
 		Path shaderPackConfigTxt;
 

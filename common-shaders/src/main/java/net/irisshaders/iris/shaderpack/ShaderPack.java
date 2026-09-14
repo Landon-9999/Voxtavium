@@ -97,6 +97,10 @@ public class ShaderPack {
 	public ShaderPack(Path root, Map<String, String> changedConfigs, ImmutableList<StringPair> environmentDefines) throws IOException, IllegalStateException {
 		// A null path is not allowed.
 		Objects.requireNonNull(root);
+		Optional<String> blockReason = org.taumc.celeritas.CeleritasShaderVersionService.INSTANCE.getShaderPackBlockReason(root);
+		if (blockReason.isPresent()) {
+			throw new IOException("Shader pack blocked: " + blockReason.get());
+		}
 
 		ArrayList<StringPair> envDefines1 = new ArrayList<>(environmentDefines);
 		envDefines1.addAll(IrisDefines.createIrisReplacements());
