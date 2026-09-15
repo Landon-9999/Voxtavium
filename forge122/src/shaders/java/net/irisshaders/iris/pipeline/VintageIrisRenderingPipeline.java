@@ -91,15 +91,17 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         @Nullable
         private final BlendModeOverride blendOverride;
         private final List<BufferBlendOverride> bufferBlendOverrides;
+        private final boolean alphaTestOff;
 
         private VintageStageProgram(Program program, GlFramebuffer framebufferBeforeTranslucent,
                 GlFramebuffer framebufferAfterTranslucent, @Nullable BlendModeOverride blendOverride,
-                List<BufferBlendOverride> bufferBlendOverrides) {
+                List<BufferBlendOverride> bufferBlendOverrides, boolean alphaTestOff) {
             this.program = program;
             this.framebufferBeforeTranslucent = framebufferBeforeTranslucent;
             this.framebufferAfterTranslucent = framebufferAfterTranslucent;
             this.blendOverride = blendOverride;
             this.bufferBlendOverrides = bufferBlendOverrides;
+            this.alphaTestOff = alphaTestOff;
         }
     }
 
@@ -114,6 +116,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     @Nullable
     private VintageStageProgram vintageActiveSkyProgram;
     private boolean vintageSkyRenderingActive;
+    private boolean vintageSkyAlphaTestOwned;
     private boolean vintageCloudRenderingActive;
     private boolean vintageWeatherRenderingActive;
 
@@ -474,7 +477,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                     programId == ProgramId.ShadowBlock ? this.shadowRenderTargets.createShadowFramebuffer(ImmutableSet.of(), drawBuffers)
                             : this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers),
                     source.getDirectives().getBlendModeOverride().orElse(programId.getBlendModeOverride()),
-                    this.celeritas$createBufferBlendOverrides(source));
+                    this.celeritas$createBufferBlendOverrides(source),
+                    source.getDirectives().getAlphaTestOverride().filter(AlphaTest.ALWAYS::equals).isPresent());
         } catch (RuntimeException e) {
             if (program != null) {
                 program.delete();
@@ -1140,6 +1144,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         stage.program.use();
         this.bindVintageEntityLightmap();
         this.customUniforms.push(stage.program);
+        if ((stage == this.vintageSkyBasicProgram || stage == this.vintageSkyTexturedProgram)
+                && stage.alphaTestOff && CeleritasVintage.options().advanced.useShaderSkyAlphaTest
+                && !VintageAlphaTestStorage.isLocked()) {
+            VintageAlphaTestStorage.overrideOff();
+            this.vintageSkyAlphaTestOwned = true;
+        }
         return true;
     }
 
@@ -1150,6 +1160,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program.unbind();
         this.celeritas$restoreBlendOverrides(stage.blendOverride, stage.bufferBlendOverrides);
+        if ((stage == this.vintageSkyBasicProgram || stage == this.vintageSkyTexturedProgram)
+                && this.vintageSkyAlphaTestOwned) {
+            VintageAlphaTestStorage.restore();
+            this.vintageSkyAlphaTestOwned = false;
+        }
     }
 
     public boolean beginVintageSkyRendering() {
