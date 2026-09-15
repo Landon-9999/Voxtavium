@@ -43,6 +43,21 @@ tasks.named<JavaCompile>("compileJava") {
     options.release.set(21)
 }
 
+val compileShaderTextureImageTest = tasks.register<JavaCompile>("compileShaderTextureImageTest") {
+    source("src/shaders/java/org/taumc/celeritas/impl/shaders/ShaderTextureImageReader.java")
+    source("src/test/java/org/taumc/celeritas/impl/shaders/ShaderTextureImageReaderTest.java")
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir("shaderTextureImageTest"))
+    options.release.set(21)
+}
+
+tasks.register<JavaExec>("shaderTextureImageTest") {
+    dependsOn(compileShaderTextureImageTest)
+    classpath = files(compileShaderTextureImageTest.flatMap { it.destinationDirectory })
+    mainClass.set("org.taumc.celeritas.impl.shaders.ShaderTextureImageReaderTest")
+    systemProperty("java.awt.headless", "true")
+}
+
 tasks.named<JavaCompile>(bootstrap.compileJavaTaskName) {
     classpath = files(tasks.named<JavaCompile>("compileJava").map { it.classpath })
     options.release.set(8)

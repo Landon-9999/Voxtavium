@@ -291,6 +291,8 @@ celeritas.options.shader_stained_glass_aliases.name=Shaderpack Legacy Material M
 celeritas.options.shader_stained_glass_aliases.tooltip=Translates supported modern block names and states to 1.12 while keeping shaderpack material IDs. Explicit legacy mappings take priority. Disable to restore the previous mapping.
 
 celeritas.options.shader_texture_sampler_rename.name=Shaderpack Texture Sampler Compatibility
+celeritas.options.preserve_shader_texture_channels.name=Preserve Shader Texture Data
+celeritas.options.preserve_shader_texture_channels.tooltip=Preserves color and alpha data when loading shader textures, including cloud noise. Disable to restore the previous image conversion.
 celeritas.options.shader_final_copy.name=Shaderpack Final Copy Compatibility
 celeritas.options.shader_final_copy.tooltip=Uses a copy shader to present packs without a final shader. Disable to restore the original framebuffer copy path.
 celeritas.options.shader_texture_sampler_rename.tooltip=Renames the texture sampler in 1.12 shader bridges to avoid conflicts with GLSL sampling functions. Disable to restore the previous shader source behavior.

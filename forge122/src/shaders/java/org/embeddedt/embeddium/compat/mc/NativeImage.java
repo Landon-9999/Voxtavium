@@ -5,7 +5,8 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
-import javax.imageio.ImageIO;
+import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.shaders.ShaderTextureImageReader;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,18 +34,8 @@ public class NativeImage extends BufferedImage implements MCNativeImage {
     }
 
     public static NativeImage read(InputStream stream) throws IOException {
-        BufferedImage image = ImageIO.read(stream);
-        if (image == null) {
-            throw new IOException("Unable to decode image data");
-        }
-
-        if (image.getType() != BufferedImage.TYPE_INT_ARGB) {
-            BufferedImage converted = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            converted.getGraphics().drawImage(image, 0, 0, null);
-            image = converted;
-        }
-
-        return new NativeImage(image);
+        return new NativeImage(ShaderTextureImageReader.read(stream,
+                CeleritasVintage.options().advanced.preserveShaderTextureChannels));
     }
 
     @Override
