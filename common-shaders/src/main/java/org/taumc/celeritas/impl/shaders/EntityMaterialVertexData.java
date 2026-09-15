@@ -11,8 +11,31 @@ public final class EntityMaterialVertexData {
     public static final int STRIDE = 12;
     private final ChunkVertexEncoder.Vertex[] quad = ChunkVertexEncoder.Vertex.uninitializedQuad();
 
+    public enum Layout {
+        MODEL(24, 12, 20, false),
+        SRP_MODEL(32, 12, 20, true),
+        ITEM(28, 16, 24, false);
+
+        private final int stride;
+        private final int uvOffset;
+        private final int normalOffset;
+        private final boolean floatNormals;
+
+        Layout(int stride, int uvOffset, int normalOffset, boolean floatNormals) {
+            this.stride = stride;
+            this.uvOffset = uvOffset;
+            this.normalOffset = normalOffset;
+            this.floatNormals = floatNormals;
+        }
+    }
+
     public boolean encode(ByteBuffer source, int count, boolean floatNormals, ByteBuffer target) {
-        int stride = floatNormals ? 32 : 24;
+        return encode(source, count, floatNormals ? Layout.SRP_MODEL : Layout.MODEL, target);
+    }
+
+    public boolean encode(ByteBuffer source, int count, Layout layout, ByteBuffer target) {
+        int stride = layout.stride;
+        boolean floatNormals = layout.floatNormals;
         if (count <= 0 || count % 4 != 0 || (long) count * stride > source.limit()
                 || (long) count * STRIDE > target.capacity()) return false;
         target.clear();
@@ -24,8 +47,8 @@ public final class EntityMaterialVertexData {
                 vertex.x = source.getFloat(offset);
                 vertex.y = source.getFloat(offset + 4);
                 vertex.z = source.getFloat(offset + 8);
-                vertex.u = source.getFloat(offset + 12);
-                vertex.v = source.getFloat(offset + 16);
+                vertex.u = source.getFloat(offset + layout.uvOffset);
+                vertex.v = source.getFloat(offset + layout.uvOffset + 4);
                 if (!Float.isFinite(vertex.x) || !Float.isFinite(vertex.y) || !Float.isFinite(vertex.z)
                         || !Float.isFinite(vertex.u) || !Float.isFinite(vertex.v)) return false;
                 midU += vertex.u * 0.25f;
@@ -33,7 +56,7 @@ public final class EntityMaterialVertexData {
             }
             int lastNormal = Integer.MIN_VALUE, tangent = 0;
             for (int i = 0; i < 4; i++) {
-                int offset = (first + i) * stride + 20;
+                int offset = (first + i) * stride + layout.normalOffset;
                 float nx = floatNormals ? source.getFloat(offset) : source.get(offset) / 127.0f;
                 float ny = floatNormals ? source.getFloat(offset + 4) : source.get(offset + 1) / 127.0f;
                 float nz = floatNormals ? source.getFloat(offset + 8) : source.get(offset + 2) / 127.0f;

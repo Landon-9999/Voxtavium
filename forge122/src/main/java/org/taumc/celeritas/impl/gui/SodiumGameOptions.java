@@ -211,6 +211,7 @@ public class SodiumGameOptions {
         public boolean useShaderEntityMaterialIsolation = true;
         public boolean useShaderEntityPbrTextures = true;
         public boolean useShaderEntityTangents = true;
+        public boolean useShaderItemTangents = true;
         public boolean useShaderEmissiveTextures = false;
         public boolean useVanillaEmissiveItems = true;
         public boolean useShaderFancyLeaves = true;

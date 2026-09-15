@@ -77,6 +77,88 @@ class EntityMaterialVertexDataTest {
         assertEquals(0, output.get(10));
     }
 
+    private ByteBuffer itemQuad(boolean mirrored, boolean rotated, float minU, float minV) {
+        ByteBuffer model = quad(false, mirrored, rotated);
+        ByteBuffer item = ByteBuffer.allocate(4 * 28).order(ByteOrder.nativeOrder());
+        for (int vertex = 0; vertex < 4; vertex++) {
+            int offset = vertex * 24;
+            item.putFloat(model.getFloat(offset)).putFloat(model.getFloat(offset + 4))
+                    .putFloat(model.getFloat(offset + 8));
+            item.putInt(0xFFFFFFFF);
+            item.putFloat(minU + model.getFloat(offset + 12) / 16)
+                    .putFloat(minV + model.getFloat(offset + 16) / 32);
+            item.putInt(model.getInt(offset + 20));
+        }
+        item.flip();
+        return item;
+    }
+
+    @Test
+    void itemAtlasUvsAndTangentsSurviveColorBytesMirroringAndRotation() {
+        for (boolean mirrored : new boolean[]{false, true}) {
+            for (boolean rotated : new boolean[]{false, true}) {
+                ByteBuffer source = itemQuad(mirrored, rotated, 0.25f, 0.75f);
+                byte[] before = source.array().clone();
+                source.position(24);
+                ByteBuffer output = ByteBuffer.allocate(48).order(ByteOrder.nativeOrder());
+                ByteBuffer expected = ByteBuffer.allocate(48).order(ByteOrder.nativeOrder());
+                EntityMaterialVertexData encoder = new EntityMaterialVertexData();
+                assertTrue(encoder.encode(quad(false, mirrored, rotated), 4, false, expected));
+                assertTrue(encoder.encode(source, 4, EntityMaterialVertexData.Layout.ITEM, output));
+                assertEquals(24, source.position());
+                assertArrayEquals(before, source.array());
+                assertEquals(48, output.remaining());
+                for (int vertex = 0; vertex < 4; vertex++) {
+                    int offset = vertex * 12;
+                    assertEquals(0.28125f, output.getFloat(offset));
+                    assertEquals(0.765625f, output.getFloat(offset + 4));
+                    assertEquals(expected.getInt(offset + 8), output.getInt(offset + 8));
+                    for (int axis = 0; axis < 2; axis++) {
+                        float uv = source.getFloat(vertex * 28 + 16 + axis * 4);
+                        float mid = output.getFloat(offset + axis * 4);
+                        float relative = uv - mid;
+                        float size = Math.abs(relative) * 2;
+                        float start = Math.min(uv, mid - relative);
+                        float reconstructed = (Math.signum(relative) * 0.5f + 0.5f) * size + start;
+                        assertEquals(uv, reconstructed);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void itemFacesKeepSeparateAtlasRegions() {
+        ByteBuffer source = ByteBuffer.allocate(8 * 28).order(ByteOrder.nativeOrder());
+        source.put(itemQuad(false, false, 0.25f, 0.75f));
+        source.put(itemQuad(true, true, 0.5f, 0.125f));
+        source.flip();
+        ByteBuffer output = ByteBuffer.allocate(96).order(ByteOrder.nativeOrder());
+        assertTrue(new EntityMaterialVertexData().encode(source, 8, EntityMaterialVertexData.Layout.ITEM, output));
+        for (int vertex = 0; vertex < 8; vertex++) {
+            assertEquals(vertex < 4 ? 0.28125f : 0.53125f, output.getFloat(vertex * 12));
+            assertEquals(vertex < 4 ? 0.765625f : 0.140625f, output.getFloat(vertex * 12 + 4));
+            assertEquals(vertex < 4 ? 127 : 0, output.get(vertex * 12 + 8));
+            assertEquals(vertex < 4 ? 0 : 127, output.get(vertex * 12 + 10));
+        }
+    }
+
+    @Test
+    void malformedItemDataIsRejectedBeforeUpload() {
+        EntityMaterialVertexData encoder = new EntityMaterialVertexData();
+        ByteBuffer source = itemQuad(false, false, 0.25f, 0.75f);
+        ByteBuffer output = ByteBuffer.allocate(48).order(ByteOrder.nativeOrder());
+        assertFalse(encoder.encode(source, 3, EntityMaterialVertexData.Layout.ITEM, output));
+        assertFalse(encoder.encode(source, 4, EntityMaterialVertexData.Layout.ITEM, ByteBuffer.allocate(47)));
+        source.limit(source.limit() - 1);
+        assertFalse(encoder.encode(source, 4, EntityMaterialVertexData.Layout.ITEM, output));
+        source.clear();
+        source.putFloat(16, Float.NaN);
+        assertFalse(encoder.encode(source, 4, EntityMaterialVertexData.Layout.ITEM, output));
+        source.putFloat(16, 0.25f).putInt(24, 0);
+        assertFalse(encoder.encode(source, 4, EntityMaterialVertexData.Layout.ITEM, output));
+    }
+
     @Test
     void malformedGeometryAndPartialQuadsAreRejected() {
         EntityMaterialVertexData encoder = new EntityMaterialVertexData();

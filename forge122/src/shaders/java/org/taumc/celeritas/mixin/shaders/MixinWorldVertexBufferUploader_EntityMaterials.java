@@ -9,7 +9,6 @@ import net.minecraft.client.renderer.WorldVertexBufferUploader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.impl.shaders.EntityMaterialVertexUploader;
-import org.taumc.celeritas.impl.shaders.EntityMaterialModelCache;
 
 @Mixin(WorldVertexBufferUploader.class)
 public abstract class MixinWorldVertexBufferUploader_EntityMaterials {
@@ -17,7 +16,7 @@ public abstract class MixinWorldVertexBufferUploader_EntityMaterials {
             target = "Lnet/minecraft/client/renderer/GlStateManager;glDrawArrays(III)V"))
     private void celeritas$drawMaterialVertices(int mode, int first, int count, Operation<Void> original,
                                                @Local(argsOnly = true) BufferBuilder buffer) {
-        boolean extended = EntityMaterialModelCache.enabled() && EntityMaterialVertexUploader.begin(buffer);
+        boolean extended = EntityMaterialVertexUploader.begin(buffer);
         try {
             original.call(mode, first, count);
         } finally {

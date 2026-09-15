@@ -8,6 +8,8 @@ import net.minecraft.client.renderer.vertex.VertexFormatElement;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
+import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
 import java.nio.ByteBuffer;
 
@@ -22,14 +24,26 @@ public final class EntityMaterialVertexUploader {
     }
 
     public static boolean begin(BufferBuilder buffer) {
-        if (buffer.getDrawMode() != GL11.GL_QUADS) return false;
+        if (buffer.getDrawMode() != GL11.GL_QUADS || !CeleritasShadersApi.getInstance().isShaderPackInUse()) return false;
         VertexFormat format = buffer.getVertexFormat();
-        boolean floatNormals = format.equals(FLOAT_NORMAL_FORMAT);
-        if (!floatNormals && !format.equals(DefaultVertexFormats.POSITION_TEX_NORMAL)) return false;
+        EntityMaterialVertexData.Layout layout;
+        if (format.equals(DefaultVertexFormats.ITEM)) {
+            if (!CeleritasVintage.options().advanced.useShaderItemTangents) return false;
+            layout = EntityMaterialVertexData.Layout.ITEM;
+        } else {
+            if (!CeleritasVintage.options().advanced.useShaderEntityTangents) return false;
+            if (format.equals(DefaultVertexFormats.POSITION_TEX_NORMAL)) {
+                layout = EntityMaterialVertexData.Layout.MODEL;
+            } else if (format.equals(FLOAT_NORMAL_FORMAT)) {
+                layout = EntityMaterialVertexData.Layout.SRP_MODEL;
+            } else {
+                return false;
+            }
+        }
         long required = (long) buffer.getVertexCount() * EntityMaterialVertexData.STRIDE;
         if (required <= 0 || required > Integer.MAX_VALUE) return false;
         if (attributes.capacity() < required) attributes = BufferUtils.createByteBuffer((int) required);
-        if (!ENCODER.encode(buffer.getByteBuffer(), buffer.getVertexCount(), floatNormals, attributes)) return false;
+        if (!ENCODER.encode(buffer.getByteBuffer(), buffer.getVertexCount(), layout, attributes)) return false;
         GL11.glPushClientAttrib(GL11.GL_CLIENT_VERTEX_ARRAY_BIT);
         GL11.glPushAttrib(GL11.GL_CURRENT_BIT);
         try {
