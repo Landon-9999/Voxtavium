@@ -15,7 +15,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.impl.render.terrain.CameraMatrixTracker;
+import org.taumc.celeritas.impl.render.terrain.ShaderCameraProjection;
 
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererCameraMatrixMixin {
@@ -71,10 +73,18 @@ public abstract class EntityRendererCameraMatrixMixin {
     }
 
     @Redirect(
-            method = "setupCameraTransform(FI)V",
+            method = {
+                    "setupCameraTransform(FI)V",
+                    "renderHand(FI)V",
+                    "renderWorldPass(IFJ)V"
+            },
             at = @At(value = "INVOKE", target = "Lorg/lwjgl/util/glu/Project;gluPerspective(FFFF)V", remap = false)
     )
     private void celeritas$trackPerspective(float fovY, float aspect, float zNear, float zFar) {
+        CeleritasShadersApi shaders = CeleritasShadersApi.getInstance();
+        zFar = ShaderCameraProjection.farPlane(zFar, this.mc.gameSettings.renderDistanceChunks,
+                CeleritasVintage.options().advanced.useShaderCameraClipping
+                        && shaders.isShaderPackInUse() && !shaders.isRenderingShadowPass());
         Project.gluPerspective(fovY, aspect, zNear, zFar);
         CameraMatrixTracker.perspective(fovY, aspect, zNear, zFar);
     }

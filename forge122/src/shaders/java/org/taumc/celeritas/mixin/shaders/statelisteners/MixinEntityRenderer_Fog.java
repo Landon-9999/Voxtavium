@@ -3,10 +3,13 @@ package org.taumc.celeritas.mixin.shaders.statelisteners;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.util.glu.Project;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.render.terrain.ShaderCameraProjection;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -69,7 +72,7 @@ public class MixinEntityRenderer_Fog {
         if (this.celeritas$cloudProjectionActive) {
             GlStateManager.loadIdentity();
         }
-        Project.gluPerspective(fov, aspect, near, far);
+        Project.gluPerspective(fov, aspect, near, celeritas$cloudFarPlane(far));
     }
 
     @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",
@@ -86,9 +89,17 @@ public class MixinEntityRenderer_Fog {
             target = "Lorg/lwjgl/util/glu/Project;gluPerspective(FFFF)V", ordinal = 1, remap = false))
     private void celeritas$finishCloudProjection(float fov, float aspect, float near, float far) {
         if (!this.celeritas$cloudProjectionActive) {
-            Project.gluPerspective(fov, aspect, near, far);
+            Project.gluPerspective(fov, aspect, near, celeritas$cloudFarPlane(far));
         }
         this.celeritas$cloudProjectionActive = false;
+    }
+
+    @Unique
+    private static float celeritas$cloudFarPlane(float far) {
+        CeleritasShadersApi shaders = CeleritasShadersApi.getInstance();
+        return ShaderCameraProjection.farPlane(far, Minecraft.getMinecraft().gameSettings.renderDistanceChunks,
+                CeleritasVintage.options().advanced.useShaderCameraClipping
+                        && shaders.isShaderPackInUse() && !shaders.isRenderingShadowPass());
     }
 
     @Unique

@@ -207,6 +207,7 @@ public class SodiumGameOptions {
         public boolean useShaderItemGlint = true;
         public boolean useShaderLateItems = true;
         public boolean useShaderSkyAlphaTest = true;
+        public boolean useShaderCameraClipping = true;
         public boolean useShaderParticlePrograms = true;
         public boolean useShaderLegacyParticleOrder = true;
         public boolean useShaderFbpPlacement = true;
