@@ -60,6 +60,14 @@ class LegacyBlockAliasesTest {
     }
 
     @Test
+    void dirtPathUsesLegacyGrassPathWithoutChangingExplicitOrModdedNames() {
+        assertEquals(List.of(new LegacyBlockAliases.Target("grass_path", Map.of())),
+                resolve("dirt_path", Map.of()));
+        assertNull(resolve("grass_path", Map.of()));
+        assertNull(LegacyBlockAliases.resolve("example", "dirt_path", Map.of()));
+    }
+
+    @Test
     void unsupportedAndModdedNamesAreNotGuessed() {
         assertNull(resolve("crimson_planks", Map.of()));
         assertNull(resolve("stripped_oak_log", Map.of()));

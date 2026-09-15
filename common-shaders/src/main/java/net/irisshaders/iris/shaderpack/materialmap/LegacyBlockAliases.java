@@ -39,6 +39,7 @@ public final class LegacyBlockAliases {
         alias("polished_andesite", "stone", "variant", "smooth_andesite");
         alias("coarse_dirt", "dirt", "variant", "coarse_dirt");
         alias("podzol", "dirt", "variant", "podzol");
+        alias("dirt_path", "grass_path");
         alias("red_sand", "sand", "variant", "red_sand");
         alias("prismarine_bricks", "prismarine", "variant", "prismarine_bricks");
         alias("dark_prismarine", "prismarine", "variant", "dark_prismarine");

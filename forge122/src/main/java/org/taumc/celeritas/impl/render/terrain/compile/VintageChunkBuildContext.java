@@ -281,6 +281,10 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             return fallbackId;
         }
 
+        if (CeleritasVintage.options().advanced.useShaderUnmappedBlockIds) {
+            return -1;
+        }
+
         int id = Block.getIdFromBlock(block);
 
         if (id == 8) {

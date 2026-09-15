@@ -63,6 +63,7 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_FINAL_COPY = ResourceLocationUtil.make("celeritas", "shader_final_copy");
         public static final ResourceLocation SHADER_MODERN_LIGHT_MAP = ResourceLocationUtil.make("celeritas", "shader_modern_light_map");
         public static final ResourceLocation SHADER_STAINED_GLASS_ALIASES = ResourceLocationUtil.make("celeritas", "shader_stained_glass_aliases");
+        public static final ResourceLocation SHADER_UNMAPPED_BLOCK_IDS = ResourceLocationUtil.make("celeritas", "shader_unmapped_block_ids");
         public static final ResourceLocation SHADER_SHADOW_TERRAIN_PHASE = ResourceLocationUtil.make("celeritas", "shader_shadow_terrain_phase");
         public static final ResourceLocation SHADOW_FALLBACK_FRAMEBUFFER = ResourceLocationUtil.make("celeritas", "shadow_fallback_framebuffer");
         public static final ResourceLocation UNDERNEATH_SHADERS = ResourceLocationUtil.make("celeritas", "underneath_shaders");
