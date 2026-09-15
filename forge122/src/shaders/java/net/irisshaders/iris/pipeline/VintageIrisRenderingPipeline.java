@@ -478,7 +478,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                             : this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers),
                     source.getDirectives().getBlendModeOverride().orElse(programId.getBlendModeOverride()),
                     this.celeritas$createBufferBlendOverrides(source),
-                    source.getDirectives().getAlphaTestOverride().filter(AlphaTest.ALWAYS::equals).isPresent());
+                    source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha).equals(AlphaTest.ALWAYS));
         } catch (RuntimeException e) {
             if (program != null) {
                 program.delete();
