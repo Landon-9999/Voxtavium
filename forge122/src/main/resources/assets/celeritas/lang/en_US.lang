@@ -294,6 +294,8 @@ celeritas.options.shadow_terrain_backface_culling.tooltip=Enables GPU face culli
 celeritas.options.shader_stained_glass_aliases.name=Shaderpack Legacy Material Mapping
 celeritas.options.shader_stained_glass_aliases.tooltip=Translates supported modern block names and states to 1.12 while keeping shaderpack material IDs. Explicit legacy mappings take priority. Disable to restore the previous mapping.
 celeritas.options.shader_unmapped_block_ids.name=Shaderpack Unmapped Block IDs
+celeritas.options.shader_translucent_terrain_state.name=Shaderpack Translucent Terrain
+celeritas.options.shader_translucent_terrain_state.tooltip=Lets shaders control transparency and write water surface depth for later lighting and reflections. Supports packs that draw water in later passes, including Reverie. Disable to restore the previous translucent terrain state.
 celeritas.options.shader_unmapped_block_ids.tooltip=Keeps unmapped vanilla blocks out of unrelated shaderpack materials, preventing portal effects and unwanted glow. Disable to restore Minecraft numeric IDs for those blocks. Reloads terrain when changed.
 
 celeritas.options.shader_texture_sampler_rename.name=Shaderpack Texture Sampler Compatibility

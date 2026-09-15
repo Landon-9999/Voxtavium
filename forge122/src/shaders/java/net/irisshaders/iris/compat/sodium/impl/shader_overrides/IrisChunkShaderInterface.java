@@ -11,6 +11,7 @@ import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
 import net.irisshaders.iris.gl.blending.BufferBlendOverride;
 import net.irisshaders.iris.gl.blending.VintageAlphaTestStorage;
+import net.irisshaders.iris.gl.blending.VintageTranslucentTerrainState;
 import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 import net.irisshaders.iris.gl.program.ProgramImages;
 import net.irisshaders.iris.gl.program.ProgramSamplers;
@@ -69,6 +70,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
     private final boolean isTess;
     private final boolean isShadowPass;
     private final CustomUniforms customUniforms;
+    private final VintageTranslucentTerrainState translucentTerrainState = new VintageTranslucentTerrainState();
 
     public IrisChunkShaderInterface(int handle, ShaderBindingContext contextExt, SodiumTerrainPipeline pipeline,
                                     ChunkShaderOptions options, boolean isTess, boolean isShadowPass,
@@ -99,6 +101,10 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
 
     @Override
     public void setupState(TerrainRenderPass pass) {
+        if (!this.isShadowPass && pass.isReverseOrder()
+                && CeleritasVintage.options().advanced.useShaderTranslucentTerrainState) {
+            this.translucentTerrainState.begin();
+        }
         if (this.isShadowPass && CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
             VintageAlphaTestStorage.overrideOff();
         }
@@ -155,6 +161,8 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
         }
 
         GL_STATE_MANAGER.glActiveTexture(GL32C.GL_TEXTURE0);
+
+        this.translucentTerrainState.end();
 
         if (this.isShadowPass && CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
             VintageAlphaTestStorage.restore();
