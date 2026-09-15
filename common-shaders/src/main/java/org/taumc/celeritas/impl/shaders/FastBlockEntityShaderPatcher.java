@@ -3,7 +3,6 @@ package org.taumc.celeritas.impl.shaders;
 
 import net.irisshaders.iris.pipeline.foss_transform.ShaderTransformer;
 import org.taumc.glsl.ShaderParser;
-import org.taumc.glsl.Transformer;
 
 public final class FastBlockEntityShaderPatcher {
     public enum Stage { VERTEX, GEOMETRY, FRAGMENT }
@@ -16,7 +15,7 @@ public final class FastBlockEntityShaderPatcher {
             return null;
         }
         var parsed = ShaderParser.parseShader(source);
-        var transformer = new Transformer(parsed.full());
+        var transformer = new ShaderSourceTransformer(parsed.full());
         if (transformer.hasVariable("blockEntityId")) {
             transformer.removeVariable("blockEntityId");
         }

@@ -19,6 +19,7 @@ import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.taumc.glsl.ShaderParser;
 import org.taumc.glsl.Transformer;
+import org.taumc.celeritas.impl.shaders.ShaderSourceTransformer;
 
 import java.util.Map;
 
@@ -36,7 +37,7 @@ public class TransformPatcherBridge {
         }
 
         var parsedShader = ShaderParser.parseShader(source);
-        var transformer = new Transformer(parsedShader.full());
+        var transformer = new ShaderSourceTransformer(parsedShader.full());
         String output = findAlphaOutput(transformer);
         if (output == null && (alpha.function() != AlphaTestFunction.NEVER || alpha == AlphaTests.VERTEX_ALPHA)) {
             return source;

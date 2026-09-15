@@ -18,6 +18,7 @@ import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkMeshFormats;
 import org.embeddedt.embeddium.impl.render.shader.ShaderLoader;
 import org.taumc.glsl.ShaderParser;
+import org.taumc.celeritas.impl.shaders.ShaderSourceTransformer;
 import org.taumc.glsl.StorageCollector;
 import org.taumc.glsl.Transformer;
 import org.taumc.glsl.grammar.GLSLLexer;
@@ -225,7 +226,7 @@ public class ShaderTransformer {
             var parsedShader = ShaderParser.parseShader(input);
             var translationUnit = parsedShader.full();
 
-            var transformer = new Transformer(translationUnit);
+            var transformer = new ShaderSourceTransformer(translationUnit);
             if (Objects.requireNonNull(parameters.patch) == Patch.COMPUTE) {
                 // Always core profile
                 if (Integer.parseInt(versionString) < 330) {

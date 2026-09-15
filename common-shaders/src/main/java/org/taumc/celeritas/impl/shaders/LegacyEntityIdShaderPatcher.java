@@ -3,7 +3,6 @@ package org.taumc.celeritas.impl.shaders;
 
 import net.irisshaders.iris.pipeline.foss_transform.ShaderTransformer;
 import org.taumc.glsl.ShaderParser;
-import org.taumc.glsl.Transformer;
 import org.taumc.glsl.grammar.GLSLParser;
 import org.taumc.glsl.shadowed.org.antlr.v4.runtime.tree.ParseTree;
 
@@ -16,7 +15,7 @@ public final class LegacyEntityIdShaderPatcher {
             return source;
         }
         var parsed = ShaderParser.parseShader(source);
-        var transformer = new Transformer(parsed.full());
+        var transformer = new ShaderSourceTransformer(parsed.full());
         boolean changed = false;
         for (String name : new String[]{"entityId", "blockEntityId"}) {
             if (!transformer.hasVariable(name) && references(parsed.full(), name)) {

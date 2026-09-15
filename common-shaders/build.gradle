@@ -40,6 +40,7 @@ dependencies {
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.13.0'
     testImplementation 'org.joml:joml:1.10.5'
+    testImplementation 'it.unimi.dsi:fastutil:8.5.9'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly "com.google.guava:guava:31.1-jre"
 
