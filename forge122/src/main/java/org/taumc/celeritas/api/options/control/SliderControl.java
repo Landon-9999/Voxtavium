@@ -125,7 +125,7 @@ public class SliderControl implements Control<Integer> {
         }
 
         private void setValueFromMouse(double d) {
-            this.setValue((d - (double)this.sliderBounds.x()) / (double)this.sliderBounds.width());
+            this.setValue((d - (double)this.sliderBounds.x()) / (double)(this.sliderBounds.width() - 1));
         }
 
         public void setValue(double d) {
@@ -154,15 +154,22 @@ public class SliderControl implements Control<Integer> {
 
         @Override
         public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-            if (this.option.isAvailable() && button == 0) {
-                if (this.sliderHeld) {
-                    this.setValueFromMouse(mouseX);
-                }
-
+            if (this.option.isAvailable() && button == 0 && this.sliderHeld) {
+                this.setValueFromMouse(mouseX);
                 return true;
-            } else {
-                return false;
             }
+
+            return false;
+        }
+
+        @Override
+        public boolean mouseReleased(double mouseX, double mouseY, int button) {
+            if (button == 0 && this.sliderHeld) {
+                this.sliderHeld = false;
+                return true;
+            }
+
+            return false;
         }
     }
 }

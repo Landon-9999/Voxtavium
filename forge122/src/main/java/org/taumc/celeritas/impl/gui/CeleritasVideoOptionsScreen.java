@@ -53,6 +53,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
     private double lastMouseX = -1;
     private double lastMouseY = -1;
+    private Element capturedElement;
+    private boolean capturedElementUsesOffset;
 
     public CeleritasVideoOptionsScreen(GuiScreen prev) {
         this.prevScreen = prev;
@@ -78,6 +80,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
     @Override
     public void initGui() {
+        this.capturedElement = null;
         this.frame = this.parentFrameBuilder().build();
     }
 
@@ -262,6 +265,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         if (!this.searchTextField.isMouseOver(mouseX, mouseY)) {
             this.searchTextField.setFocused(false);
         }
+        this.capturedElement = null;
         processMouseClick(this.frame, false, mouseX, mouseY, mouseButton);
     }
 
@@ -270,6 +274,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     protected void mouseReleased(int mouseX, int mouseY, int mouseButton) {
         super.mouseReleased(mouseX, mouseY, mouseButton);
         processMouseRelease(this.frame, false, mouseX, mouseY, mouseButton);
+        this.capturedElement = null;
     }
 
     @Override
@@ -278,7 +283,10 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
         double dx = lastMouseX >= 0 ? mouseX - lastMouseX : 0;
         double dy = lastMouseY >= 0 ? mouseY - lastMouseY : 0;
-        processMouseDrag(this.frame, false, mouseX, mouseY, clickedMouseButton, dx, dy);
+        if (this.capturedElement != null) {
+            int localMouseY = this.capturedElementUsesOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
+            this.capturedElement.mouseDragged(mouseX, localMouseY, clickedMouseButton, dx, dy);
+        }
 
         lastMouseX = mouseX;
         lastMouseY = mouseY;
@@ -320,6 +328,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
             return false;
         }
         if (element.mouseClicked(mouseX, localMouseY, mouseButton)) {
+            this.capturedElement = element;
+            this.capturedElementUsesOffset = applyOffset;
             return true;
         }
         boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
@@ -337,14 +347,6 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
         new ArrayList<>(element.children()).forEach(child ->
                 processMouseRelease(child, nextApplyOffset, mouseX, mouseY, mouseButton));
-    }
-
-    private void processMouseDrag(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton, double dx, double dy) {
-        int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
-        element.mouseDragged(mouseX, localMouseY, mouseButton, dx, dy);
-        boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
-        new ArrayList<>(element.children()).forEach(child ->
-                processMouseDrag(child, nextApplyOffset, mouseX, mouseY, mouseButton, dx, dy));
     }
 
     private void processKeyInput(Element element, char typedChar, int keyCode) {
