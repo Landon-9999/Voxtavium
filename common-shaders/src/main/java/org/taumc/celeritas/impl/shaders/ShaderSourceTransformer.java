@@ -2,12 +2,19 @@
 package org.taumc.celeritas.impl.shaders;
 
 import org.taumc.glsl.ShaderParser;
+import org.taumc.glsl.ShaderPrinter;
 import org.taumc.glsl.Transformer;
 import org.taumc.glsl.grammar.GLSLParser;
 
 public final class ShaderSourceTransformer extends Transformer {
     public ShaderSourceTransformer(GLSLParser.Translation_unitContext root) {
         super(prepareEmptyMain(root));
+    }
+
+    @Override
+    public void makeOutDeclaration(GLSLParser.Single_declarationContext input, String name) {
+        String type = ShaderPrinter.getFormattedShader(input.fully_specified_type());
+        injectVariable(type.replaceFirst("\\bin\\b", "out") + " " + name + ";");
     }
 
     private static GLSLParser.Translation_unitContext prepareEmptyMain(GLSLParser.Translation_unitContext root) {

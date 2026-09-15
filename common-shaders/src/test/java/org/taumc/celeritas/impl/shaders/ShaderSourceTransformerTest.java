@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.blending.AlphaTestFunction;
 import net.irisshaders.iris.pipeline.foss_transform.CompositeTransformer;
+import net.irisshaders.iris.pipeline.foss_transform.CompTransformer;
 import net.irisshaders.iris.pipeline.foss_transform.ShaderTransformer;
 import net.irisshaders.iris.pipeline.foss_transform.TransformPatcherBridge;
 import net.irisshaders.iris.pipeline.transform.Patch;
@@ -21,6 +22,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
@@ -97,10 +100,54 @@ class ShaderSourceTransformerTest {
         }
     }
 
-    private static void validateShader(Path vertex) throws Exception {
+    @Test
+    void missingVaryingKeepsTypeAndNameSeparate(@TempDir Path directory) throws Exception {
+        for (String qualifier : List.of("", "centroid ", "flat ")) {
+            var vertex = ShaderParser.parseShader("#version 330 core\nvoid main(){gl_Position=vec4(0);}");
+            var fragment = ShaderParser.parseShader("#version 330 core\n" + qualifier
+                    + "in vec2 pos; out vec4 color; void main(){color=vec4(pos,0,1);}");
+            var vertexTransformer = new ShaderSourceTransformer(vertex.full());
+            var fragmentTransformer = new ShaderSourceTransformer(fragment.full());
+            CompTransformer.transformGrouped(Map.of(ShaderType.VERTEX, vertexTransformer,
+                    ShaderType.FRAGMENT, fragmentTransformer), null);
+            assertNotNull(vertexTransformer.findQualifiers(org.taumc.glsl.grammar.GLSLLexer.OUT).get("pos"));
+            Path vertexFile = directory.resolve("missing.vert");
+            Path fragmentFile = directory.resolve("missing.frag");
+            Files.writeString(vertexFile, ShaderTransformer.getFormattedShader(vertex.full(), "#version 330 core\n"));
+            Files.writeString(fragmentFile, ShaderTransformer.getFormattedShader(fragment.full(), "#version 330 core\n"));
+            validateShader(vertexFile, fragmentFile);
+        }
+    }
+
+    @Test
+    void installedRedHatCompositeTransformsAndLinks(@TempDir Path directory) throws Exception {
+        String pack = System.getenv("CELERITAS_TEST_REDHAT_PACK");
+        assumeTrue(pack != null);
+        try (ZipFile zip = new ZipFile(pack)) {
+            String vertex = JcppProcessor.glslPreprocessSource(include(zip, "shaders/composite.vsh"), List.of());
+            String fragment = JcppProcessor.glslPreprocessSource(include(zip, "shaders/composite.fsh"), List.of());
+            var parameters = new TextureStageParameters(Patch.COMPOSITE, TextureStage.COMPOSITE_AND_FINAL, new Object2ObjectOpenHashMap<>());
+            var transform = ShaderTransformer.class.getDeclaredMethod("transformInternal", String.class, Map.class,
+                    Patch.class, net.irisshaders.iris.pipeline.transform.parameter.Parameters.class);
+            transform.setAccessible(true);
+            var output = (Map<?, ?>) transform.invoke(null, "redhat-composite", Map.of(ShaderType.VERTEX, vertex,
+                    ShaderType.FRAGMENT, fragment), Patch.COMPOSITE, parameters);
+            Path vertexFile = directory.resolve("redhat.vert");
+            Path fragmentFile = directory.resolve("redhat.frag");
+            Files.writeString(vertexFile, (String) output.get(ShaderType.VERTEX));
+            Files.writeString(fragmentFile, (String) output.get(ShaderType.FRAGMENT));
+            validateShader(vertexFile, fragmentFile);
+        }
+    }
+
+    private static void validateShader(Path... files) throws Exception {
         Process validator;
         try {
-            validator = new ProcessBuilder("glslangValidator", vertex.toString()).redirectErrorStream(true).start();
+            List<String> command = new ArrayList<>(List.of("glslangValidator", "-l"));
+            for (Path file : files) {
+                command.add(file.toString());
+            }
+            validator = new ProcessBuilder(command).redirectErrorStream(true).start();
         } catch (IOException unavailable) {
             assumeTrue(false, "glslangValidator is not installed");
             return;
