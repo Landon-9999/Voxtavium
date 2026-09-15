@@ -108,6 +108,7 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_TRANSLUCENT_BLOCK_ENTITIES = ResourceLocationUtil.make("celeritas", "shader_translucent_block_entities");
         public static final ResourceLocation SHADER_FAST_BLOCK_ENTITIES = ResourceLocationUtil.make("celeritas", "shader_fast_block_entities");
         public static final ResourceLocation SHADER_ITEM_GLINT = ResourceLocationUtil.make("celeritas", "shader_item_glint");
+        public static final ResourceLocation SHADER_LATE_ITEMS = ResourceLocationUtil.make("celeritas", "shader_late_items");
         public static final ResourceLocation SHADER_PARTICLE_PROGRAMS = ResourceLocationUtil.make("celeritas", "shader_particle_programs");
         public static final ResourceLocation SHADER_LEGACY_PARTICLE_ORDER = ResourceLocationUtil.make("celeritas", "shader_legacy_particle_order");
         public static final ResourceLocation SHADER_FBP_PLACEMENT = ResourceLocationUtil.make("celeritas", "shader_fbp_placement");

@@ -1,5 +1,7 @@
 package org.taumc.celeritas.mixin.shaders;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.IrisConstants;
 import net.irisshaders.iris.IrisVintage;
@@ -19,6 +21,7 @@ import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Vec3d;
@@ -386,6 +389,18 @@ public abstract class MixinEntityRenderer_Shaders {
                 this.mc.profiler.endStartSection("terrain_setup");
             }
         }
+    }
+
+    @WrapOperation(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraftforge/client/ForgeHooksClient;dispatchRenderLast(Lnet/minecraft/client/renderer/RenderGlobal;F)V",
+            remap = false))
+    private void celeritas$scopeLateWorldRendering(RenderGlobal renderer, float partialTicks, Operation<Void> original) {
+        VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
+        if (pipeline == null) {
+            original.call(renderer, partialTicks);
+            return;
+        }
+        pipeline.renderVintageWorldLast(() -> original.call(renderer, partialTicks));
     }
 
     @Inject(method = "renderHand(FI)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItemInFirstPerson(F)V"))

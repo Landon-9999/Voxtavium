@@ -205,6 +205,7 @@ public class SodiumGameOptions {
         public boolean useShaderTranslucentBlockEntities = true;
         public boolean useShaderFastBlockEntities = true;
         public boolean useShaderItemGlint = true;
+        public boolean useShaderLateItems = true;
         public boolean useShaderParticlePrograms = true;
         public boolean useShaderLegacyParticleOrder = true;
         public boolean useShaderFbpPlacement = true;
