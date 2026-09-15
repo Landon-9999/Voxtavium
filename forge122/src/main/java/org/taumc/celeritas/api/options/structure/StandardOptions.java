@@ -58,6 +58,7 @@ public final class StandardOptions {
         public static final ResourceLocation PROVIDER_SHADER_DIMENSIONS = ResourceLocationUtil.make("celeritas", "provider_shader_dimensions");
         public static final ResourceLocation SHADOW_TERRAIN_BACKFACE_CULLING = ResourceLocationUtil.make("celeritas", "shadow_terrain_backface_culling");
         public static final ResourceLocation SHADER_TEXTURE_SAMPLER_RENAME = ResourceLocationUtil.make("celeritas", "shader_texture_sampler_rename");
+        public static final ResourceLocation SHADER_ENTITY_ID_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "shader_entity_id_compatibility");
         public static final ResourceLocation PRESERVE_SHADER_TEXTURE_CHANNELS = ResourceLocationUtil.make("celeritas", "preserve_shader_texture_channels");
         public static final ResourceLocation SHADER_FINAL_COPY = ResourceLocationUtil.make("celeritas", "shader_final_copy");
         public static final ResourceLocation SHADER_MODERN_LIGHT_MAP = ResourceLocationUtil.make("celeritas", "shader_modern_light_map");
@@ -106,7 +107,9 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_FAST_BLOCK_ENTITIES = ResourceLocationUtil.make("celeritas", "shader_fast_block_entities");
         public static final ResourceLocation SHADER_ITEM_GLINT = ResourceLocationUtil.make("celeritas", "shader_item_glint");
         public static final ResourceLocation SHADER_PARTICLE_PROGRAMS = ResourceLocationUtil.make("celeritas", "shader_particle_programs");
+        public static final ResourceLocation SHADER_LEGACY_PARTICLE_ORDER = ResourceLocationUtil.make("celeritas", "shader_legacy_particle_order");
         public static final ResourceLocation SHADER_FBP_PLACEMENT = ResourceLocationUtil.make("celeritas", "shader_fbp_placement");
+        public static final ResourceLocation SHADER_FBP_VERTEX_ATTRIBUTES = ResourceLocationUtil.make("celeritas", "shader_fbp_vertex_attributes");
         public static final ResourceLocation SHADER_HAND_MATERIALS = ResourceLocationUtil.make("celeritas", "shader_hand_materials");
         public static final ResourceLocation SHADER_ENTITY_MATERIAL_ISOLATION = ResourceLocationUtil.make("celeritas", "shader_entity_material_isolation");
         public static final ResourceLocation SHADER_ENTITY_PBR_TEXTURES = ResourceLocationUtil.make("celeritas", "shader_entity_pbr_textures");

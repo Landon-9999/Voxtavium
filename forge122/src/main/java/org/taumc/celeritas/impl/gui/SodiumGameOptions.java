@@ -185,6 +185,7 @@ public class SodiumGameOptions {
         public boolean useShaderStainedGlassAliases = true;
         public boolean useShaderModernLightMap = true;
         public boolean useShaderTextureSamplerRename = true;
+        public boolean useShaderEntityIdCompatibility = true;
         public boolean preserveShaderTextureChannels = true;
         public boolean useShaderFinalCopy = true;
         public boolean allowIncompatibleShaderPacks = false;
@@ -203,7 +204,9 @@ public class SodiumGameOptions {
         public boolean useShaderFastBlockEntities = true;
         public boolean useShaderItemGlint = true;
         public boolean useShaderParticlePrograms = true;
+        public boolean useShaderLegacyParticleOrder = true;
         public boolean useShaderFbpPlacement = true;
+        public boolean useShaderFbpVertexAttributes = true;
         public boolean useShaderHandMaterials = true;
         public boolean useShaderEntityMaterialIsolation = true;
         public boolean useShaderEntityPbrTextures = true;

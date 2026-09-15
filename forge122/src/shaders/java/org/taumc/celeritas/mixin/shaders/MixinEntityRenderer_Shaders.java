@@ -278,6 +278,9 @@ public abstract class MixinEntityRenderer_Shaders {
     private void celeritas$applyWeatherDepthDirective(int pass, float partialTicks, long finishTimeNano,
             CallbackInfo ci) {
         VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
+        if (pass == 2 && pipeline != null && pipeline.shouldRenderParticlesBeforeDeferred()) {
+            pipeline.beginTranslucents();
+        }
         if (pipeline != null && pipeline.shouldWriteRainAndSnowToDepthBuffer()) {
             GlStateManager.depthMask(true);
         }
@@ -288,6 +291,9 @@ public abstract class MixinEntityRenderer_Shaders {
     private void iris$beginTranslucentStageBeforeParticles(int pass, float partialTicks, long finishTimeNano,
             CallbackInfo ci) {
         if (pass == 2 && this.iris$pipeline != null) {
+            if (this.iris$pipeline instanceof VintageIrisRenderingPipeline vintagePipeline) {
+                vintagePipeline.renderOpaqueFbpPlacements();
+            }
             if (this.iris$pipeline instanceof VintageIrisRenderingPipeline vintagePipeline
                     && vintagePipeline.usesSplitHandRendering()) {
                 vintagePipeline.beginHand();
@@ -309,7 +315,10 @@ public abstract class MixinEntityRenderer_Shaders {
                     }
                 }
             }
-            this.iris$pipeline.beginTranslucents();
+            if (!(this.iris$pipeline instanceof VintageIrisRenderingPipeline vintagePipeline)
+                    || !vintagePipeline.shouldRenderParticlesBeforeDeferred()) {
+                this.iris$pipeline.beginTranslucents();
+            }
         }
     }
 

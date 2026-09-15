@@ -28,6 +28,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
+import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
 import java.nio.ByteBuffer;
@@ -341,14 +342,17 @@ public final class FbpPlacementRenderer {
     }
 
     private static void draw(Snapshot mesh) {
+        boolean correctAttributes = CeleritasVintage.options().advanced.useShaderFbpVertexAttributes;
+        int midAttribute = correctAttributes ? 12 : 11;
+        int tangentAttribute = correctAttributes ? 13 : 12;
         FloatBuffer previousMid = BufferUtils.createFloatBuffer(4);
         FloatBuffer previousTangent = BufferUtils.createFloatBuffer(4);
-        GL20.glGetVertexAttribfv(11, GL20.GL_CURRENT_VERTEX_ATTRIB, previousMid);
-        GL20.glGetVertexAttribfv(12, GL20.GL_CURRENT_VERTEX_ATTRIB, previousTangent);
-        boolean midArray = GL20.glGetVertexAttribi(11, GL20.GL_VERTEX_ATTRIB_ARRAY_ENABLED) != 0;
-        boolean tangentArray = GL20.glGetVertexAttribi(12, GL20.GL_VERTEX_ATTRIB_ARRAY_ENABLED) != 0;
-        GL20.glDisableVertexAttribArray(11);
-        GL20.glDisableVertexAttribArray(12);
+        GL20.glGetVertexAttribfv(midAttribute, GL20.GL_CURRENT_VERTEX_ATTRIB, previousMid);
+        GL20.glGetVertexAttribfv(tangentAttribute, GL20.GL_CURRENT_VERTEX_ATTRIB, previousTangent);
+        boolean midArray = GL20.glGetVertexAttribi(midAttribute, GL20.GL_VERTEX_ATTRIB_ARRAY_ENABLED) != 0;
+        boolean tangentArray = GL20.glGetVertexAttribi(tangentAttribute, GL20.GL_VERTEX_ATTRIB_ARRAY_ENABLED) != 0;
+        GL20.glDisableVertexAttribArray(midAttribute);
+        GL20.glDisableVertexAttribArray(tangentAttribute);
         Vector3f[] vertices = {new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f()};
         Vector3f normal = new Vector3f();
         Vector3f edge = new Vector3f();
@@ -388,8 +392,8 @@ public final class FbpPlacementRenderer {
                     tangent.set(Math.abs(normal.y) < 0.9f ? 0 : 1, Math.abs(normal.y) < 0.9f ? 1 : 0, 0)
                             .cross(normal).normalize();
                 }
-                GL20.glVertexAttrib4f(11, midU, midV, 0, 1);
-                GL20.glVertexAttrib4f(12, tangent.x, tangent.y, tangent.z, handedness);
+                GL20.glVertexAttrib4f(midAttribute, midU, midV, 0, 1);
+                GL20.glVertexAttrib4f(tangentAttribute, tangent.x, tangent.y, tangent.z, handedness);
                 BUFFER.begin(GL11.GL_QUADS, FORMAT);
                 for (int v = 0; v < 4; v++) {
                     int offset = base + v * 7;
@@ -405,10 +409,10 @@ public final class FbpPlacementRenderer {
             }
         } finally {
             BUFFER.reset();
-            GL20.glVertexAttrib4f(11, previousMid.get(0), previousMid.get(1), previousMid.get(2), previousMid.get(3));
-            GL20.glVertexAttrib4f(12, previousTangent.get(0), previousTangent.get(1), previousTangent.get(2), previousTangent.get(3));
-            if (midArray) GL20.glEnableVertexAttribArray(11);
-            if (tangentArray) GL20.glEnableVertexAttribArray(12);
+            GL20.glVertexAttrib4f(midAttribute, previousMid.get(0), previousMid.get(1), previousMid.get(2), previousMid.get(3));
+            GL20.glVertexAttrib4f(tangentAttribute, previousTangent.get(0), previousTangent.get(1), previousTangent.get(2), previousTangent.get(3));
+            if (midArray) GL20.glEnableVertexAttribArray(midAttribute);
+            if (tangentArray) GL20.glEnableVertexAttribArray(tangentAttribute);
         }
     }
 
