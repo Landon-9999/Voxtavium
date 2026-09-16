@@ -83,6 +83,9 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     @Unique
     private static final int celeritas$IRIS_ENTITY_ATTRIBUTE_INDEX = 11;
 
+    @Unique
+    private boolean celeritas$vanillaEntityFogEnabled;
+
     @Shadow
     @Final
     private Map<Integer, DestroyBlockProgress> damagedBlocks;
@@ -297,6 +300,14 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         }
     }
 
+    @Inject(method = "renderEntities", at = @At("HEAD"))
+    private void celeritas$captureVanillaEntityFog(Entity entity, ICamera camera, float partialTicks, CallbackInfo ci) {
+        this.celeritas$vanillaEntityFogEnabled = CeleritasVintage.options().advanced.useVanillaEntityFog
+                && !CommonShadowRenderer.ACTIVE
+                && this.celeritas$getVintageIrisPipeline() == null
+                && GlStateManager.fogState.fog.currentState;
+    }
+
     @Inject(method = "renderEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderHelper;enableStandardItemLighting()V", shift = At.Shift.AFTER, ordinal = 1), cancellable = true)
     public void sodium$renderTileEntities(Entity entity, ICamera camera, float partialTicks, CallbackInfo ci) {
         VintageIrisRenderingPipeline irisEntityPipeline = this.celeritas$getVintageIrisPipeline();
@@ -509,7 +520,11 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         GlStateManager.enableAlpha();
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
         GlStateManager.disableBlend();
-        GlStateManager.disableFog();
+        if (this.celeritas$vanillaEntityFogEnabled) {
+            GlStateManager.enableFog();
+        } else {
+            GlStateManager.disableFog();
+        }
         GlStateManager.disableLighting();
         GlStateManager.disableColorMaterial();
         GlStateManager.shadeModel(GL11.GL_SMOOTH);

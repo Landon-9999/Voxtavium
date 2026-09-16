@@ -132,6 +132,7 @@ public final class StandardOptions {
         public static final ResourceLocation CACHED_SHADER_BLEND_STATE = ResourceLocationUtil.make("celeritas", "cached_shader_blend_state");
         public static final ResourceLocation ENTITY_SHADER_STATE_CACHE = ResourceLocationUtil.make("celeritas", "entity_shader_state_cache");
         public static final ResourceLocation ENTITY_RENDER_STATE_BATCHING = ResourceLocationUtil.make("celeritas", "entity_render_state_batching");
+        public static final ResourceLocation VANILLA_ENTITY_FOG = ResourceLocationUtil.make("celeritas", "vanilla_entity_fog");
         public static final ResourceLocation MODEL_PART_TRANSFORMS = ResourceLocationUtil.make("celeritas", "model_part_transforms");
         public static final ResourceLocation SRP_GPU_BATCHING = ResourceLocationUtil.make("celeritas", "srp_gpu_batching");
         public static final ResourceLocation SRP_SHADER_BATCHING = ResourceLocationUtil.make("celeritas", "srp_shader_batching");
