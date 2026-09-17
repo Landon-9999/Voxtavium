@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.core.rfb.state.BatchGlState;
 import org.taumc.celeritas.impl.render.model.DisplayListState;
 import org.taumc.celeritas.impl.render.model.SrpModelPart;
 import org.taumc.celeritas.impl.render.model.SrpModelSupport;
@@ -26,7 +27,7 @@ public abstract class SrpShaderModelRendererMixin {
     private void celeritas$batchShaderModel(float scale, CallbackInfo ci) {
         if (!CeleritasVintage.options().advanced.useSrpShaderBatching
                 || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline pipeline)
-                || !pipeline.supportsSrpShaderBatching() || DisplayListState.isCompiling()) return;
+                || DisplayListState.isCompiling()) return;
         ModelRenderer root = (ModelRenderer) (Object) this;
         var model = ((SrpModelPart) this).celeritas$getModel();
         if (!SrpModelSupport.supports(model)) return;
@@ -37,11 +38,15 @@ public abstract class SrpShaderModelRendererMixin {
         }
         ModelBufferBuilderAccessor buffer = (ModelBufferBuilderAccessor) Tessellator.getInstance().getBuffer();
         if (buffer.celeritas$isModelBufferDrawing() || buffer.celeritas$getModelXOffset() != 0
-                || buffer.celeritas$getModelYOffset() != 0 || buffer.celeritas$getModelZOffset() != 0
-                || GL11.glGetInteger(GL11.GL_MATRIX_MODE) != GL11.GL_MODELVIEW
+                || buffer.celeritas$getModelYOffset() != 0 || buffer.celeritas$getModelZOffset() != 0) return;
+        BatchGlState state = BatchGlState.current();
+        if (state != null) {
+            if (!state.shaderModelViewCompatible()) return;
+        } else if (GL11.glGetInteger(GL11.GL_MATRIX_MODE) != GL11.GL_MODELVIEW
                 || GL11.glGetInteger(GL11.GL_RENDER_MODE) != GL11.GL_RENDER) return;
         if (GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_S) || GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_T)
                 || GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_R) || GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_Q)) return;
+        if (!pipeline.supportsSrpShaderBatching()) return;
         if (celeritas$shaderBatch == null) celeritas$shaderBatch = new SrpShaderBatch(root);
         if (celeritas$shaderBatch.render(scale)) ci.cancel();
     }

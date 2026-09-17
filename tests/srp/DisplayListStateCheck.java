@@ -31,7 +31,7 @@ public final class DisplayListStateCheck {
                                     || !(call.name.startsWith("glGet") || call.name.equals("glIsEnabled") || call.name.equals("glIsList"))) continue;
                             AbstractInsnNode previous = call.getPrevious();
                             while (previous != null && previous.getOpcode() < 0) previous = previous.getPrevious();
-                            if (call.name.equals("glGetInteger") && (previous instanceof LdcInsnNode constant
+                            if (method.name.equals("compatible") && call.name.equals("glGetInteger") && (previous instanceof LdcInsnNode constant
                                     && Integer.valueOf(0x8B8D).equals(constant.cst)
                                     || previous instanceof IntInsnNode integer && integer.operand == GL11.GL_MATRIX_MODE)) continue;
                             InsnList counter = new InsnList();
@@ -82,8 +82,10 @@ public final class DisplayListStateCheck {
             countQueries = false;
             if (!fallback) GL11.class.getMethod("celeritas$isCompilingDisplayList");
         }
-        GLFW.glfwInitHint(GLFW.GLFW_PLATFORM, GLFW.GLFW_PLATFORM_X11);
+        boolean headless = Boolean.getBoolean("celeritas.test.headless");
+        GLFW.glfwInitHint(GLFW.GLFW_PLATFORM, headless ? GLFW.GLFW_PLATFORM_NULL : GLFW.GLFW_PLATFORM_X11);
         if (!GLFW.glfwInit()) throw new AssertionError("GLFW initialization failed");
+        if (headless) GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_CREATION_API, GLFW.GLFW_EGL_CONTEXT_API);
         GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
         long first = GLFW.glfwCreateWindow(32, 32, "display-list-state-check", 0, 0);
         long second = GLFW.glfwCreateWindow(32, 32, "display-list-state-check", 0, 0);

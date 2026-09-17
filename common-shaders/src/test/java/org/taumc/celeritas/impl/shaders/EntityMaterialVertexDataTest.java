@@ -5,10 +5,101 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class EntityMaterialVertexDataTest {
+    @Test
+    void selectiveAttributesMatchTheFullEncoding() {
+        EntityMaterialVertexData encoder = new EntityMaterialVertexData();
+        for (ByteOrder order : new ByteOrder[]{ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN}) {
+            for (boolean mirrored : new boolean[]{false, true}) {
+                for (boolean rotated : new boolean[]{false, true}) {
+                    ByteBuffer[] sources = {quad(false, mirrored, rotated), quad(true, mirrored, rotated),
+                            itemQuad(mirrored, rotated, 0.25f, 0.75f)};
+                    EntityMaterialVertexData.Layout[] layouts = EntityMaterialVertexData.Layout.values();
+                    for (int layout = 0; layout < sources.length; layout++) {
+                        ByteBuffer source = sources[layout];
+                        byte[] before = source.array().clone();
+                        ByteBuffer full = ByteBuffer.allocate(48).order(order);
+                        assertTrue(encoder.encode(source, 4, layouts[layout], full));
+                        for (int mask = 1; mask <= 3; mask++) {
+                            ByteBuffer selective = ByteBuffer.allocate(48).order(order);
+                            assertTrue(encoder.encode(source, 4, layouts[layout], selective,
+                                    (mask & 1) != 0, (mask & 2) != 0));
+                            assertEquals(48, selective.remaining());
+                            for (int vertex = 0; vertex < 4; vertex++) {
+                                for (int field = 0; field < 12; field++) {
+                                    boolean enabled = (mask & (field < 8 ? 1 : 2)) != 0;
+                                    assertEquals(enabled ? full.get(vertex * 12 + field) : 0,
+                                            selective.get(vertex * 12 + field));
+                                }
+                            }
+                        }
+                        assertArrayEquals(before, source.array());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void midpointOnlyEncodingDoesNotRequirePositionsOrNormals() {
+        EntityMaterialVertexData encoder = new EntityMaterialVertexData();
+        ByteBuffer source = quad(true, false, false);
+        for (int vertex = 0; vertex < 4; vertex++) {
+            source.putFloat(vertex * 32, Float.NaN);
+            source.putFloat(vertex * 32 + 20, Float.NaN);
+        }
+        ByteBuffer output = ByteBuffer.allocate(48).order(ByteOrder.nativeOrder());
+        assertFalse(encoder.encode(source, 4, true, output));
+        assertTrue(encoder.encode(source, 4, EntityMaterialVertexData.Layout.SRP_MODEL, output, true, false));
+        for (int vertex = 0; vertex < 4; vertex++) {
+            assertEquals(0.5f, output.getFloat(vertex * 12));
+            assertEquals(0.5f, output.getFloat(vertex * 12 + 4));
+        }
+        source.putFloat(12, Float.NaN);
+        assertFalse(encoder.encode(source, 4, EntityMaterialVertexData.Layout.SRP_MODEL, output, true, false));
+        assertFalse(encoder.encode(quad(false, false, false), 3,
+                EntityMaterialVertexData.Layout.MODEL, output, true, false));
+        assertFalse(encoder.encode(quad(false, false, false), 4,
+                EntityMaterialVertexData.Layout.MODEL, ByteBuffer.allocate(47), true, false));
+    }
+
+    @Test
+    void directSrpEncodingMatchesLegacyBytesAndRejections() {
+        Random random = new Random(367219);
+        EntityMaterialVertexData encoder = new EntityMaterialVertexData();
+        for (ByteOrder order : new ByteOrder[]{ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN}) {
+            for (int sample = 0; sample < 2000; sample++) {
+                ByteBuffer source = ByteBuffer.allocate(128).order(order);
+                for (int vertex = 0; vertex < 4; vertex++) {
+                    source.putFloat(random.nextFloat() * 4 - 2).putFloat(random.nextFloat() * 4 - 2)
+                            .putFloat(random.nextFloat() * 4 - 2);
+                    source.putFloat(random.nextFloat()).putFloat(random.nextFloat());
+                    if (sample % 2 == 0) source.putFloat(0).putFloat(0).putFloat(1);
+                    else source.putFloat(random.nextFloat() * 2 - 1).putFloat(random.nextFloat() * 2 - 1)
+                            .putFloat(random.nextFloat() * 2 - 1);
+                }
+                if (sample % 5 == 0) source.putFloat((sample % 32) * 4, Float.NaN);
+                if (sample % 7 == 0) source.putFloat(20, 0).putFloat(24, 0).putFloat(28, 0);
+                if (sample % 11 == 0) source.putFloat(52, Float.POSITIVE_INFINITY);
+                source.flip();
+                int[] data = new int[32];
+                source.asIntBuffer().get(data);
+                ByteBuffer expected = ByteBuffer.allocate(48).order(order);
+                ByteBuffer actual = ByteBuffer.allocate(48).order(order);
+                boolean accepted = encoder.encode(source, 4, true, expected);
+                assertEquals(accepted, encoder.encodeSrp(data, actual));
+                if (accepted) assertArrayEquals(expected.array(), actual.array());
+            }
+        }
+        assertFalse(encoder.encodeSrp(new int[0], ByteBuffer.allocate(48)));
+        assertFalse(encoder.encodeSrp(new int[31], ByteBuffer.allocate(48)));
+        assertFalse(encoder.encodeSrp(new int[32], ByteBuffer.allocate(47)));
+    }
+
     private ByteBuffer quad(boolean floatNormals, boolean mirrored, boolean rotated) {
         ByteBuffer buffer = ByteBuffer.allocate(4 * (floatNormals ? 32 : 24)).order(ByteOrder.nativeOrder());
         float[][] corners = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};

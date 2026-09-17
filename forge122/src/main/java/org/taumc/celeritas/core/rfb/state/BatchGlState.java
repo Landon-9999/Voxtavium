@@ -16,7 +16,7 @@ public final class BatchGlState {
             LIST = 12, RENDER_MODE = 13, FOG = 14, LIGHT = 15, MATERIAL = 16, LIGHT_MODEL = 17,
             COLOR_MATERIAL = 18, END_LIST = 19, CALL_LIST = 20, DELETE_LISTS = 21, GEN_LISTS = 22,
             INDEXED_BUFFER = 23, INDEXED_BUFFERS = 24, BUFFER_STORAGE = 25, NAMED_BUFFER_STORAGE = 26,
-            DELETE_BUFFERS = 27, DELETE_VAOS = 28;
+            DELETE_BUFFERS = 27, DELETE_VAOS = 28, MATRIX_MODE = 29;
     private static final AtomicLong LIST_REVISION = new AtomicLong();
     private static final int[] CAPS = {GL11.GL_LIGHTING, GL11.GL_COLOR_MATERIAL, GL11.GL_LIGHT0,
             GL11.GL_LIGHT1, GL11.GL_NORMALIZE, 0x803A, GL11.GL_FOG, GL14.GL_COLOR_SUM,
@@ -55,6 +55,8 @@ public final class BatchGlState {
             renderModeDirty = true, stackDirty = true, vaoDirty = true, uniformBufferDirty = true,
             slotDirty = true;
     private boolean colorMaterialDirty = true;
+    private boolean matrixModeDirty = true;
+    private int matrixMode;
     private boolean lightingCompatible, fogCompatible, renderModeCompatible;
     private int[] safeLists;
     private int compilingList;
@@ -90,6 +92,7 @@ public final class BatchGlState {
     public void after(int operation, int first, int second, boolean success) {
         if (querying) return;
         pending--;
+        if (operation == RENDER_MODE) renderModeDirty = true;
         boolean listMutation = operation == LIST || operation == END_LIST || operation == DELETE_LISTS || operation == GEN_LISTS;
         if (listMutation) {
             checkListRevision();
@@ -224,9 +227,19 @@ public final class BatchGlState {
                             | GL11.GL_FOG_BIT | GL11.GL_TRANSFORM_BIT)) != 0) enablesDirty = true;
                     if ((mask & GL11.GL_LIGHTING_BIT) != 0) lightingDirty = colorMaterialDirty = true;
                     if ((mask & GL11.GL_FOG_BIT) != 0) fogDirty = true;
+                    if ((mask & GL11.GL_TRANSFORM_BIT) != 0) matrixModeDirty = true;
                 }
             }
-            case RENDER_MODE -> renderModeDirty = true;
+            case RENDER_MODE -> {
+            }
+            case MATRIX_MODE -> {
+                if (first == GL11.GL_MODELVIEW || first == GL11.GL_PROJECTION || first == GL11.GL_TEXTURE) {
+                    matrixMode = first;
+                    matrixModeDirty = false;
+                } else {
+                    matrixModeDirty = true;
+                }
+            }
             case FOG -> {
                 if (first == GL14.GL_FOG_COORDINATE_SOURCE) fogDirty = true;
             }
@@ -306,8 +319,38 @@ public final class BatchGlState {
     }
 
     private void invalidate() {
-        enablesDirty = lightingDirty = colorMaterialDirty = fogDirty = renderModeDirty = stackDirty = true;
+        enablesDirty = lightingDirty = colorMaterialDirty = fogDirty = stackDirty = true;
         vaoDirty = uniformBufferDirty = slotDirty = true;
+        matrixModeDirty = true;
+    }
+
+    public boolean shaderModelViewCompatible() {
+        if (querying || pending != 0 || insideBegin) return false;
+        querying = true;
+        try {
+            if (listDirty) {
+                compiling = GL11.glGetInteger(GL11.GL_LIST_INDEX) != 0;
+                listDirty = false;
+            }
+            if (compiling) return false;
+            if (attribMasks == null) attribMasks = new int[GL11.glGetInteger(GL11.GL_MAX_ATTRIB_STACK_DEPTH)];
+            if (stackDirty) {
+                attribDepth = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
+                Arrays.fill(attribMasks, GL11.GL_ALL_ATTRIB_BITS);
+                stackDirty = false;
+            }
+            if (matrixModeDirty) {
+                matrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
+                matrixModeDirty = false;
+            }
+            if (renderModeDirty) {
+                renderModeCompatible = GL11.glGetInteger(GL11.GL_RENDER_MODE) == GL11.GL_RENDER;
+                renderModeDirty = false;
+            }
+            return matrixMode == GL11.GL_MODELVIEW && renderModeCompatible;
+        } finally {
+            querying = false;
+        }
     }
 
     public boolean compatible() {
@@ -327,7 +370,7 @@ public final class BatchGlState {
                 if (maxTextureUnits < 1 || combined > 1024) return false;
                 targets = new int[combined];
                 texgen = new int[combined];
-                attribMasks = new int[GL11.glGetInteger(GL11.GL_MAX_ATTRIB_STACK_DEPTH)];
+                if (attribMasks == null) attribMasks = new int[GL11.glGetInteger(GL11.GL_MAX_ATTRIB_STACK_DEPTH)];
             }
             if (renderModeDirty) {
                 renderModeCompatible = GL11.glGetInteger(GL11.GL_RENDER_MODE) == GL11.GL_RENDER;

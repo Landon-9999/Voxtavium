@@ -10,13 +10,16 @@ import net.minecraft.client.renderer.vertex.VertexFormatElement;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.model.ModelPartPose;
 import org.taumc.celeritas.impl.render.model.SrpModelPart;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.nio.ByteBuffer;
 
 public final class SrpShaderBatch {
     private static final VertexFormat FORMAT = new VertexFormat()
@@ -25,6 +28,7 @@ public final class SrpShaderBatch {
     private int[] stream = new int[0];
     private static final BufferBuilder BUFFER = new BufferBuilder(65536);
     private static final WorldVertexBufferUploader UPLOADER = new WorldVertexBufferUploader();
+    private static ByteBuffer attributes = BufferUtils.createByteBuffer(4096);
     private final ModelRenderer root;
     private final List<Part> parts = new ArrayList<>();
     private final Vector3f position = new Vector3f();
@@ -63,10 +67,28 @@ public final class SrpShaderBatch {
         }
         if (vertices == 0) return true;
         if (stream.length != vertices * 8) stream = new int[vertices * 8];
+        boolean cache = CeleritasVintage.options().advanced.useSrpShaderGeometryCache;
+        boolean extended = cache && CeleritasVintage.options().advanced.useShaderEntityTangents;
+        boolean prepared = extended;
+        if (extended) {
+            int required = vertices * EntityMaterialVertexData.STRIDE;
+            if (attributes.capacity() < required) attributes = BufferUtils.createByteBuffer(required);
+            attributes.clear();
+        }
         int offset = 0;
         for (Part part : parts) {
             if (!part.visible) continue;
             float[] geometry = part.geometry;
+            if (cache) {
+                if (part.cached == null) part.cached = new SrpShaderPartData();
+                int revision = ((SrpModelPart) part.model).celeritas$getGeometryRevision();
+                if (!part.cached.update(geometry, revision, part.pose, extended)) return false;
+                part.cached.copyVertices(stream, offset);
+                if (prepared && !part.cached.copyAttributes(attributes)) prepared = false;
+                offset += geometry.length;
+                continue;
+            }
+            part.cached = null;
             for (int i = 0; i < geometry.length; i += 8) {
                 part.pose.transformPosition(position.set(geometry[i], geometry[i + 1], geometry[i + 2]));
                 part.pose.transformDirection(normal.set(geometry[i + 5], geometry[i + 6], geometry[i + 7]));
@@ -86,7 +108,12 @@ public final class SrpShaderBatch {
         BUFFER.begin(GL11.GL_QUADS, FORMAT);
         BUFFER.addVertexData(stream);
         BUFFER.finishDrawing();
-        UPLOADER.draw(BUFFER);
+        if (prepared) {
+            attributes.flip();
+            EntityMaterialVertexUploader.drawPrepared(BUFFER, UPLOADER, attributes);
+        } else {
+            UPLOADER.draw(BUFFER);
+        }
         GpuProfiler.count(GpuProfiler.Counter.SRP_SHADER_BATCH_DRAWS);
         GpuProfiler.add(GpuProfiler.Counter.SRP_SHADER_BATCH_VERTICES, vertices);
         return true;
@@ -121,6 +148,7 @@ public final class SrpShaderBatch {
         final Matrix4f pose = new Matrix4f();
         boolean visible;
         float[] geometry;
+        SrpShaderPartData cached;
 
         Part(ModelRenderer model, int parent) {
             this.model = model;

@@ -5,6 +5,7 @@ import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import org.embeddedt.embeddium.impl.gl.GlObject;
 import org.lwjgl.opengl.GL43C;
+import org.taumc.celeritas.impl.shaders.EntityMaterialProgramAttributes;
 
 public final class Program extends GlObject {
 	private final ProgramUniforms uniforms;
@@ -17,6 +18,7 @@ public final class Program extends GlObject {
 		this.uniforms = uniforms;
 		this.samplers = samplers;
 		this.images = images;
+		EntityMaterialProgramAttributes.register(program);
 	}
 
 	public static void unbind() {
@@ -35,6 +37,7 @@ public final class Program extends GlObject {
 	}
 
 	public void destroyInternal() {
+		EntityMaterialProgramAttributes.forget(handle());
 		GL_STATE_MANAGER.glDeleteProgram(handle());
 	}
 

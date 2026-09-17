@@ -17,10 +17,12 @@ import java.util.jar.JarFile;
 public final class BatchStateCheck {
     public static int queries;
     public static String lastQuery;
+    public static int renderModeQueries;
 
     public static void countQuery(String site) {
         queries++;
         lastQuery = site;
+        if (site.endsWith(":" + GL11.GL_RENDER_MODE)) renderModeQueries++;
     }
 
     private static void require(boolean value, String message) {
@@ -42,6 +44,77 @@ public final class BatchStateCheck {
         GL11.glVertex3f(0, 0.5F, 0);
         GL11.glEnd();
         GL11.glEndList();
+    }
+
+    private static void shaderAdmission(BatchGlState state) {
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        require(state.shaderModelViewCompatible(), "Initial shader state rejected");
+        int before = queries;
+        for (int i = 0; i < 10000; i++) {
+            GL11.glMatrixMode(GL11.GL_TEXTURE);
+            require(!state.shaderModelViewCompatible(), "Texture matrix mode admitted");
+            GL11.glMatrixMode(GL11.GL_PROJECTION);
+            require(!state.shaderModelViewCompatible(), "Projection matrix mode admitted");
+            GL11.glMatrixMode(GL11.GL_MODELVIEW);
+            GL11.glPushAttrib(GL11.GL_CURRENT_BIT);
+            GL11.glPopAttrib();
+            require(state.shaderModelViewCompatible(), "Restored model-view rejected");
+        }
+        require(queries == before, "Shader admission queried unchanged modes " + (queries - before) + " times");
+        GL11.glPushAttrib(GL11.GL_TRANSFORM_BIT);
+        GL11.glMatrixMode(GL11.GL_TEXTURE);
+        require(!state.shaderModelViewCompatible(), "Temporary texture matrix mode admitted");
+        GL11.glPopAttrib();
+        require(state.shaderModelViewCompatible(), "Transform attribute restoration missed");
+        GL11.glMatrixMode(-1);
+        error(GL11.GL_INVALID_ENUM);
+        require(state.shaderModelViewCompatible(), "Invalid matrix enum poisoned state");
+        GL11.glSelectBuffer(org.lwjgl.BufferUtils.createIntBuffer(16));
+        GL11.glRenderMode(GL11.GL_SELECT);
+        require(!state.shaderModelViewCompatible(), "Selection mode admitted");
+        GL11.glRenderMode(GL11.GL_RENDER);
+        require(state.shaderModelViewCompatible(), "Render mode restoration missed");
+        int list = GL11.glGenLists(1);
+        GL11.glNewList(list, GL11.GL_COMPILE);
+        GL11.glMatrixMode(GL11.GL_TEXTURE);
+        require(!state.shaderModelViewCompatible(), "Compiling list admitted");
+        GL11.glEndList();
+        require(state.shaderModelViewCompatible(), "Compiled matrix change executed too early");
+        GL11.glCallList(list);
+        require(!state.shaderModelViewCompatible(), "Display-list matrix change missed");
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        require(state.shaderModelViewCompatible(), "Recovery after matrix list failed");
+        GL11.glDeleteLists(list, 1);
+        list = GL11.glGenLists(1);
+        GL11.glNewList(list, GL11.GL_COMPILE);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glEndList();
+        require(state.shaderModelViewCompatible(), "Unknown-list test warmup");
+        int renderQueriesBefore = renderModeQueries;
+        for (int i = 0; i < 1000; i++) {
+            GL11.glCallList(list);
+            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+            GL11.glPopAttrib();
+            GL11.glMatrixMode(GL11.GL_MODELVIEW);
+            require(state.shaderModelViewCompatible(), "Unknown list changed render mode");
+        }
+        require(renderModeQueries == renderQueriesBefore, "Unrelated invalidation queried render mode");
+        GL11.glNewList(list, GL11.GL_COMPILE);
+        GL11.glRenderMode(GL11.GL_SELECT);
+        GL11.glEndList();
+        require(!state.shaderModelViewCompatible(), "Immediate render mode inside compilation missed");
+        GL11.glRenderMode(GL11.GL_RENDER);
+        require(state.shaderModelViewCompatible(), "Render restoration after compilation missed");
+        renderQueriesBefore = renderModeQueries;
+        GL11.glCallList(list);
+        require(state.shaderModelViewCompatible(), "Render mode was incorrectly recorded in list");
+        require(renderModeQueries == renderQueriesBefore, "List replay queried unrecorded render mode");
+        GL11.glRenderMode(-1);
+        error(GL11.GL_INVALID_ENUM);
+        require(state.shaderModelViewCompatible(), "Invalid render mode poisoned cache");
+        GL11.glDeleteLists(list, 1);
+        error(GL11.GL_NO_ERROR);
+        System.out.println("PASS shader admission: 10000 mode cycles; 1000 unknown-list cycles without render-mode queries; immediate mode changes during compilation");
     }
 
     private static void bindings(BatchGlState state, int expectedQueries) {
@@ -564,8 +637,10 @@ public final class BatchStateCheck {
             return;
         }
         linkage();
-        GLFW.glfwInitHint(GLFW.GLFW_PLATFORM, GLFW.GLFW_PLATFORM_X11);
+        boolean headless = Boolean.getBoolean("celeritas.test.headless");
+        GLFW.glfwInitHint(GLFW.GLFW_PLATFORM, headless ? GLFW.GLFW_PLATFORM_NULL : GLFW.GLFW_PLATFORM_X11);
         require(GLFW.glfwInit(), "GLFW initialization");
+        if (headless) GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_CREATION_API, GLFW.GLFW_EGL_CONTEXT_API);
         GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
         long first = GLFW.glfwCreateWindow(32, 32, "batch-state-check", 0, 0);
         long second = GLFW.glfwCreateWindow(32, 32, "batch-state-check-2", 0, first);
@@ -580,6 +655,7 @@ public final class BatchStateCheck {
             require(GLCapabilities.class.getField("celeritas$batchState").get(caps) != null, "List creation did not initialize tracking");
             BatchGlState state = BatchGlState.current();
             require(state != null, "Batch tracking did not activate");
+            shaderAdmission(state);
             require(state.compatible(), "Initial state incompatible");
             state.bindings();
             require(queries > 0, "Query counter did not activate");
