@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.SimpleBakedModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.client.renderer.vertex.VertexFormatElement;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.client.model.BakedItemModel;
 
@@ -18,6 +19,9 @@ public final class ItemGlintGeometryCache {
     private static final int MAX_ENTRIES = 128;
     private static final int MAX_QUADS = 1024;
     private static final int MAX_BYTES = 4 * 1024 * 1024;
+    private static final List<VertexFormatElement> GPU_FORMAT = List.of(DefaultVertexFormats.POSITION_3F,
+            DefaultVertexFormats.COLOR_4UB, DefaultVertexFormats.TEX_2F,
+            DefaultVertexFormats.NORMAL_3B, DefaultVertexFormats.PADDING_1B);
     private static final EnumFacing[] FACES = {EnumFacing.DOWN, EnumFacing.UP, EnumFacing.NORTH,
             EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.EAST, null};
     private final LinkedHashMap<IBakedModel, Entry> entries = new LinkedHashMap<>(16, 0.75F, true);
@@ -29,22 +33,23 @@ public final class ItemGlintGeometryCache {
         if (entry.color != color || entry.fastColors != fastColors || !entry.matches(model)) {
             this.entries.remove(model);
             this.retainedBytes -= entry.bytes;
+            entry.deleteGpuGeometry();
             return null;
         }
         return entry;
     }
 
-    public void store(IBakedModel model, int color, boolean fastColors, BufferBuilder.State geometry) {
+    public Entry store(IBakedModel model, int color, boolean fastColors, BufferBuilder.State geometry) {
         if ((model.getClass() != SimpleBakedModel.class && model.getClass() != BakedItemModel.class)
                 || !geometry.getVertexFormat().equals(DefaultVertexFormats.ITEM)
-                || DefaultVertexFormats.ITEM.getIntegerSize() != 7) return;
+                || DefaultVertexFormats.ITEM.getIntegerSize() != 7) return null;
         int count = 0;
         for (EnumFacing face : FACES) {
             List<BakedQuad> quads = model.getQuads(null, face, 0L);
-            if (quads == null || quads.size() > MAX_QUADS - count) return;
+            if (quads == null || quads.size() > MAX_QUADS - count) return null;
             count += quads.size();
         }
-        if (count == 0 || geometry.getRawBuffer().length != count * 28) return;
+        if (count == 0 || geometry.getRawBuffer().length != count * 28) return null;
         BakedQuad[][] quads = new BakedQuad[FACES.length][];
         int[][] data = new int[count][];
         TextureAtlasSprite[] sprites = new TextureAtlasSprite[count];
@@ -55,25 +60,32 @@ public final class ItemGlintGeometryCache {
             for (BakedQuad quad : quads[face]) {
                 if (quad == null || quad.getClass() != BakedQuad.class
                         || quad.getFormat() != DefaultVertexFormats.ITEM
-                        || quad.getVertexData().length != 28) return;
+                        || quad.getVertexData().length != 28) return null;
                 data[index] = quad.getVertexData().clone();
                 sprites[index++] = quad.getSprite();
             }
         }
         Entry entry = new Entry(geometry, color, fastColors, quads, data, sprites);
         Entry old = this.entries.remove(model);
-        if (old != null) this.retainedBytes -= old.bytes;
+        if (old != null) {
+            this.retainedBytes -= old.bytes;
+            old.deleteGpuGeometry();
+        }
         while (!this.entries.isEmpty()
                 && (this.entries.size() >= MAX_ENTRIES || this.retainedBytes + entry.bytes > MAX_BYTES)) {
             var iterator = this.entries.entrySet().iterator();
-            this.retainedBytes -= iterator.next().getValue().bytes;
+            Entry evicted = iterator.next().getValue();
+            this.retainedBytes -= evicted.bytes;
+            evicted.deleteGpuGeometry();
             iterator.remove();
         }
         this.entries.put(model, entry);
         this.retainedBytes += entry.bytes;
+        return entry;
     }
 
     public void clear() {
+        for (Entry entry : this.entries.values()) entry.deleteGpuGeometry();
         this.entries.clear();
         this.retainedBytes = 0;
     }
@@ -86,6 +98,7 @@ public final class ItemGlintGeometryCache {
         private final int[][] data;
         private final TextureAtlasSprite[] sprites;
         private final int bytes;
+        private RetainedItemGlint gpuGeometry;
 
         private Entry(BufferBuilder.State geometry, int color, boolean fastColors,
                       BakedQuad[][] quads, int[][] data, TextureAtlasSprite[] sprites) {
@@ -117,6 +130,23 @@ public final class ItemGlintGeometryCache {
 
         public BufferBuilder.State geometry() {
             return this.geometry;
+        }
+
+        public boolean drawGpuGeometry() {
+            if (!this.geometry.getVertexFormat().getElements().equals(GPU_FORMAT)
+                    || !RetainedItemGlint.canDraw()) return false;
+            if (this.gpuGeometry == null) {
+                this.gpuGeometry = new RetainedItemGlint(this.geometry.getRawBuffer());
+            }
+            this.gpuGeometry.draw();
+            return true;
+        }
+
+        private void deleteGpuGeometry() {
+            if (this.gpuGeometry != null) {
+                this.gpuGeometry.delete();
+                this.gpuGeometry = null;
+            }
         }
 
         public TextureAtlasSprite[] sprites() {

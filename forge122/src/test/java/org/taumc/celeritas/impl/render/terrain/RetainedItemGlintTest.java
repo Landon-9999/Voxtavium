@@ -1,0 +1,243 @@
+package org.taumc.celeritas.impl.render.terrain;
+
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.*;
+import org.lwjgl.system.MemoryUtil;
+import org.taumc.celeritas.core.rfb.state.BatchGlState;
+
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+
+public final class RetainedItemGlintTest {
+    private static final int SIZE = 32;
+
+    public static void main(String[] args) throws Exception {
+        GLFW.glfwInitHint(GLFW.GLFW_PLATFORM, GLFW.GLFW_PLATFORM_NULL);
+        check(GLFW.glfwInit(), "GLFW initialization");
+        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_CREATION_API, GLFW.GLFW_EGL_CONTEXT_API);
+        long window = GLFW.glfwCreateWindow(SIZE, SIZE, "glint fixture", 0, 0);
+        check(window != 0, "EGL context");
+        GLFW.glfwMakeContextCurrent(window);
+        GL.createCapabilities();
+        try {
+            run();
+        } finally {
+            GLFW.glfwDestroyWindow(window);
+            GLFW.glfwTerminate();
+        }
+    }
+
+    private static void run() throws Exception {
+        int framebuffer = GL30.glGenFramebuffers();
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+        int output = GL11.glGenTextures();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, output);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, SIZE, SIZE, 0,
+                GL11.GL_RGBA, GL11.GL_FLOAT, (ByteBuffer) null);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+                GL11.GL_TEXTURE_2D, output, 0);
+        check(GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) == GL30.GL_FRAMEBUFFER_COMPLETE, "framebuffer");
+        int texture = GL11.glGenTextures();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 2, 2, 0, GL11.GL_RGBA,
+                GL11.GL_UNSIGNED_BYTE, new int[]{0xff1030ff, 0xff80ff20, 0xffff2040, 0xffb09070});
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glViewport(0, 0, SIZE, SIZE);
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glLoadIdentity();
+        GL11.glOrtho(-1, 1, -1, 1, -2, 2);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glLoadIdentity();
+        int[] vertices = vertices();
+        int oldArray = GL30.glGenVertexArrays();
+        int oldBuffer = GL15.glGenBuffers();
+        GL30.glBindVertexArray(oldArray);
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, oldBuffer);
+        GL13.glClientActiveTexture(GL13.GL_TEXTURE1);
+        GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+        RetainedItemGlint mesh = new RetainedItemGlint(vertices);
+        state(oldArray, oldBuffer);
+        int vao = handle(mesh, "vertexArray"), vbo = handle(mesh, "vertexBuffer");
+        check(GL30.glIsVertexArray(vao) && GL15.glIsBuffer(vbo), "allocated geometry");
+        float[] first = null;
+        boolean animated = false;
+        for (int scenario = 0; scenario < 24; scenario++) {
+            setup(scenario);
+            float[] expected = render(() -> clientDraw(vertices));
+            state(oldArray, oldBuffer);
+            setup(scenario);
+            float[] actual = render(mesh::draw);
+            state(oldArray, oldBuffer);
+            check(Arrays.stream(toDouble(actual)).anyMatch(value -> value > 0.01), "visible output");
+            for (int pixel = 0; pixel < actual.length; pixel++) {
+                check(Math.abs(expected[pixel] - actual[pixel]) < 0.00001f, "pixel parity at " + scenario + ":" + pixel);
+            }
+            if (first == null) first = actual;
+            else animated |= !Arrays.equals(first, actual);
+        }
+        check(animated, "transforms and fog change output");
+        for (int draw = 0; draw < 1000; draw++) {
+            setup(draw % 24);
+            mesh.draw();
+        }
+        check(vao == handle(mesh, "vertexArray") && vbo == handle(mesh, "vertexBuffer"), "geometry retained");
+        state(oldArray, oldBuffer);
+        check(RetainedItemGlint.canDraw(), "fixed-function admission");
+        int program = program();
+        GL20.glUseProgram(program);
+        check(!RetainedItemGlint.canDraw(), "custom shader fallback");
+        GL20.glUseProgram(0);
+        GL20.glDeleteProgram(program);
+        mesh.delete();
+        mesh.delete();
+        check(!GL30.glIsVertexArray(vao) && !GL15.glIsBuffer(vbo), "geometry released");
+        checkBindingTracking();
+        check(GL11.glGetError() == GL11.GL_NO_ERROR, "OpenGL errors");
+        System.out.println("PASS: 24 pixel comparisons, 1000 retained draws, 16 tracked-binding cases, binding restoration, shader fallback and deletion");
+    }
+
+    private static void checkBindingTracking() throws Exception {
+        var vao = BatchGlState.class.getDeclaredField("vaoBinding");
+        vao.setAccessible(true);
+        var dirty = new java.lang.reflect.Field[3];
+        String[] names = {"vaoDirty", "uniformBufferDirty", "slotDirty"};
+        for (int index = 0; index < names.length; index++) {
+            dirty[index] = BatchGlState.class.getDeclaredField(names[index]);
+            dirty[index].setAccessible(true);
+        }
+        for (int binding : new int[]{0, 73}) {
+            for (int mask = 0; mask < 8; mask++) {
+                BatchGlState state = new BatchGlState();
+                vao.setInt(state, binding);
+                for (int index = 0; index < 3; index++) dirty[index].setBoolean(state, (mask & (1 << index)) != 0);
+                long saved = state.saveClientArrayBindings();
+                state.before(BatchGlState.VAO);
+                state.after(BatchGlState.VAO, 42, 0, true);
+                state.before(BatchGlState.BINDINGS);
+                state.after(BatchGlState.BINDINGS, 0, 0, true);
+                for (var field : dirty) check(field.getBoolean(state), "pop invalidates tracked bindings");
+                state.restoreClientArrayBindings(saved);
+                check(vao.getInt(state) == binding, "tracked VAO restored");
+                for (int index = 0; index < 3; index++) {
+                    check(dirty[index].getBoolean(state) == ((mask & (1 << index)) != 0), "binding knowledge preserved");
+                }
+            }
+        }
+    }
+
+    private static void setup(int scenario) {
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glLoadIdentity();
+        GL11.glRotatef(scenario * 7, 0, 0, 1);
+        GL11.glScalef(0.65f + (scenario % 3) * 0.1f, 0.9f, 1);
+        GL11.glMatrixMode(GL11.GL_TEXTURE);
+        GL11.glLoadIdentity();
+        GL11.glTranslatef(scenario * 0.07f, scenario * -0.03f, 0);
+        GL11.glRotatef(scenario % 2 == 0 ? -50 : 10, 0, 0, 1);
+        GL11.glScalef(8, 8, 8);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_COLOR, GL11.GL_ONE);
+        if (scenario % 4 == 0) GL11.glDisable(GL11.GL_FOG);
+        else {
+            GL11.glEnable(GL11.GL_FOG);
+            GL11.glFogi(GL11.GL_FOG_MODE, new int[]{0, GL11.GL_LINEAR, GL11.GL_EXP, GL11.GL_EXP2}[scenario % 4]);
+            GL11.glFogf(GL11.GL_FOG_START, 0);
+            GL11.glFogf(GL11.GL_FOG_END, 1);
+            GL11.glFogf(GL11.GL_FOG_DENSITY, 0.8f);
+        }
+    }
+
+    private static int[] vertices() {
+        int[] data = new int[28];
+        float[][] positions = {{-0.8f, -0.8f}, {0.8f, -0.8f}, {0.8f, 0.8f}, {-0.8f, 0.8f}};
+        for (int vertex = 0; vertex < 4; vertex++) {
+            int offset = vertex * 7;
+            data[offset] = Float.floatToRawIntBits(positions[vertex][0]);
+            data[offset + 1] = Float.floatToRawIntBits(positions[vertex][1]);
+            data[offset + 2] = Float.floatToRawIntBits(-0.5f);
+            data[offset + 3] = 0xff802040 + vertex * 0x00081010;
+            data[offset + 4] = Float.floatToRawIntBits(vertex == 1 || vertex == 2 ? 1 : 0);
+            data[offset + 5] = Float.floatToRawIntBits(vertex >= 2 ? 1 : 0);
+            data[offset + 6] = 0x007f0000;
+        }
+        return data;
+    }
+
+    private static void clientDraw(int[] vertices) {
+        int vao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+        int vbo = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
+        int client = GL11.glGetInteger(GL13.GL_CLIENT_ACTIVE_TEXTURE);
+        ByteBuffer data = MemoryUtil.memAlloc(vertices.length * 4);
+        data.asIntBuffer().put(vertices);
+        try {
+            GL30.glBindVertexArray(0);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            GL13.glClientActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glVertexPointer(3, GL11.GL_FLOAT, 28, data);
+            GL11.glColorPointer(4, GL11.GL_UNSIGNED_BYTE, 28, data.position(12));
+            GL11.glTexCoordPointer(2, GL11.GL_FLOAT, 28, data.position(16));
+            GL11.glNormalPointer(GL11.GL_BYTE, 28, data.position(24));
+            for (int array : new int[]{GL11.GL_VERTEX_ARRAY, GL11.GL_COLOR_ARRAY, GL11.GL_TEXTURE_COORD_ARRAY, GL11.GL_NORMAL_ARRAY}) {
+                GL11.glEnableClientState(array);
+            }
+            GL11.glDrawArrays(GL11.GL_QUADS, 0, 4);
+        } finally {
+            GL30.glBindVertexArray(vao);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+            GL13.glClientActiveTexture(client);
+            MemoryUtil.memFree(data);
+        }
+    }
+
+    private static float[] render(Runnable draw) {
+        GL11.glClearColor(0, 0, 0, 0);
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        draw.run();
+        float[] pixels = new float[SIZE * SIZE * 4];
+        GL11.glReadPixels(0, 0, SIZE, SIZE, GL11.GL_RGBA, GL11.GL_FLOAT, pixels);
+        return pixels;
+    }
+
+    private static void state(int vao, int vbo) {
+        check(GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING) == vao, "restored VAO");
+        check(GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING) == vbo, "restored VBO");
+        check(GL11.glGetInteger(GL13.GL_CLIENT_ACTIVE_TEXTURE) == GL13.GL_TEXTURE1, "restored client texture");
+        check(GL11.glIsEnabled(GL11.GL_TEXTURE_COORD_ARRAY), "restored texture array");
+    }
+
+    private static int handle(RetainedItemGlint mesh, String name) throws Exception {
+        var field = RetainedItemGlint.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.getInt(mesh);
+    }
+
+    private static int program() {
+        int program = GL20.glCreateProgram();
+        for (int type : new int[]{GL20.GL_VERTEX_SHADER, GL20.GL_FRAGMENT_SHADER}) {
+            int shader = GL20.glCreateShader(type);
+            GL20.glShaderSource(shader, type == GL20.GL_VERTEX_SHADER
+                    ? "#version 120\nvoid main(){gl_Position=gl_Vertex;}"
+                    : "#version 120\nvoid main(){gl_FragColor=vec4(1);}");
+            GL20.glCompileShader(shader);
+            check(GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) != 0, "shader compile");
+            GL20.glAttachShader(program, shader);
+            GL20.glDeleteShader(shader);
+        }
+        GL20.glLinkProgram(program);
+        check(GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) != 0, "program link");
+        return program;
+    }
+
+    private static double[] toDouble(float[] values) {
+        double[] result = new double[values.length];
+        for (int i = 0; i < values.length; i++) result[i] = values[i];
+        return result;
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

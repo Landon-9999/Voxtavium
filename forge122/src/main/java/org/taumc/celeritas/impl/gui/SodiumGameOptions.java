@@ -135,6 +135,7 @@ public class SodiumGameOptions {
         public boolean useCompactVertexFormat = false;
         public boolean useFastEnchantmentGlintRendering = true;
         public boolean useCachedEnchantmentGlintGeometry = true;
+        public boolean useRetainedEnchantmentGlintGeometry = true;
         public boolean useFastItemVertexColors = true;
         public boolean useBulkItemRendering = true;
         public boolean useStandardItemRendering = true;

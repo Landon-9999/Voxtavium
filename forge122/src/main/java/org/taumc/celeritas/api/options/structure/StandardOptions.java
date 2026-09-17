@@ -86,6 +86,7 @@ public final class StandardOptions {
         public static final ResourceLocation BULK_ITEM_RENDERING = ResourceLocationUtil.make("celeritas", "bulk_item_rendering");
         public static final ResourceLocation STANDARD_ITEM_RENDERING = ResourceLocationUtil.make("celeritas", "standard_item_rendering");
         public static final ResourceLocation CACHED_ENCHANTMENT_GLINT_GEOMETRY = ResourceLocationUtil.make("celeritas", "cached_enchantment_glint_geometry");
+        public static final ResourceLocation RETAINED_ENCHANTMENT_GLINT_GEOMETRY = ResourceLocationUtil.make("celeritas", "retained_enchantment_glint_geometry");
         public static final ResourceLocation CAMERA_SECTION_OCCLUSION = ResourceLocationUtil.make("celeritas", "camera_section_occlusion");
         public static final ResourceLocation ENTITY_CULLING = ResourceLocationUtil.make("celeritas", "entity_culling");
         public static final ResourceLocation ANIMATE_VISIBLE_TEXTURES = ResourceLocationUtil.make("celeritas", "animate_only_visible_textures");

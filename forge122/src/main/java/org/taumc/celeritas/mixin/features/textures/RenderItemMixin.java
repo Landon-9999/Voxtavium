@@ -3,6 +3,7 @@ package org.taumc.celeritas.mixin.features.textures;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderItem;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -50,6 +51,9 @@ public abstract class RenderItemMixin {
 
     @Unique
     private BufferBuilder.State celeritas$glintGeometry;
+
+    @Unique
+    private ItemGlintGeometryCache.Entry celeritas$glintCacheEntry;
 
     @Unique
     private boolean celeritas$fastGlintActive;
@@ -106,6 +110,7 @@ public abstract class RenderItemMixin {
             return;
         }
         this.celeritas$glintGeometry = null;
+        this.celeritas$glintCacheEntry = null;
         this.celeritas$fastGlintActive = CeleritasVintage.options().performance.useFastEnchantmentGlintRendering;
         this.celeritas$cacheGlintActive = this.celeritas$fastGlintActive
                 && CeleritasVintage.options().performance.useCachedEnchantmentGlintGeometry
@@ -134,23 +139,36 @@ public abstract class RenderItemMixin {
                         if (sprite != null) SpriteUtil.markSpriteActive(sprite);
                     }
                     this.celeritas$glintGeometry = cached.geometry();
-                    celeritas$drawGlintGeometry(this.celeritas$glintGeometry);
+                    this.celeritas$glintCacheEntry = cached;
+                    this.celeritas$drawCachedGlintGeometry();
                     return;
                 }
             }
             this.celeritas$glintGeometry = celeritas$buildAndDrawGlintGeometry(instance, model, color);
             if (this.celeritas$cacheGlintActive) {
-                this.celeritas$glintCache.store(model, color,
+                this.celeritas$glintCacheEntry = this.celeritas$glintCache.store(model, color,
                         CeleritasVintage.options().performance.useFastItemVertexColors, this.celeritas$glintGeometry);
             }
         } else {
-            celeritas$drawGlintGeometry(this.celeritas$glintGeometry);
+            this.celeritas$drawCachedGlintGeometry();
         }
+    }
+
+    @Unique
+    private void celeritas$drawCachedGlintGeometry() {
+        if (this.celeritas$glintCacheEntry != null
+                && CeleritasVintage.options().performance.useRetainedEnchantmentGlintGeometry
+                && this.celeritas$glintCacheEntry.drawGpuGeometry()) {
+            GlStateManager.resetColor();
+            return;
+        }
+        celeritas$drawGlintGeometry(this.celeritas$glintGeometry);
     }
 
     @Inject(method = "renderEffect", at = @At("RETURN"))
     private void celeritas$endGlint(IBakedModel model, CallbackInfo ci) {
         this.celeritas$glintGeometry = null;
+        this.celeritas$glintCacheEntry = null;
         this.celeritas$fastGlintActive = false;
         this.celeritas$cacheGlintActive = false;
     }
@@ -159,6 +177,7 @@ public abstract class RenderItemMixin {
     private void celeritas$clearGlintCache(CallbackInfo ci) {
         this.celeritas$glintCache.clear();
         this.celeritas$glintGeometry = null;
+        this.celeritas$glintCacheEntry = null;
     }
 
     @Unique

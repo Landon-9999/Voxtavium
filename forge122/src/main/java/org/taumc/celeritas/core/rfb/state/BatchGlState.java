@@ -410,6 +410,20 @@ public final class BatchGlState {
         return (enabled & (1 << 4)) != 0 ? 2 : (enabled & (1 << 5)) != 0 ? 1 : 0;
     }
 
+    public long saveClientArrayBindings() {
+        return (Integer.toUnsignedLong(this.vaoBinding) << 3)
+                | (this.vaoDirty ? 1 : 0)
+                | (this.uniformBufferDirty ? 2 : 0)
+                | (this.slotDirty ? 4 : 0);
+    }
+
+    public void restoreClientArrayBindings(long saved) {
+        this.vaoBinding = (int) (saved >>> 3);
+        this.vaoDirty = (saved & 1) != 0;
+        this.uniformBufferDirty = (saved & 2) != 0;
+        this.slotDirty = (saved & 4) != 0;
+    }
+
     public Bindings bindings() {
         if (vaoDirty) {
             vaoBinding = GL11.glGetInteger(GL30C.GL_VERTEX_ARRAY_BINDING);
