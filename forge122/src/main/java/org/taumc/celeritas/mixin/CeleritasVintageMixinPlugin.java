@@ -97,6 +97,10 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
             }
         }
         LOGGER.info("Found {} mixin classes", possibleMixinClasses.size());
+        if (CeleritasVintageMixinPlugin.class.getClassLoader()
+                .getResource("meldexun/fastentityrender/api/IModelRenderer.class") != null) {
+            possibleMixinClasses.remove("core.render.ModelRendererTransformMixin");
+        }
         if (possibleMixinClasses.size() == 0) {
             throw new IllegalStateException("Found no mixin classes, something went very wrong");
         }

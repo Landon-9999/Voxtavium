@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.fastentityrender.FastEntityRenderCompat;
 import org.taumc.celeritas.impl.render.model.SrpGpuBatch;
 import org.taumc.celeritas.impl.render.model.SrpModelPart;
 import org.taumc.celeritas.impl.render.model.SrpModelSupport;
@@ -69,7 +70,7 @@ public abstract class SrpModelRendererMixin implements SrpModelPart {
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void celeritas$drawGpuModel(float scale, CallbackInfo ci) {
-        if (!this.celeritas$child && CeleritasVintage.options().advanced.useSrpGpuBatching
+        if (!FastEntityRenderCompat.isPresent() && !this.celeritas$child && CeleritasVintage.options().advanced.useSrpGpuBatching
                 && this.celeritas$isSrpModelPart()
                 && SrpGpuBatch.render((ModelRenderer) (Object) this, scale)) {
             ci.cancel();

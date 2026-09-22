@@ -19,6 +19,7 @@ import org.taumc.celeritas.api.options.control.SliderControl;
 import org.taumc.celeritas.api.options.control.TickBoxControl;
 import org.taumc.celeritas.api.options.storage.MinecraftOptionsStorage;
 import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
+import org.taumc.celeritas.impl.compat.fastentityrender.FastEntityRenderCompat;
 import org.taumc.celeritas.impl.gui.options.storage.SodiumOptionsStorage;
 import net.minecraft.client.*;
 import org.taumc.celeritas.impl.util.ComponentUtil;
@@ -731,6 +732,15 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.useShaderEntityTangents)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FAST_ENTITY_RENDER_SHADERS)
+                        .setName(ComponentUtil.translatable("celeritas.options.fast_entity_render_shaders.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_entity_render_shaders.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setEnabled(FastEntityRenderCompat.isPresent())
+                        .setBinding((opts, value) -> opts.advanced.useFastEntityRenderShaders = value,
+                                opts -> opts.advanced.useFastEntityRenderShaders)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SHADER_ITEM_TANGENTS)
                         .setName(ComponentUtil.translatable("celeritas.options.shader_item_tangents.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.shader_item_tangents.tooltip"))
@@ -935,6 +945,7 @@ public class SodiumGameOptionPages {
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.MODEL_PART_TRANSFORMS)
+                        .setEnabled(!FastEntityRenderCompat.isPresent())
                         .setName(ComponentUtil.translatable("celeritas.options.model_part_transforms.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.model_part_transforms.tooltip"))
                         .setControl(TickBoxControl::new)
@@ -944,6 +955,7 @@ public class SodiumGameOptionPages {
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SRP_GPU_BATCHING)
+                        .setEnabled(!FastEntityRenderCompat.isPresent())
                         .setName(ComponentUtil.translatable("celeritas.options.srp_gpu_batching.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.srp_gpu_batching.tooltip"))
                         .setControl(TickBoxControl::new)
@@ -953,6 +965,7 @@ public class SodiumGameOptionPages {
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SRP_SHADER_BATCHING)
+                        .setEnabled(!FastEntityRenderCompat.isPresent())
                         .setName(ComponentUtil.translatable("celeritas.options.srp_shader_batching.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.srp_shader_batching.tooltip"))
                         .setControl(TickBoxControl::new)
@@ -962,6 +975,7 @@ public class SodiumGameOptionPages {
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SRP_SHADER_GEOMETRY_CACHE)
+                        .setEnabled(!FastEntityRenderCompat.isPresent())
                         .setName(ComponentUtil.translatable("celeritas.options.srp_shader_geometry_cache.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.srp_shader_geometry_cache.tooltip"))
                         .setControl(TickBoxControl::new)
@@ -971,6 +985,7 @@ public class SodiumGameOptionPages {
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SRP_PERSISTENT_UPLOADS)
+                        .setEnabled(!FastEntityRenderCompat.isPresent())
                         .setName(ComponentUtil.translatable("celeritas.options.srp_persistent_uploads.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.srp_persistent_uploads.tooltip"))
                         .setControl(TickBoxControl::new)

@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.fastentityrender.FastEntityRenderCompat;
 import org.taumc.celeritas.core.rfb.state.BatchGlState;
 import org.taumc.celeritas.impl.render.model.DisplayListState;
 import org.taumc.celeritas.impl.render.model.SrpModelPart;
@@ -25,7 +26,7 @@ public abstract class SrpShaderModelRendererMixin {
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void celeritas$batchShaderModel(float scale, CallbackInfo ci) {
-        if (!CeleritasVintage.options().advanced.useSrpShaderBatching
+        if (FastEntityRenderCompat.isPresent() || !CeleritasVintage.options().advanced.useSrpShaderBatching
                 || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline pipeline)
                 || DisplayListState.isCompiling()) return;
         ModelRenderer root = (ModelRenderer) (Object) this;
