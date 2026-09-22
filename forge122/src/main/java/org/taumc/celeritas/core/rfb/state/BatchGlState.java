@@ -467,12 +467,16 @@ public final class BatchGlState {
         this.slotDirty = (saved & 4) != 0;
     }
 
-    public Bindings bindings() {
+    public int vertexArrayBinding() {
         if (vaoDirty) {
             vaoBinding = GL11.glGetInteger(GL30C.GL_VERTEX_ARRAY_BINDING);
             vaoDirty = false;
         }
-        bindings.vao = vaoBinding;
+        return vaoBinding;
+    }
+
+    public Bindings bindings() {
+        bindings.vao = vertexArrayBinding();
         if (uniformBufferDirty) {
             bindings.uniformBuffer = GL11.glGetInteger(GL31C.GL_UNIFORM_BUFFER_BINDING);
             uniformBufferDirty = false;

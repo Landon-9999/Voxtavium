@@ -20,14 +20,15 @@ public final class RetainedItemGlintTest {
         GLFW.glfwMakeContextCurrent(window);
         GL.createCapabilities();
         try {
-            run();
+            run(true);
+            run(false);
         } finally {
             GLFW.glfwDestroyWindow(window);
             GLFW.glfwTerminate();
         }
     }
 
-    private static void run() throws Exception {
+    private static void run(boolean defaultArray) throws Exception {
         int framebuffer = GL30.glGenFramebuffers();
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
         int output = GL11.glGenTextures();
@@ -51,7 +52,7 @@ public final class RetainedItemGlintTest {
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glLoadIdentity();
         int[] vertices = vertices();
-        int oldArray = GL30.glGenVertexArrays();
+        int oldArray = defaultArray ? 0 : GL30.glGenVertexArrays();
         int oldBuffer = GL15.glGenBuffers();
         GL30.glBindVertexArray(oldArray);
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, oldBuffer);
@@ -61,6 +62,7 @@ public final class RetainedItemGlintTest {
         state(oldArray, oldBuffer);
         int vao = handle(mesh, "vertexArray"), vbo = handle(mesh, "vertexBuffer");
         check(GL30.glIsVertexArray(vao) && GL15.glIsBuffer(vbo), "allocated geometry");
+        retainedState(vao, vbo);
         float[] first = null;
         boolean animated = false;
         for (int scenario = 0; scenario < 24; scenario++) {
@@ -70,6 +72,7 @@ public final class RetainedItemGlintTest {
             setup(scenario);
             float[] actual = render(mesh::draw);
             state(oldArray, oldBuffer);
+            retainedState(vao, vbo);
             check(Arrays.stream(toDouble(actual)).anyMatch(value -> value > 0.01), "visible output");
             for (int pixel = 0; pixel < actual.length; pixel++) {
                 check(Math.abs(expected[pixel] - actual[pixel]) < 0.00001f, "pixel parity at " + scenario + ":" + pixel);
@@ -90,12 +93,55 @@ public final class RetainedItemGlintTest {
         check(!RetainedItemGlint.canDraw(), "custom shader fallback");
         GL20.glUseProgram(0);
         GL20.glDeleteProgram(program);
+        checkFullClientStack(mesh, oldArray, oldBuffer);
         mesh.delete();
         mesh.delete();
         check(!GL30.glIsVertexArray(vao) && !GL15.glIsBuffer(vbo), "geometry released");
         checkBindingTracking();
         check(GL11.glGetError() == GL11.GL_NO_ERROR, "OpenGL errors");
-        System.out.println("PASS: 24 pixel comparisons, 1000 retained draws, 16 tracked-binding cases, binding restoration, shader fallback and deletion");
+        System.out.println("PASS: caller VAO " + (defaultArray ? "zero" : "nonzero")
+                + ", 24 pixel comparisons, 1000 retained draws, 16 tracked-binding cases, retained arrays, full client stack, shader fallback and deletion");
+    }
+
+    private static void checkFullClientStack(RetainedItemGlint mesh, int vao, int vbo) {
+        int depth = GL11.glGetInteger(GL11.GL_CLIENT_ATTRIB_STACK_DEPTH);
+        int maximum = GL11.glGetInteger(GL11.GL_MAX_CLIENT_ATTRIB_STACK_DEPTH);
+        try {
+            for (int index = depth; index < maximum; index++) GL11.glPushClientAttrib(0);
+            mesh.draw();
+            check(GL11.glGetInteger(GL11.GL_CLIENT_ATTRIB_STACK_DEPTH) == maximum, "caller client stack untouched");
+            check(GL11.glGetError() == GL11.GL_NO_ERROR, "no client stack overflow");
+            state(vao, vbo);
+        } finally {
+            while (GL11.glGetInteger(GL11.GL_CLIENT_ATTRIB_STACK_DEPTH) > depth) GL11.glPopClientAttrib();
+        }
+    }
+
+    private static void retainedState(int vao, int vbo) {
+        int previousArray = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+        int previousTexture = GL11.glGetInteger(GL13.GL_CLIENT_ACTIVE_TEXTURE);
+        GL30.glBindVertexArray(vao);
+        GL13.glClientActiveTexture(GL13.GL_TEXTURE0);
+        try {
+            for (int binding : new int[]{GL15.GL_VERTEX_ARRAY_BUFFER_BINDING,
+                    GL15.GL_COLOR_ARRAY_BUFFER_BINDING, GL15.GL_TEXTURE_COORD_ARRAY_BUFFER_BINDING,
+                    GL15.GL_NORMAL_ARRAY_BUFFER_BINDING}) {
+                check(GL11.glGetInteger(binding) == vbo, "retained array still references its VBO");
+            }
+            for (int array : new int[]{GL11.GL_VERTEX_ARRAY, GL11.GL_COLOR_ARRAY,
+                    GL11.GL_TEXTURE_COORD_ARRAY, GL11.GL_NORMAL_ARRAY}) {
+                check(GL11.glIsEnabled(array), "retained array enabled");
+            }
+            check(GL11.glGetPointer(GL11.GL_VERTEX_ARRAY_POINTER) == 0, "retained vertex offset");
+            check(GL11.glGetPointer(GL11.GL_COLOR_ARRAY_POINTER) == 12, "retained color offset");
+            check(GL11.glGetPointer(GL11.GL_TEXTURE_COORD_ARRAY_POINTER) == 16, "retained texture offset");
+            check(GL11.glGetPointer(GL11.GL_NORMAL_ARRAY_POINTER) == 24, "retained normal offset");
+            GL13.glClientActiveTexture(GL13.GL_TEXTURE1);
+            check(!GL11.glIsEnabled(GL11.GL_TEXTURE_COORD_ARRAY), "caller texture array isolated");
+        } finally {
+            GL30.glBindVertexArray(previousArray);
+            GL13.glClientActiveTexture(previousTexture);
+        }
     }
 
     private static void checkBindingTracking() throws Exception {

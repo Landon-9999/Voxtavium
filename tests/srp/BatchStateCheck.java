@@ -8,6 +8,7 @@ import org.objectweb.asm.tree.*;
 import org.taumc.celeritas.core.rfb.BatchStateTrackingTransformer;
 import org.taumc.celeritas.core.rfb.state.BatchGlState;
 import org.taumc.celeritas.impl.render.model.SrpPoseRing;
+import org.taumc.celeritas.impl.render.terrain.RetainedItemGlint;
 
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -129,6 +130,36 @@ public final class BatchStateCheck {
             require(value.slotStart == GL32C.glGetInteger64i(GL31C.GL_UNIFORM_BUFFER_START, 0), "Stale UBO offset");
             require(value.slotSize == GL32C.glGetInteger64i(GL31C.GL_UNIFORM_BUFFER_SIZE, 0), "Stale UBO size");
         }
+    }
+
+    private static void retainedGlint(BatchGlState state) {
+        int previous = state.vertexArrayBinding();
+        int vao = GL30.glGenVertexArrays();
+        RetainedItemGlint mesh = new RetainedItemGlint(new int[28]);
+        try {
+            for (int caller : new int[]{0, vao}) {
+                GL30.glBindVertexArray(caller);
+                int before = queries;
+                mesh.draw();
+                require(queries - before == (caller == 0 ? 0 : 1), "Glint VAO refresh query count");
+                require(state.vertexArrayBinding() == caller, "Glint lost tracked caller VAO");
+                require(GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING) == caller, "Glint lost actual caller VAO");
+                state.bindings();
+                before = queries;
+                for (int draw = 0; draw < 1000; draw++) {
+                    mesh.draw();
+                    state.bindings();
+                }
+                require(queries == before, "Warm glint draws queried bindings");
+                require(GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING) == caller, "Repeated glint lost caller VAO");
+            }
+            error(GL11.GL_NO_ERROR);
+        } finally {
+            GL30.glBindVertexArray(previous);
+            mesh.delete();
+            GL30.glDeleteVertexArrays(vao);
+        }
+        System.out.println("PASS 2000 retained glint draws: zero warm binding queries, zero/nonzero caller VAO restoration");
     }
 
     private static void mixedBuffers(BatchGlState state) {
@@ -677,6 +708,7 @@ public final class BatchStateCheck {
             require(queries == before, "Warm reads queried GL " + (queries - before) + " times; last=" + lastQuery);
             System.out.println("PASS 10000 warm guards and binding snapshots: zero synchronous state queries");
             error(GL11.GL_NO_ERROR);
+            retainedGlint(state);
             GL11.class.getMethod("glEnable", int.class).invoke(null, GL11.GL_CLIP_PLANE0);
             require(!state.compatible(), "Reflection enable missed");
             GL11.glDisable(GL11.GL_CLIP_PLANE0);

@@ -55,13 +55,14 @@ public final class RetainedItemGlint {
 
     public void draw() {
         BatchGlState state = BatchGlState.current();
+        int previousArray = state == null ? GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING)
+                : state.vertexArrayBinding();
         long savedBindings = state == null ? 0 : state.saveClientArrayBindings();
-        GL11.glPushClientAttrib(GL11.GL_CLIENT_VERTEX_ARRAY_BIT);
         try {
             GL30.glBindVertexArray(this.vertexArray);
             GL11.glDrawArrays(GL11.GL_QUADS, 0, this.vertexCount);
         } finally {
-            GL11.glPopClientAttrib();
+            GL30.glBindVertexArray(previousArray);
             if (state != null) state.restoreClientArrayBindings(savedBindings);
         }
     }
