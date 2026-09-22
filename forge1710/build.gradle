@@ -60,7 +60,7 @@ repositories {
 }
 
 base {
-    archivesName = "celeritas-forge-mc7.10"
+    archivesName = "voxtavium-forge-mc7.10"
 }
 
 evaluationDependsOn(":common")

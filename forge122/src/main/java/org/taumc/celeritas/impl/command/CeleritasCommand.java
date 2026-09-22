@@ -38,12 +38,17 @@ public class CeleritasCommand extends CommandBase {
 
     @Override
     public String getName() {
-        return "celeritas";
+        return "voxtavium";
+    }
+
+    @Override
+    public List<String> getAliases() {
+        return List.of("celeritas");
     }
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/celeritas <block|tileentity|gpustats|benchmark>";
+        return "/voxtavium <block|tileentity|gpustats|benchmark>";
     }
 
     @Override
@@ -130,12 +135,12 @@ public class CeleritasCommand extends CommandBase {
         } else if ("off".equals(args[1])) {
             enabled = false;
         } else {
-            sender.sendMessage(new TextComponentString("/celeritas gpustats [on|off]"));
+            sender.sendMessage(new TextComponentString("/voxtavium gpustats [on|off]"));
             return;
         }
 
         GpuProfiler.setEnabled(enabled);
-        sender.sendMessage(new TextComponentString("Celeritas GPU stats " + (enabled
+        sender.sendMessage(new TextComponentString("Voxtavium GPU stats " + (enabled
                 ? "enabled; open F3 to view them"
                 : "disabled")));
     }
@@ -149,7 +154,7 @@ public class CeleritasCommand extends CommandBase {
         if (args.length == 2 && "cancel".equals(args[1])) {
             try {
                 BenchmarkRecorder.cancel();
-                sender.sendMessage(new TextComponentString("Celeritas benchmark cancelled"));
+                sender.sendMessage(new TextComponentString("Voxtavium benchmark cancelled"));
             } catch (IllegalStateException exception) {
                 sender.sendMessage(new TextComponentString(exception.getMessage()));
             }
@@ -158,7 +163,7 @@ public class CeleritasCommand extends CommandBase {
 
         if (args.length < 3 || args.length > 5 || !"start".equals(args[1])) {
             sender.sendMessage(new TextComponentString(
-                    "/celeritas benchmark start <scenario> [warmupFrames] [captureFrames]"));
+                    "/voxtavium benchmark start <scenario> [warmupFrames] [captureFrames]"));
             return;
         }
 
@@ -172,7 +177,7 @@ public class CeleritasCommand extends CommandBase {
                 captureFrames = Integer.parseInt(args[4]);
             }
             BenchmarkRecorder.start(args[2], warmupFrames, captureFrames);
-            sender.sendMessage(new TextComponentString("Celeritas benchmark armed: " + args[2]
+            sender.sendMessage(new TextComponentString("Voxtavium benchmark armed: " + args[2]
                     + ", " + warmupFrames + " warmup frames, " + captureFrames + " capture frames"));
         } catch (NumberFormatException exception) {
             sender.sendMessage(new TextComponentString("Warmup and capture frame counts must be whole numbers"));

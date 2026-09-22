@@ -18,7 +18,7 @@ public class CommandEncoderMixin implements CeleritasCommandEncoder {
         if (this.backend instanceof CeleritasCommandEncoder encoder) {
             return encoder;
         } else {
-            throw new IllegalStateException("Unexpected command encoder class without Celeritas support: " + backend.getClass().getName());
+            throw new IllegalStateException("Unexpected command encoder class without Voxtavium support: " + backend.getClass().getName());
         }
     }
 

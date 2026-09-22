@@ -385,10 +385,10 @@ public final class BenchmarkRecorder implements GpuProfiler.RawFrameSink {
             } catch (AtomicMoveNotSupportedException exception) {
                 Files.move(temporary, this.outputPath, StandardCopyOption.REPLACE_EXISTING);
             }
-            notifyPlayer("Celeritas benchmark saved to " + this.outputPath.toAbsolutePath());
+            notifyPlayer("Voxtavium benchmark saved to " + this.outputPath.toAbsolutePath());
         } catch (IOException | RuntimeException exception) {
-            CeleritasVintage.logger().error("Failed to export Celeritas benchmark", exception);
-            notifyPlayer("Celeritas benchmark export failed: " + exception.getMessage());
+            CeleritasVintage.logger().error("Failed to export Voxtavium benchmark", exception);
+            notifyPlayer("Voxtavium benchmark export failed: " + exception.getMessage());
         } finally {
             restoreGpuStats();
             clear();
@@ -503,9 +503,9 @@ public final class BenchmarkRecorder implements GpuProfiler.RawFrameSink {
         metadata.addProperty("artifact_sha256", getArtifactSha256());
         metadata.addProperty("celeritas_version", CeleritasVintage.VERSION);
         metadata.addProperty("git_revision", System.getProperty("celeritas.benchmark.gitRevision",
-                getArtifactManifestValue("Celeritas-Git-Revision")));
+                getArtifactManifestValue("Voxtavium-Git-Revision")));
         metadata.addProperty("git_dirty", System.getProperty("celeritas.benchmark.gitDirty",
-                getArtifactManifestValue("Celeritas-Git-Dirty")));
+                getArtifactManifestValue("Voxtavium-Git-Dirty")));
         metadata.addProperty("minecraft_version", Loader.MC_VERSION);
         metadata.addProperty("forge_version", ForgeVersion.getVersion());
         metadata.addProperty("java_version", System.getProperty("java.version"));
@@ -678,13 +678,13 @@ public final class BenchmarkRecorder implements GpuProfiler.RawFrameSink {
 
     private String status() {
         return switch (this.state) {
-            case IDLE -> "No Celeritas benchmark is active";
-            case ARMED -> "Celeritas benchmark armed for the next frame";
-            case WARMUP -> "Celeritas benchmark warmup " + this.warmupCompleted + "/" + this.warmupTarget + " frames";
-            case CAPTURE -> "Celeritas benchmark capture " + this.captureCompleted + "/" + this.captureTarget + " frames";
-            case DRAINING -> "Celeritas benchmark waiting for GPU results: "
+            case IDLE -> "No Voxtavium benchmark is active";
+            case ARMED -> "Voxtavium benchmark armed for the next frame";
+            case WARMUP -> "Voxtavium benchmark warmup " + this.warmupCompleted + "/" + this.warmupTarget + " frames";
+            case CAPTURE -> "Voxtavium benchmark capture " + this.captureCompleted + "/" + this.captureTarget + " frames";
+            case DRAINING -> "Voxtavium benchmark waiting for GPU results: "
                     + (this.gpuResolvedCount + this.gpuDroppedCount) + "/" + this.captureTarget + " frames";
-            case EXPORTING -> "Celeritas benchmark is writing " + this.outputPath.toAbsolutePath();
+            case EXPORTING -> "Voxtavium benchmark is writing " + this.outputPath.toAbsolutePath();
         };
     }
 

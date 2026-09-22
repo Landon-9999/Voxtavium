@@ -20,9 +20,9 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
-        LOGGER.info("Loaded Celeritas mixin plugin");
+        LOGGER.info("Loaded Voxtavium mixin plugin");
         if (!Boolean.TRUE.equals(net.minecraft.launchwrapper.Launch.blackboard.get("celeritas:lwjgl3ify-ready"))) {
-            throw new IllegalStateException("Celeritas mixins loaded before lwjgl3ify/RFB initialization");
+            throw new IllegalStateException("Voxtavium mixins loaded before lwjgl3ify/RFB initialization");
         }
     }
 

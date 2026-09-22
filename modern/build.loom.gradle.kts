@@ -17,7 +17,7 @@ version = rootProject.version
 val modLoader = ModLoader.fromProject(project)!!
 val minecraftVersion = ModLoader.getMinecraftVersion(project)!!
 
-val defaultArchiveBaseName = "celeritas-${modLoader.friendlyName}-mc${minecraftVersion.replace("^1\\.".toRegex(), "")}"
+val defaultArchiveBaseName = "voxtavium-${modLoader.friendlyName}-mc${minecraftVersion.replace("^1\\.".toRegex(), "")}"
 
 repositories {
     maven("https://maven.parchmentmc.org/") {

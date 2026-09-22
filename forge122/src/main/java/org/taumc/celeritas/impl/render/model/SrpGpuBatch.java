@@ -117,7 +117,7 @@ public final class SrpGpuBatch {
     private static void failPoseRing(RuntimeException exception) {
         releasePoseRing();
         persistentFailed = true;
-        LogManager.getLogger("Celeritas").warn("SRP persistent uploads disabled until toggle/reload; using legacy uploads", exception);
+        LogManager.getLogger("Voxtavium").warn("SRP persistent uploads disabled until toggle/reload; using legacy uploads", exception);
     }
 
     private static boolean uploadPersistent(ByteBuffer poses) {
@@ -140,12 +140,12 @@ public final class SrpGpuBatch {
             if (poseRing == null) {
                 if (!SrpPoseRing.supported()) {
                     persistentFailed = true;
-                    LogManager.getLogger("Celeritas").info("SRP persistent uploads unavailable; using legacy uploads");
+                    LogManager.getLogger("Voxtavium").info("SRP persistent uploads unavailable; using legacy uploads");
                     return false;
                 }
                 poseRing = new SrpPoseRing(MAX_POSES * 64);
                 poseRing.beginFrame(currentFrame, completedFrame);
-                LogManager.getLogger("Celeritas").info("SRP persistent pose uploads active (shared frame completion, 8 pages, at most 8 MiB)");
+                LogManager.getLogger("Voxtavium").info("SRP persistent pose uploads active (shared frame completion, 8 pages, at most 8 MiB)");
             }
             return poseRing.uploadAndBind(poses, binding);
         } catch (RuntimeException exception) {
@@ -191,7 +191,7 @@ public final class SrpGpuBatch {
             return true;
         } catch (RuntimeException | IOException | IllegalAccessException exception) {
             FAILED_MODELS.add(model.getClass());
-            LogManager.getLogger("Celeritas").warn("SRP GPU batching disabled for {} until toggle/reload", model.getClass().getName(), exception);
+            LogManager.getLogger("Voxtavium").warn("SRP GPU batching disabled for {} until toggle/reload", model.getClass().getName(), exception);
             return fallback("error");
         }
     }

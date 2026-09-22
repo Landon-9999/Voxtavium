@@ -10,14 +10,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-@IFMLLoadingPlugin.Name("Celeritas")
+@IFMLLoadingPlugin.Name("Voxtavium")
 @IFMLLoadingPlugin.MCVersion("1.12.2")
 public class CeleritasLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLoader {
     private static final String READY_KEY = "celeritas:lwjgl3ify-ready";
 
     public CeleritasLoadingPlugin() {
         if (isModernJava() && !isLwjgl3ifyReady()) {
-            throw new IllegalStateException("Celeritas requires Java 21 and a working lwjgl3ify/RFB bootstrap");
+            throw new IllegalStateException("Voxtavium requires Java 21 and a working lwjgl3ify/RFB bootstrap");
         }
     }
 

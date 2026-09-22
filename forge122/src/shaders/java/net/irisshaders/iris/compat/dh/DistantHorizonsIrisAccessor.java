@@ -41,7 +41,7 @@ public final class DistantHorizonsIrisAccessor {
 			Object accessor = Proxy.newProxyInstance(loader, new Class<?>[] { accessorClass }, (proxy, method, args) -> {
 				switch (method.getName()) {
 					case "getModName":
-						return "Celeritas";
+						return "Voxtavium";
 					case "isShaderPackInUse":
 						WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
 						return pipeline != null && !(pipeline instanceof VanillaRenderingPipeline);

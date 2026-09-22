@@ -23,12 +23,17 @@ public class TogglePassCommand extends CommandBase {
 
     @Override
     public String getName() {
-        return "celeritas_toggle_pass";
+        return "voxtavium_toggle_pass";
+    }
+
+    @Override
+    public List<String> getAliases() {
+        return List.of("celeritas_toggle_pass");
     }
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/celeritas_toggle_pass [pass_name]";
+        return "/voxtavium_toggle_pass [pass_name]";
     }
 
     private static Stream<TerrainRenderPass> getAllPasses() {

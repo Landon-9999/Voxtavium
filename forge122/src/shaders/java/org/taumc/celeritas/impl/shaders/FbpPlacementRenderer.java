@@ -138,7 +138,7 @@ public final class FbpPlacementRenderer {
         pose.m32((float) (pose.m32() + camera.z - pos.getZ()));
         placement.pending = snapshot(buffer, pose);
         if (!logged) {
-            org.apache.logging.log4j.LogManager.getLogger("Celeritas").info("Using captured FBP placement models for block and shadow rendering.");
+            org.apache.logging.log4j.LogManager.getLogger("Voxtavium").info("Using captured FBP placement models for block and shadow rendering.");
             logged = true;
         }
         buffer.finishDrawing();

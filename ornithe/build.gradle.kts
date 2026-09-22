@@ -36,7 +36,7 @@ val isClientServerSplit = stonecutter.eval(project.name, "<1.3")
 val featherVersion = if(isClientServerSplit) 23 else 28
 val versionData = versionDataMap.getOrDefault(project.name, VersionData(project.name))
 
-base.archivesName = "celeritas-fabriclike-mc${versionData.uniminedVersion.replace(Regex("^1\\."), "")}"
+base.archivesName = "voxtavium-fabriclike-mc${versionData.uniminedVersion.replace(Regex("^1\\."), "")}"
 
 loom {
     if (isClientServerSplit) {

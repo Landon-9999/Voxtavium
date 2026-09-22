@@ -2,16 +2,16 @@
 
 ## Developer Certificate of Origin
 
-Contributors to Celeritas must certify their work under the
+Contributors to Voxtavium must certify their work under the
 [Developer Certificate of Origin](https://developercertificate.org/). Sign each commit with `git commit -s` so it
 contains a `Signed-off-by` line.
 
 ## Licensing and provenance
 
-- Release new Celeritas-authored code under GNU LGPL version 3.0.
+- Release new Voxtavium-authored code under GNU LGPL version 3.0.
 - Preserve the copyright, license, and attribution of inherited or third-party files.
 - Use modern Iris as a behavioral reference. Do not copy or port its implementation; write Forge 1.12.2 adapters in
-  Celeritas-owned code.
+  Voxtavium-owned code.
 - Do not copy, port, vendor, or add dependencies on modern Sodium code or APIs.
 - Record dependency licenses and include required notices before distributing a binary.
 - Give shader, mod, pack, driver, or rendering changes with meaningful regression risk a persistent menu fallback that

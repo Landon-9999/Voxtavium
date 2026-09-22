@@ -37,7 +37,7 @@ import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 @Mod(modid = CeleritasVintage.MODID, useMetadata = true)
 public class CeleritasVintage {
     public static final String MODID = "celeritas";
-    private static final Logger LOGGER = LogManager.getLogger("Celeritas");
+    private static final Logger LOGGER = LogManager.getLogger("Voxtavium");
     public static String VERSION;
     private static final SodiumGameOptions CONFIG = loadConfig();
 
@@ -74,7 +74,7 @@ public class CeleritasVintage {
 
         var strings = event.getRight();
         strings.add("");
-        strings.add(String.format("%s%s Renderer (%s)", ChatFormatting.AQUA, "Celeritas", VERSION));
+        strings.add(String.format("%s%s Renderer (%s)", ChatFormatting.AQUA, "Voxtavium", VERSION));
 
         // Embeddium: Show a lot less with reduced debug info
         if (Minecraft.getMinecraft().isReducedDebug()) {

@@ -74,7 +74,7 @@ plugins {
     id("dev.kikugie.stonecutter") version(extra["stonecutter_version"].toString())
 }
 
-rootProject.name = "celeritas"
+rootProject.name = "voxtavium"
 
 includeBuild("plugins/celeritas-mdg-plugin")
 includeBuild("plugins/celeritas-unimined-plugin")

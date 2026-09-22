@@ -50,7 +50,7 @@ public final class EmissiveItemTextures {
                 }
             } catch (FileNotFoundException ignored) {
             } catch (IOException exception) {
-                org.apache.logging.log4j.LogManager.getLogger("Celeritas")
+                org.apache.logging.log4j.LogManager.getLogger("Voxtavium")
                         .warn("Failed to read emissive texture configuration {}", path, exception);
             }
         }
@@ -77,7 +77,7 @@ public final class EmissiveItemTextures {
                 SPRITES.put(name, atlas.registerSprite(overlay));
             } catch (FileNotFoundException ignored) {
             } catch (IOException exception) {
-                org.apache.logging.log4j.LogManager.getLogger("Celeritas")
+                org.apache.logging.log4j.LogManager.getLogger("Voxtavium")
                         .warn("Failed to read emissive item texture {}", texture, exception);
             }
         }

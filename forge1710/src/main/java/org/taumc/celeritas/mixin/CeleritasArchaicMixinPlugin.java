@@ -24,7 +24,7 @@ public class CeleritasArchaicMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
-        LOGGER.info("Loaded Celeritas mixin plugin");
+        LOGGER.info("Loaded Voxtavium mixin plugin");
         // Hack for now
         var handle = SharedConfig.getRfbTransformers().stream().filter(transformer -> transformer.id().equals("lwjgl3ify:redirect")).findFirst().orElseThrow();
         handle.exclusions().add("org.embeddedt.embeddium");

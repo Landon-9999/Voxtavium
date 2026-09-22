@@ -14,7 +14,7 @@ public final class CeleritasLwjgl3ifyPlugin implements RfbPlugin {
     public void onConstruction(PluginContext ctx) {
         if (!ctx.loadedPluginsById().containsKey("lwjgl3ify")
                 || !Boolean.TRUE.equals(Launch.blackboard.get("lwjgl3ify:rfb-booted"))) {
-            throw new IllegalStateException("Celeritas requires a working lwjgl3ify/RFB bootstrap");
+            throw new IllegalStateException("Voxtavium requires a working lwjgl3ify/RFB bootstrap");
         }
         this.context = ctx;
         Launch.blackboard.put("celeritas:lwjgl3ify-ready", Boolean.TRUE);

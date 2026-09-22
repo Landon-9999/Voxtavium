@@ -1,22 +1,22 @@
 # Repository agent instructions
 
-These rules apply to Celeritas source changes, including the Forge 1.12.2 shader port.
+These rules apply to Voxtavium source changes, including the Forge 1.12.2 shader port.
 
 ## Licensing and provenance
 
-- New Celeritas-authored code must be released under the GNU LGPL version 3.0.
+- New Voxtavium-authored code must be released under the GNU LGPL version 3.0.
 - Do not copy, port, adapt, vendor, or add a dependency on upstream Sodium code.
-- Do not use upstream Sodium implementations as the source for a new fix. Use Celeritas-owned code, the existing local implementation, and modern Iris behavior as references instead.
-- Existing Embeddium and Sodium-derived code is part of the inherited baseline and may be extended or modified in place when it is the correct Celeritas integration point.
+- Do not use upstream Sodium implementations as the source for a new fix. Use Voxtavium-owned code, the existing local implementation, and modern Iris behavior as references instead.
+- Existing Embeddium and Sodium-derived code is part of the inherited baseline and may be extended or modified in place when it is the correct Voxtavium integration point.
 - Extending the local baseline does not authorize importing additional Sodium source, modern Sodium API implementations, or new Sodium dependencies.
-- Preserve the original copyright and license terms for every existing third-party file. Do not relabel third-party code as Celeritas LGPL-3.0 code.
+- Preserve the original copyright and license terms for every existing third-party file. Do not relabel third-party code as Voxtavium LGPL-3.0 code.
 - Do not add third-party source to the repository unless its license permits the intended distribution and the required notices are retained.
 - A dependency or reference checkout is not permission to copy its source. Record provenance before using any external implementation.
 
 ## Shader-port rules
 
 - Compare Forge 1.12.2 hooks with the pinned Iris reference in `reference/iris-upstream` before changing shared shader behavior.
-- Use modern Iris as a behavioral and compatibility reference. Implement the 1.12.2 adapter in Celeritas-owned code.
+- Use modern Iris as a behavioral and compatibility reference. Implement the 1.12.2 adapter in Voxtavium-owned code.
 - Keep the 1.12.2 pipeline source-owned. Do not replay unrelated upstream Sodium or bulk WIP history.
 - Treat `reference/SHADER_ALPHA_STATUS.md`, `reference/SHADER_FEATURE_AUDIT.md`, and `reference/OPTIMIZATION_BACKPORT_AUDIT.md` as the records for confirmed runtime behavior, partial results, rejected approaches, and known gaps.
 - Keep source-only conclusions separate from in-game confirmation.

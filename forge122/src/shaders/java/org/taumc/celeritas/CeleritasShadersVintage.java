@@ -5,13 +5,13 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-@Mod(modid = CeleritasShadersVintage.MODID, name = "Celeritas Shaders", clientSideOnly = true)
+@Mod(modid = CeleritasShadersVintage.MODID, name = "Voxtavium Shaders", clientSideOnly = true)
 public class CeleritasShadersVintage {
     public static final String MODID = "celeritas_shaders";
-    private static final Logger LOGGER = LogManager.getLogger("Celeritas-Shaders");
+    private static final Logger LOGGER = LogManager.getLogger("Voxtavium-Shaders");
 
     @Mod.EventHandler
     public void onInit(FMLInitializationEvent event) {
-        LOGGER.info("Loaded the Celeritas 1.12.2 shader bridge.");
+        LOGGER.info("Loaded the Voxtavium 1.12.2 shader bridge.");
     }
 }

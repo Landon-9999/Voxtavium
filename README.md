@@ -1,9 +1,11 @@
 <img src="modern/src/main/resources/icon.png" width="128">
 
-# Celeritas
+# Voxtavium
 
-Celeritas is a free and open-source performance & shaders mod for Minecraft clients. It is a fork of Embeddium (which itself
+Voxtavium is a free and open-source performance & shaders mod for Minecraft clients. It is a fork of Embeddium (which itself
 was based on the last FOSS-licensed version of Sodium) and Oculus 1.7.
+
+Legacy `celeritas` and `embeddium` identifiers remain in place for configuration, add-on, and upgrade compatibility.
 
 I maintain this mod for personal use & experimentation and make the source code available for other projects and
 developers who may be interested. There is also no guarantee of active maintenance, including bugfixes
@@ -11,14 +13,14 @@ or ports to any newer Minecraft versions. That said, the code remains
 LGPL-3.0, so other projects under a compatible license (including Embeddium) should feel free to incorporate bugfixes
 and features they find useful. That said, expect minimal support, and many possible bugs due to limited testing.
 
-**Important note:** There are currently no official Celeritas binary releases. If you download a precompiled
-Celeritas .jar file from any 3rd party source, we cannot provide any support for such files, and you do so at your own
-risk. As of writing, the only official distribution of Celeritas available is the original source code
+**Important note:** There are currently no official Voxtavium binary releases. If you download a precompiled
+Voxtavium .jar file from any 3rd party source, we cannot provide any support for such files, and you do so at your own
+risk. As of writing, the only official distribution of Voxtavium available is the original source code
 at https://git.taumc.org/embeddedt/celeritas,
 
 ## Project layout
 
-Celeritas uses the [Stonecutter](https://codeberg.org/stonecutter/stonecutter) toolchain to reduce the effort required
+Voxtavium uses the [Stonecutter](https://codeberg.org/stonecutter/stonecutter) toolchain to reduce the effort required
 to support individual Minecraft versions. Additionally, as much core rendering code as possible is fully abstracted
 from Minecraft within a `:common` project. The common module is published on
 [Maven](https://maven.taumc.org/#/releases/org/embeddedt/celeritas/celeritas-common), to allow downstream projects to
@@ -32,7 +34,7 @@ it in every command-line Gradle invocation or modifying the checked-in `gradle.p
 
 The fastest way to build for exactly one version target is to run `./gradlew -Pceleritas_target_versions=<version> packageJar`.
 The resulting jar file will be available
-in `build/libs/<celeritas version>`.
+in `build/libs/<Voxtavium version>`.
 
 Note: the `celeritas_target_versions` property accepts a standard Stonecutter predicate, so you can also use syntax like
 `./gradlew -Pceleritas_target_versions="<1.8.9"`.
@@ -42,7 +44,7 @@ Alternatively, `celeritas_target_versions_pattern` accepts a Java regex, e.g.
 
 ## How to use
 
-Celeritas generally requires a "modernized" environment on older Minecraft versions, and will not run out-of-the-box
+Voxtavium generally requires a "modernized" environment on older Minecraft versions, and will not run out-of-the-box
 with a default modded Minecraft instance. Newer Minecraft versions ship with the necessary dependencies and will not
 require any custom setup.
 
@@ -53,7 +55,7 @@ or 21 are not required, unless the underlying Minecraft version itself requires 
 
 ## License
 
-Celeritas-authored code is released under the GNU Lesser General Public License version 3. The repository also contains
+Voxtavium-authored code is released under the GNU Lesser General Public License version 3. The repository also contains
 inherited Embeddium, Oculus/Iris 1.7, Sodium 0.5.11 and earlier, and other third-party code. Those components remain
 under their applicable terms; the repository-wide LGPL-3.0 metadata does not replace them. The full GNU license texts
 are in `COPYING` and `COPYING.LESSER`.

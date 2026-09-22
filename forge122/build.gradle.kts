@@ -29,7 +29,7 @@ val minecraftVersion = "1.12.2"
 
 val versionData = versionDataMap.getValue(minecraftVersion)
 
-base.archivesName = "celeritas-forge-${minecraftVersion}"
+base.archivesName = "voxtavium-forge-${minecraftVersion}"
 
 val modCompileOnly by configurations.creating
 configurations.compileOnly.get().extendsFrom(modCompileOnly)
@@ -194,6 +194,8 @@ tasks.withType<Jar>().configureEach {
     inputs.property("celeritasGitRevision", benchmarkGitRevision)
     inputs.property("celeritasGitDirty", benchmarkGitDirty)
     manifest.attributes(
+            "Voxtavium-Git-Revision" to benchmarkGitRevision.get(),
+            "Voxtavium-Git-Dirty" to benchmarkGitDirty.get(),
             "Celeritas-Git-Revision" to benchmarkGitRevision.get(),
             "Celeritas-Git-Dirty" to benchmarkGitDirty.get()
     )
