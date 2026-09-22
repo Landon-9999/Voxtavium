@@ -44,7 +44,7 @@ public abstract class FbpPlacementParticleMixin implements FbpPlacementRenderer.
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/Tessellator;draw()V",
                     ordinal = 1, remap = true), remap = false, require = 0)
     private void celeritas$capturePlacement(Tessellator tessellator, Operation<Void> original) {
-        if (!FbpPlacementRenderer.capture(this.blockPos, this.blockState, tessellator.getBuffer())) {
+        if (!FbpPlacementRenderer.capture(this, this.blockPos, this.blockState, tessellator.getBuffer())) {
             original.call(tessellator);
         }
     }
@@ -55,9 +55,9 @@ public abstract class FbpPlacementParticleMixin implements FbpPlacementRenderer.
                     remap = true), remap = false, require = 0)
     private boolean celeritas$trackTerrainHandoff(WorldClient world, BlockPos pos, IBlockState state, int flags,
             Operation<Boolean> original) {
-        FbpPlacementRenderer.beforeRestore(pos, state);
+        FbpPlacementRenderer.beforeRestore(this, pos, state);
         boolean changed = original.call(world, pos, state, flags);
-        FbpPlacementRenderer.afterRestore(pos, state, changed);
+        FbpPlacementRenderer.afterRestore(this, pos, state, changed);
         return changed;
     }
 }

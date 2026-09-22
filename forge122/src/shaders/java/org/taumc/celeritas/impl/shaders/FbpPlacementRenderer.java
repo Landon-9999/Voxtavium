@@ -59,7 +59,7 @@ public final class FbpPlacementRenderer {
 
     public static boolean needsCapture(Object particle) {
         return particle instanceof AnimatedPlacement placement && enabled()
-                && PLACEMENTS.containsKey(placement.celeritas$getPlacementPos());
+                && ownedPlacement(particle, placement.celeritas$getPlacementPos()) != null;
     }
 
     public static boolean enabled() {
@@ -79,16 +79,25 @@ public final class FbpPlacementRenderer {
                 && world == Minecraft.getMinecraft().world && enabled();
     }
 
-    public static void register(Block dummy, BlockPos pos, IBlockState state) {
+    public static void register(Block dummy, BlockPos pos, IBlockState state, Object particle) {
         if (!enabled()) return;
         WorldClient current = Minecraft.getMinecraft().world;
         if (world != current) {
             clear();
             world = current;
         }
-        if (current != null && PLACEMENTS.size() < MAX_PLACEMENTS) {
-            PLACEMENTS.putIfAbsent(pos.toImmutable(), new Placement(dummy, pos.toImmutable(), state));
+        if (current != null && (PLACEMENTS.size() < MAX_PLACEMENTS || PLACEMENTS.containsKey(pos))) {
+            BlockPos immutablePos = pos.toImmutable();
+            PLACEMENTS.compute(immutablePos, (key, previous) ->
+                    previous != null && previous.owner == particle && previous.state == state && previous.dummy == dummy
+                            ? previous : new Placement(dummy, immutablePos, state, particle));
         }
+    }
+
+    private static Placement ownedPlacement(Object particle, BlockPos pos) {
+        if (world != Minecraft.getMinecraft().world) return null;
+        Placement placement = PLACEMENTS.get(pos);
+        return placement != null && placement.owner == particle ? placement : null;
     }
 
     public static IBlockState lightState(Block dummy, IBlockAccess access, BlockPos pos) {
@@ -114,9 +123,9 @@ public final class FbpPlacementRenderer {
         return java.util.Map.copyOf(snapshot);
     }
 
-    public static boolean capture(BlockPos pos, IBlockState state, BufferBuilder buffer) {
+    public static boolean capture(Object particle, BlockPos pos, IBlockState state, BufferBuilder buffer) {
         if (!enabled() || CommonShadowRenderer.ACTIVE || world != Minecraft.getMinecraft().world) return false;
-        Placement placement = PLACEMENTS.get(pos);
+        Placement placement = ownedPlacement(particle, pos);
         if (placement == null || placement.state != state || placement.fallback) return false;
         if (placement.restored) {
             buffer.finishDrawing();
@@ -146,9 +155,14 @@ public final class FbpPlacementRenderer {
         return true;
     }
 
-    public static void beforeRestore(BlockPos pos, IBlockState state) {
-        Placement placement = PLACEMENTS.get(pos);
+    public static void beforeRestore(Object particle, BlockPos pos, IBlockState state) {
+        Placement placement = ownedPlacement(particle, pos);
         if (placement == null || !enabled()) return;
+        beforeRestore(placement, state);
+    }
+
+    private static void beforeRestore(Placement placement, IBlockState state) {
+        BlockPos pos = placement.pos;
         if (state.getBlock() == placement.dummy) {
             placement.dummySection = section(pos);
             placement.dummyAfter = placement.dummySection == null ? -1 : placement.dummySection.getLastSubmittedFrame();
@@ -159,9 +173,13 @@ public final class FbpPlacementRenderer {
         placement.restoreAfter = placement.section == null ? -1 : placement.section.getLastSubmittedFrame();
     }
 
-    public static void afterRestore(BlockPos pos, IBlockState state, boolean success) {
-        Placement placement = PLACEMENTS.get(pos);
+    public static void afterRestore(Object particle, BlockPos pos, IBlockState state, boolean success) {
+        Placement placement = ownedPlacement(particle, pos);
         if (!success || placement == null || !enabled()) return;
+        afterRestore(placement, state);
+    }
+
+    private static void afterRestore(Placement placement, IBlockState state) {
         if (state.getBlock() == placement.dummy) {
             placement.dummyInstalled = true;
             placement.restored = false;
@@ -222,8 +240,8 @@ public final class FbpPlacementRenderer {
             if (current != placement.state && current.getBlock() != placement.dummy) return true;
             if (!placement.dummyInstalled && world.getTotalWorldTime() - placement.created > 40) return true;
             if (placement.dummyInstalled && !placement.restored && current == placement.state) {
-                beforeRestore(placement.pos, current);
-                afterRestore(placement.pos, current, true);
+                beforeRestore(placement, current);
+                afterRestore(placement, current);
                 world.markBlockRangeForRenderUpdate(placement.pos, placement.pos);
             }
             if (placement.pending != null) {
@@ -431,6 +449,7 @@ public final class FbpPlacementRenderer {
         final Block dummy;
         final BlockPos pos;
         final IBlockState state;
+        final Object owner;
         Snapshot pending;
         Snapshot visible;
         RenderSection section;
@@ -445,10 +464,11 @@ public final class FbpPlacementRenderer {
         boolean fallback;
         final long created = world.getTotalWorldTime();
 
-        Placement(Block dummy, BlockPos pos, IBlockState state) {
+        Placement(Block dummy, BlockPos pos, IBlockState state, Object owner) {
             this.dummy = dummy;
             this.pos = pos;
             this.state = state;
+            this.owner = owner;
         }
     }
 }

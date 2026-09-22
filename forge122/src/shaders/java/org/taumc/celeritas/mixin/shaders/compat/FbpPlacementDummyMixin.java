@@ -22,7 +22,7 @@ public abstract class FbpPlacementDummyMixin extends Block {
 
     @Inject(method = "copyState", at = @At("HEAD"), remap = false, require = 0)
     private void celeritas$rememberPlacedState(BlockPos pos, IBlockState state, @Coerce Object particle, CallbackInfo ci) {
-        FbpPlacementRenderer.register(this, pos, state);
+        FbpPlacementRenderer.register(this, pos, state, particle);
     }
 
     @Override
