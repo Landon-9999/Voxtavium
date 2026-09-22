@@ -23,10 +23,12 @@ import org.taumc.celeritas.interfaces.IRenderTargetExt;
 import org.taumc.celeritas.impl.render.sky.ShaderCloudRendering;
 import net.irisshaders.iris.targets.DepthTexture;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL20C;
 
 public class DHCompatInternal {
+	private static final DistantHorizonsClipPlanes CLIP_PLANES = new DistantHorizonsClipPlanes();
 	public static final DHCompatInternal SHADERLESS = new DHCompatInternal(null, false);
 	static boolean dhEnabled;
 	private static int guiScale = -1;
@@ -59,6 +61,7 @@ public class DHCompatInternal {
 	}
 
 	public DHCompatInternal(VintageIrisRenderingPipeline pipeline, boolean dhShadowEnabled) {
+		CLIP_PLANES.clear();
 		this.pipeline = pipeline;
 
 		if (pipeline == null || !compatibilityEnabled() || DhApi.Delayed.configs == null || !DhApi.Delayed.configs.graphics().renderingEnabled().getValue()) {
@@ -125,6 +128,20 @@ public class DHCompatInternal {
 	}
 
 	public static float getFarPlane() {
+		return useFrameClipPlanes() ? getFrameClipPlanes().far() : queryFarPlane();
+	}
+
+	public static boolean useFrameClipPlanes() {
+		return CeleritasVintage.options().advanced.useDistantHorizonsStableProjection
+			&& DhApi.Delayed.configs != null && DhApi.Delayed.renderProxy != null;
+	}
+
+	private static DistantHorizonsClipPlanes.Planes getFrameClipPlanes() {
+		return CLIP_PLANES.get(SystemTimeUniforms.COUNTER.getAsInt(),
+			DHCompatInternal::queryNearPlane, DHCompatInternal::queryFarPlane);
+	}
+
+	private static float queryFarPlane() {
 		if (DhApi.Delayed.configs == null) {
 			// Called before DH has finished setup
 			return 0;
@@ -137,6 +154,10 @@ public class DHCompatInternal {
 	}
 
 	public static float getNearPlane() {
+		return useFrameClipPlanes() ? getFrameClipPlanes().near() : queryNearPlane();
+	}
+
+	private static float queryNearPlane() {
 		if (DhApi.Delayed.renderProxy == null) {
 			// Called before DH has finished setup
 			return 0;
@@ -195,6 +216,7 @@ public class DHCompatInternal {
 	}
 
 	public void clear() {
+		CLIP_PLANES.clear();
 		if (solidProgram != null) {
 			solidProgram.free();
 			solidProgram = null;

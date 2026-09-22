@@ -6,6 +6,7 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static com.mitchej123.glsm.RenderSystemService.RENDER_SYSTEM;
@@ -234,10 +235,12 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 
 		setUniform(modelViewUniform, toJOML(renderParam.dhModelViewMatrix));
 		setUniform(modelViewInverseUniform, toJOML(renderParam.dhModelViewMatrix).invert());
-		setUniform(projectionUniform, toJOML(renderParam.dhProjectionMatrix));
-		setUniform(projectionInverseUniform, toJOML(renderParam.dhProjectionMatrix).invert());
+		Matrix4f projection = DHCompatInternal.useFrameClipPlanes() && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()
+			? DHCompat.getProjection() : toJOML(renderParam.dhProjectionMatrix);
+		setUniform(projectionUniform, projection);
+		setUniform(projectionInverseUniform, new Matrix4f(projection).invert());
 		setUniform(normalMatrix3fUniform, toJOML(renderParam.dhModelViewMatrix).invert().transpose3x3(new Matrix3f()));
-		this.setUniform(this.instancedShaderProjectionModelViewMatrixUniform, toJOML(renderParam.dhProjectionMatrix).mul(toJOML(renderParam.dhModelViewMatrix)));
+		this.setUniform(this.instancedShaderProjectionModelViewMatrixUniform, new Matrix4f(projection).mul(toJOML(renderParam.dhModelViewMatrix)));
 
 		samplers.update();
 		bindLightmap();

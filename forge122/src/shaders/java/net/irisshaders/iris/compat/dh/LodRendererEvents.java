@@ -362,7 +362,7 @@ public class LodRendererEvents {
 						} else {
 							Matrix4fc projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
 							instance.getSolidShader().fillUniformData(
-								new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
+								getDhProjection(projection, event.value),
 								getDhCameraModelView(),
 								0, //MC.getWrappedClientLevel().getMinHeight(),
 								partialTicks);
@@ -397,7 +397,7 @@ public class LodRendererEvents {
                         GL_STATE_MANAGER.disableCullFace();
 
 						instance.getTranslucentShader().fillUniformData(
-							new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
+							getDhProjection(projection, event.value),
 							getDhCameraModelView(),
 							0, //MC.getWrappedClientLevel().getMinHeight(),
 							partialTicks);
@@ -416,6 +416,14 @@ public class LodRendererEvents {
 
 	private static Matrix4fc getDhCameraModelView() {
 		return CapturedRenderingState.INSTANCE.getGbufferModelView();
+	}
+
+	private static Matrix4fc getDhProjection(Matrix4fc projection, DhApiRenderParam renderParam) {
+		if (DHCompatInternal.useFrameClipPlanes()) {
+			return DHCompat.getProjection();
+		}
+		return new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(),
+			renderParam.nearClipPlane, renderParam.farClipPlane);
 	}
 
 	private static void setupBeforeApplyShaderEvent() {

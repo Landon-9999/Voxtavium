@@ -112,6 +112,7 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_LATE_ITEMS = ResourceLocationUtil.make("celeritas", "shader_late_items");
         public static final ResourceLocation SHADER_SKY_ALPHA_TEST = ResourceLocationUtil.make("celeritas", "shader_sky_alpha_test");
         public static final ResourceLocation SHADER_CAMERA_CLIPPING = ResourceLocationUtil.make("celeritas", "shader_camera_clipping");
+        public static final ResourceLocation DH_STABLE_PROJECTION = ResourceLocationUtil.make("celeritas", "dh_stable_projection");
         public static final ResourceLocation SHADER_PARTICLE_PROGRAMS = ResourceLocationUtil.make("celeritas", "shader_particle_programs");
         public static final ResourceLocation SHADER_LEGACY_PARTICLE_ORDER = ResourceLocationUtil.make("celeritas", "shader_legacy_particle_order");
         public static final ResourceLocation SHADER_FBP_PLACEMENT = ResourceLocationUtil.make("celeritas", "shader_fbp_placement");
