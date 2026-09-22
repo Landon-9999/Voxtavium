@@ -20,7 +20,6 @@ import org.taumc.celeritas.api.options.control.TickBoxControl;
 import org.taumc.celeritas.api.options.storage.MinecraftOptionsStorage;
 import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.gui.options.storage.SodiumOptionsStorage;
-import org.taumc.celeritas.impl.world.biome.BiomeIdCache;
 import net.minecraft.client.*;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 
@@ -430,22 +429,6 @@ public class SodiumGameOptionPages {
                         .setImpact(OptionImpact.HIGH)
                         .setBinding((opts, value) -> opts.advanced.useCpuCameraMatrices = value,
                                 opts -> opts.advanced.useCpuCameraMatrices)
-                        .build())
-                .build());
-
-        groups.add(OptionGroup.createBuilder()
-                .setId(StandardOptions.Group.CACHING)
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.BIOME_ID_CACHE)
-                        .setName(ComponentUtil.translatable("celeritas.options.biome_id_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.biome_id_cache.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> {
-                                    BiomeIdCache.clear();
-                                    opts.advanced.useBiomeIdCache = value;
-                                },
-                                opts -> opts.advanced.useBiomeIdCache)
                         .build())
                 .build());
 
@@ -1076,7 +1059,6 @@ public class SodiumGameOptionPages {
         List<OptionGroup> groups = new ArrayList<>();
         boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
         boolean distantHorizonsLoaded = Loader.isModLoaded("distanthorizons");
-        boolean neatLoaded = Loader.isModLoaded("neat");
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.MOD_COMPATIBILITY)
@@ -1171,16 +1153,6 @@ public class SodiumGameOptionPages {
                                     .setBinding((opts, value) -> opts.advanced.useDistantHorizonsCompatibility = value,
                                             opts -> opts.advanced.useDistantHorizonsCompatibility)
                                     .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                                    .build())
-                .addConditionally(neatLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.CACHED_NEAT_LIGHTING_STATE)
-                                    .setName(ComponentUtil.translatable("celeritas.options.cached_neat_lighting_state.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.cached_neat_lighting_state.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.MEDIUM)
-                                    .setBinding((opts, value) -> opts.advanced.useCachedNeatLightingState = value,
-                                            opts -> opts.advanced.useCachedNeatLightingState)
                                     .build())
                 .build());
 

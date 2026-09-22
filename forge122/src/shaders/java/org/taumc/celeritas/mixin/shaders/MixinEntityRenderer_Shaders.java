@@ -25,8 +25,6 @@ import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.WorldProvider;
-import net.minecraftforge.client.IRenderHandler;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
@@ -234,23 +232,6 @@ public abstract class MixinEntityRenderer_Shaders {
     private int iris$applyWeatherParticleDirective(GameSettings settings) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         return pipeline != null && !pipeline.shouldRenderWeatherParticles() ? 2 : settings.particleSetting;
-    }
-
-    @Redirect(
-            method = "renderRainSnow",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/world/WorldProvider;getWeatherRenderer()Lnet/minecraftforge/client/IRenderHandler;"
-            )
-    )
-    private IRenderHandler celeritas$useShaderCompatibleWeatherRenderer(WorldProvider provider) {
-        IRenderHandler renderer = provider.getWeatherRenderer();
-        if (this.iris$getVintagePipeline() != null
-                && renderer != null
-                && renderer.getClass().getName().equals("org.orecruncher.dsurround.client.renderer.weather.RenderWeather")) {
-            return null;
-        }
-        return renderer;
     }
 
     @Inject(method = "renderRainSnow(F)V", at = @At("RETURN"))

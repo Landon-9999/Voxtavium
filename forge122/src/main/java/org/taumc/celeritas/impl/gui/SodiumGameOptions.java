@@ -227,11 +227,9 @@ public class SodiumGameOptions {
         public boolean useFlatOcclusionTraversal = false;
         public boolean useOptimizedTerrainBatching = false;
         public boolean useSeparateTranslucentSortResults = false;
-        public boolean useBiomeIdCache = true;
         public boolean useRLFoliageCompatibility = true;
         public boolean useRLFoliageShaderMaterials = true;
         public boolean useDistantHorizonsCompatibility = true;
-        public boolean useCachedNeatLightingState = true;
         public boolean useShaderHandDepth = true;
         public boolean useSourceShaderAlphaTest = true;
         public boolean useCpuCameraMatrices = false;

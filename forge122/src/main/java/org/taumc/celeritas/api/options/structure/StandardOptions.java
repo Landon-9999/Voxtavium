@@ -152,11 +152,9 @@ public final class StandardOptions {
         public static final ResourceLocation PARTICLE_LIGHT_CACHE = ResourceLocationUtil.make("celeritas", "particle_light_cache");
         public static final ResourceLocation PBR_TERRAIN_TEXTURES = ResourceLocationUtil.make("celeritas", "pbr_terrain_textures");
         public static final ResourceLocation SHADOW_FRUSTUM_CACHE = ResourceLocationUtil.make("celeritas", "shadow_frustum_cache");
-        public static final ResourceLocation BIOME_ID_CACHE = ResourceLocationUtil.make("celeritas", "biome_id_cache");
         public static final ResourceLocation RLFOLIAGE_SHADER_MATERIALS = ResourceLocationUtil.make("celeritas", "rlfoliage_shader_materials");
         public static final ResourceLocation RLFOLIAGE_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "rlfoliage_compatibility");
         public static final ResourceLocation DISTANT_HORIZONS_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "distant_horizons_compatibility");
-        public static final ResourceLocation CACHED_NEAT_LIGHTING_STATE = ResourceLocationUtil.make("celeritas", "cached_neat_lighting_state");
         public static final ResourceLocation CPU_CAMERA_MATRICES = ResourceLocationUtil.make("celeritas", "cpu_camera_matrices");
     }
 }

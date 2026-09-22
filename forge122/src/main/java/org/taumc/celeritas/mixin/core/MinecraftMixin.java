@@ -2,7 +2,6 @@ package org.taumc.celeritas.mixin.core;
 
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.settings.GameSettings;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,7 +15,6 @@ import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.compat.shouldersurfing.ShoulderSurfingCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.render.model.SrpGpuBatch;
-import org.taumc.celeritas.impl.world.biome.BiomeIdCache;
 
 @Mixin(Minecraft.class)
 public class MinecraftMixin {
@@ -31,11 +29,6 @@ public class MinecraftMixin {
 
     @Unique
     private long celeritas$completedFrame;
-
-    @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V", at = @At("HEAD"))
-    private void celeritas$clearBiomeIdCache(WorldClient worldClient, String loadingMessage, CallbackInfo ci) {
-        BiomeIdCache.clear();
-    }
 
     @Inject(method = "runGameLoop", at = @At("HEAD"))
     private void celeritas$beginBenchmarkFrame(CallbackInfo ci) {

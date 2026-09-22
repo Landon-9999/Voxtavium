@@ -29,7 +29,7 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL32C;
 import org.taumc.celeritas.impl.command.TogglePassCommand;
 import org.taumc.celeritas.impl.command.CeleritasCommand;
-import org.taumc.celeritas.impl.compat.OptionalModCompatibility;
+import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.compat.inspirations.InspirationsCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
@@ -55,7 +55,7 @@ public class CeleritasVintage {
     @EventHandler
     public void onInit(FMLInitializationEvent event) {
         if (event.getSide().isClient()) {
-            OptionalModCompatibility.validate();
+            BetterBiomeBlendCompat.validateCompatibility();
             InspirationsCompat.install();
         }
 
