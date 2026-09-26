@@ -9,9 +9,9 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraft.util.text.ITextComponent;
-import org.lwjgl.input.Keyboard;
 import org.taumc.celeritas.api.options.control.Control;
 import org.taumc.celeritas.api.options.control.CyclingControl;
 import org.taumc.celeritas.api.options.structure.Option;
@@ -96,7 +96,7 @@ public class SearchTextFieldModel {
     }
 
     void erase(int offset) {
-        if (!Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) && !Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)) {
+        if (!GuiScreen.isCtrlKeyDown()) {
             this.eraseCharacters(offset);
         } else {
             this.eraseWords(offset);
