@@ -31,6 +31,7 @@ import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.util.task.CancellationToken;
 import org.joml.Vector3d;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.betterfoliage.BetterFoliageCompat;
 import org.taumc.celeritas.impl.compat.fluidlogged.FluidloggedCompat;
 import org.taumc.celeritas.impl.render.terrain.BlockRenderToggle;
 import org.taumc.celeritas.impl.render.terrain.TileEntityRenderToggle;
@@ -81,7 +82,8 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         var slice = WORLD_SLICE_LOCAL_GENERATOR.generateWrapper(buildContext.getWorldSlice());
 
         var dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
-        boolean captureFoliage = CeleritasVintage.options().advanced.useRLFoliageCompatibility
+        boolean betterFoliageCompatibility = CeleritasVintage.options().advanced.useRLFoliageCompatibility;
+        boolean captureFoliage = betterFoliageCompatibility
                 && CeleritasVintage.options().advanced.useRLFoliageShaderMaterials
                 && net.minecraftforge.fml.common.Loader.isModLoaded("betterfoliage");
 
@@ -130,14 +132,22 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                         }
 
                         for (BlockRenderLayer layer : VintageChunkBuildContext.LAYERS) {
-                            if (block.canRenderInLayer(blockState, layer)) {
+                            boolean canRenderInLayer = betterFoliageCompatibility
+                                    ? block.canRenderInLayer(blockState, layer)
+                                    : BetterFoliageCompat.canRenderInLayer(block, blockState, layer);
+
+                            if (canRenderInLayer) {
                                 ForgeHooksClient.setRenderLayer(layer);
                                 var buffer = buildContext.getBufferForLayer(layer);
                                 int startVertex = buffer.getVertexCount();
 
                                 var previousCapture = captureFoliage ? buildContext.foliageCapture.begin(buffer) : null;
                                 try {
-                                    dispatcher.renderBlock(blockState, blockPos, slice, buffer);
+                                    if (betterFoliageCompatibility) {
+                                        dispatcher.renderBlock(blockState, blockPos, slice, buffer);
+                                    } else {
+                                        BetterFoliageCompat.renderBlock(dispatcher, blockState, blockPos, slice, buffer);
+                                    }
                                     buildContext.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), blockState, blockPos);
                                 } finally {
                                     if (captureFoliage) {
