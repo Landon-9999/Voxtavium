@@ -149,6 +149,11 @@ public abstract class MixinEntityRenderer_Shaders {
             return;
         }
 
+        iris$getCurrentGlMatrix(name, destination);
+    }
+
+    @Unique
+    private static void iris$getCurrentGlMatrix(int name, FloatBuffer destination) {
         try {
             if (iris$glGetFloat == null) {
                 iris$glGetFloat = Class.forName("org.lwjglx.opengl.GL11")
@@ -163,7 +168,7 @@ public abstract class MixinEntityRenderer_Shaders {
     @Unique
     private void iris$pushHandProjection() {
         this.iris$handProjectionBuffer.clear();
-        iris$getFloatMatrix(2983, this.iris$handProjectionBuffer);
+        iris$getCurrentGlMatrix(2983, this.iris$handProjectionBuffer);
         this.iris$handProjectionMatrix.set(this.iris$handProjectionBuffer)
                 .mulLocal(this.iris$handDepthScaleMatrix);
         this.iris$handProjectionBuffer.clear();
