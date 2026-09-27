@@ -144,6 +144,10 @@ public final class SectionLattice {
     long[] visibleCells = new long[0];
     int visibleCount;
 
+    public int getVisibleCellCount() {
+        return this.visibleCount;
+    }
+
     // Y is never windowed: the complete world height plus one sentinel cell at each vertical edge.
     final int dimY;
     final int baseY;

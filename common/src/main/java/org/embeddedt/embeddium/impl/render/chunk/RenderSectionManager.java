@@ -156,7 +156,7 @@ public abstract class RenderSectionManager {
                 useOptimizedTraversal, this.createSectionTicker());
         if (hasShadowPass) {
             this.shadowRenderListManager = new RenderListManager(this.sectionGraph, true, asyncMode,
-                    useOptimizedTraversal, this.createSectionTicker());
+                    this.useOptimizedShadowTraversal(useOptimizedTraversal), this.createSectionTicker());
         } else {
             this.shadowRenderListManager = null;
         }
@@ -165,6 +165,10 @@ public abstract class RenderSectionManager {
     }
 
     protected abstract AsyncOcclusionMode getAsyncOcclusionMode();
+
+    protected boolean useOptimizedShadowTraversal(boolean useOptimizedTraversal) {
+        return useOptimizedTraversal;
+    }
 
     protected @Nullable SectionTicker createSectionTicker() {
         return null;

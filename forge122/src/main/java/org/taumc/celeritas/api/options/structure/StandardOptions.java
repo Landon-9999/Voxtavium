@@ -128,6 +128,7 @@ public final class StandardOptions {
         public static final ResourceLocation SHADER_FANCY_LEAVES = ResourceLocationUtil.make("celeritas", "shader_fancy_leaves");
         public static final ResourceLocation SHADOW_BEAM_SUPPRESSION = ResourceLocationUtil.make("celeritas", "shadow_beam_suppression");
         public static final ResourceLocation FLAT_OCCLUSION_TRAVERSAL = ResourceLocationUtil.make("celeritas", "flat_occlusion_traversal");
+        public static final ResourceLocation SHADOW_OCCLUSION_CULLING = ResourceLocationUtil.make("celeritas", "shadow_occlusion_culling");
         public static final ResourceLocation OPTIMIZED_TERRAIN_BATCHING = ResourceLocationUtil.make("celeritas", "optimized_terrain_batching");
         public static final ResourceLocation SEPARATE_TRANSLUCENT_SORT_RESULTS = ResourceLocationUtil.make("celeritas", "separate_translucent_sort_results");
         public static final ResourceLocation FAST_SHADER_SAMPLER_BINDING = ResourceLocationUtil.make("celeritas", "fast_shader_sampler_binding");
@@ -147,6 +148,7 @@ public final class StandardOptions {
         public static final ResourceLocation SPAWNER_PREVIEW_CULLING = ResourceLocationUtil.make("celeritas", "spawner_preview_culling");
         public static final ResourceLocation SPAWNER_PREVIEW_DISTANCE = ResourceLocationUtil.make("celeritas", "spawner_preview_distance");
         public static final ResourceLocation SPAWNER_PREVIEW_GLINT = ResourceLocationUtil.make("celeritas", "spawner_preview_glint");
+        public static final ResourceLocation SPAWNER_PREVIEW_SHADOWS = ResourceLocationUtil.make("celeritas", "spawner_preview_shadows");
         public static final ResourceLocation SIGN_TEXT_CACHE = ResourceLocationUtil.make("celeritas", "sign_text_cache");
         public static final ResourceLocation FBP_PLACEMENT_LIGHTING = ResourceLocationUtil.make("celeritas", "fbp_placement_lighting");
         public static final ResourceLocation PARTICLE_CULLING = ResourceLocationUtil.make("celeritas", "particle_culling");

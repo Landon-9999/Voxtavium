@@ -180,7 +180,13 @@ public class VintageRenderSectionManager extends RenderSectionManager {
 
     @Override
     protected boolean shouldUseShadowOcclusionCulling(Viewport playerViewport, boolean spectator) {
-        return false;
+        return CeleritasVintage.options().advanced.useShadowOcclusionCulling
+                && super.shouldUseShadowOcclusionCulling(playerViewport, spectator);
+    }
+
+    @Override
+    protected boolean useOptimizedShadowTraversal(boolean useOptimizedTraversal) {
+        return true;
     }
 
     @Override
@@ -435,6 +441,14 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     @Override
     public Collection<String> getDebugStrings() {
         Collection<String> strings = super.getDebugStrings();
+        if (ShaderModBridge.areShadersEnabled() && this.shadowRenderListManager != null) {
+            var shadowStats = this.shadowRenderListManager.getShadowSearchStatistics();
+            if (shadowStats != null) {
+                strings.add("Shadow search: %s, main visible roots=%d, shadow visible sections=%d".formatted(
+                        shadowStats.optimized() ? "optimized" : "fallback",
+                        shadowStats.mainVisibleRoots(), shadowStats.visibleSections()));
+            }
+        }
         if (this.cameraRegionRecomputeCount == 0) {
             return strings;
         }

@@ -142,6 +142,10 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
             if(!tileEntity.shouldRenderInPass(pass))
                 continue;
             boolean shadowPass = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
+            if (shadowPass && tileEntity.getClass() == TileEntityMobSpawner.class
+                    && CeleritasVintage.options().advanced.suppressSpawnerPreviewShadows) {
+                continue;
+            }
 
             try {
                 if (!shadowPass && tileEntity.getClass() == TileEntityMobSpawner.class

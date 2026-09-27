@@ -89,6 +89,14 @@ public class RenderListManager {
 
     private RenderListDebugStatistics debugStatistics;
 
+    public record ShadowSearchStatistics(boolean optimized, int mainVisibleRoots, int visibleSections) {
+    }
+
+    @Getter
+    @Nullable
+    private ShadowSearchStatistics shadowSearchStatistics;
+    private ShadowSearchStatistics pendingShadowSearchStatistics;
+
     /**
      * @param graph  the lattice and search thread shared with the other pass's manager
      * @param shadow whether this manager serves the shadow pass
@@ -140,9 +148,14 @@ public class RenderListManager {
         this.lattice.ensureWindowCovers(shadowViewport.getChunkCoord(), searchDistance);
         int searchGeneration = this.graph.nextSearchGeneration();
 
-        this.submitSearch(searchGeneration, shadowViewport, regionIdsLength, targetQueueSize, visitor ->
-                this.lattice.findShadowVisible(visitor, shadowViewport, searchDistance, regionIdsLength,
-                        lightVector, this.useOptimizedTraversal, searchGeneration));
+        this.submitSearch(searchGeneration, shadowViewport, regionIdsLength, targetQueueSize, visitor -> {
+            int roots = this.lattice.getVisibleCellCount();
+            var snapshot = this.lattice.findShadowVisible(visitor, shadowViewport, searchDistance, regionIdsLength,
+                    lightVector, this.useOptimizedTraversal, searchGeneration);
+            this.pendingShadowSearchStatistics = new ShadowSearchStatistics(
+                    this.useOptimizedTraversal && lightVector != null, roots, visitor.getVisibleSectionCount());
+            return snapshot;
+        });
     }
 
     private void submitSearch(int frame, Viewport viewport, int regionIdsLength, int targetQueueSize,
@@ -182,6 +195,8 @@ public class RenderListManager {
 
             this.renderLists = visitor.createRenderLists();
             this.rebuildLists = visitor.getRebuildLists();
+            this.shadowSearchStatistics = this.pendingShadowSearchStatistics;
+            this.pendingShadowSearchStatistics = null;
 
             // Publish the finished search's snapshot before advancing lastUpdatedFrame, so any concurrent
             // reader that observes the new frame also observes the snapshot produced for it.

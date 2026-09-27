@@ -28,6 +28,9 @@ public class VisibleChunkCollector implements OcclusionCuller.Visitor {
 
     private boolean hasAdditionalUpdates;
 
+    @Getter
+    private int visibleSectionCount;
+
     public VisibleChunkCollector(SectionLattice lattice, int frame, int regionIdsLength, int targetQueueSize) {
         this.lattice = lattice;
         this.frame = frame;
@@ -61,6 +64,7 @@ public class VisibleChunkCollector implements OcclusionCuller.Visitor {
         }
 
         if (visible) {
+            this.visibleSectionCount++;
             int visualsFlags = PackedSectionMetadata.getCompactVisualsFlags(meta);
             if (visualsFlags != 0) {
                 renderList.add(sectionIndex, visualsFlags);

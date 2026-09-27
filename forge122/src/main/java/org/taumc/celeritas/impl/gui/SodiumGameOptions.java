@@ -175,6 +175,7 @@ public class SodiumGameOptions {
         public boolean useSpawnerPreviewCulling = true;
         public int spawnerPreviewDistance = 32;
         public boolean suppressSpawnerPreviewGlint = true;
+        public boolean suppressSpawnerPreviewShadows = true;
         public boolean useSignTextCache = true;
         public boolean useFbpPlacementLighting = true;
         public boolean useParticleCulling = true;
@@ -226,6 +227,7 @@ public class SodiumGameOptions {
         public boolean useVanillaEmissiveItems = true;
         public boolean useShaderFancyLeaves = true;
         public boolean useShadowBeamSuppression = true;
+        public boolean useShadowOcclusionCulling = true;
         public boolean useFlatOcclusionTraversal = false;
         public boolean useOptimizedTerrainBatching = false;
         public boolean useSeparateTranslucentSortResults = false;
