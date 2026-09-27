@@ -10,6 +10,7 @@ import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.pipeline.VanillaRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
+import org.taumc.celeritas.interfaces.IRenderTargetExt;
 
 public final class DistantHorizonsIrisAccessor {
 	private static final String ACCESSOR_CLASS = "com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IIrisAccessor";
@@ -47,6 +48,10 @@ public final class DistantHorizonsIrisAccessor {
 						return pipeline != null && !(pipeline instanceof VanillaRenderingPipeline);
 					case "isRenderingShadowPass":
 						return ShadowRenderingState.areShadowsCurrentlyBeingRendered();
+					case "isReverseZDuringShaders":
+						return false;
+					case "getFramebufferDepthTextureId":
+						return ((IRenderTargetExt) args[0]).getIris$depthTextureId();
 					case "finishDelayedSetup":
 						return null;
 					case "getDelayedSetupComplete":
