@@ -72,6 +72,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
     public void rebuildUI() {
         boolean wasSearchFocused = this.searchTextField.isFocused();
+        this.optionPageScrollBarOffset.set(0);
+        this.tabFrameScrollBarOffset.set(0);
         this.initGui();
         if (wasSearchFocused) {
             this.searchTextField.setFocused(true);
