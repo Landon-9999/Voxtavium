@@ -143,6 +143,12 @@ public class IrisVintage implements CeleritasShaderVersionService {
     }
 
     @Override
+    public boolean isDirectionalPbrTexture(String namespace, String path) {
+        return org.taumc.celeritas.impl.shader.pbr.VintageDirectionalPBR.isDirectional(
+                new ResourceLocation(namespace, path), Minecraft.getMinecraft().getResourceManager());
+    }
+
+    @Override
     public java.util.Optional<String> getShaderPackBlockReason(java.nio.file.Path shaders) throws IOException {
         return org.taumc.celeritas.impl.shaderpack.ShaderPackBlacklist.getShaderDirectoryBlockReason(shaders,
                 org.taumc.celeritas.CeleritasVintage.options().advanced.allowIncompatibleShaderPacks)

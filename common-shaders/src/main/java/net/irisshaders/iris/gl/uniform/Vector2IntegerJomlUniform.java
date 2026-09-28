@@ -34,7 +34,11 @@ public class Vector2IntegerJomlUniform extends Uniform {
 		Vector2i newValue = value.get();
 
 		if (!newValue.equals(cachedValue)) {
-			cachedValue = newValue;
+			if (cachedValue == null) {
+				cachedValue = new Vector2i(newValue);
+			} else {
+				cachedValue.set(newValue);
+			}
 			IrisRenderSystem.uniform2i(this.location, newValue.x, newValue.y);
 		}
 	}

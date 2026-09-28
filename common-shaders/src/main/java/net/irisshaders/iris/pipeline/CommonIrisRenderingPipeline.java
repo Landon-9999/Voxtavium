@@ -1265,6 +1265,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             shadowCompositeRenderer.destroy();
         }
 
+        beginRenderer.destroy();
         prepareRenderer.destroy();
         compositeRenderer.destroy();
         deferredRenderer.destroy();
@@ -1272,6 +1273,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         centerDepthSampler.destroy();
         customTextureManager.destroy();
         whitePixel.close();
+        colorSpaceConverter.destroy();
 
         destroyHorizonRenderer();
 
@@ -1289,6 +1291,8 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
         if (shadowRenderer != null) {
             shadowRenderer.destroy();
+        } else if (shadowRenderTargets != null) {
+            shadowRenderTargets.destroy();
         }
 
         if (shaderStorageBufferHolder != null) {

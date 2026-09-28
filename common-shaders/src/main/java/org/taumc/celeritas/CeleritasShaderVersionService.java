@@ -47,6 +47,10 @@ public interface CeleritasShaderVersionService {
         return false;
     }
 
+    default boolean isDirectionalPbrTexture(String namespace, String path) {
+        return false;
+    }
+
     default java.util.Optional<String> getShaderPackBlockReason(java.nio.file.Path shaders) throws IOException {
         return java.util.Optional.empty();
     }

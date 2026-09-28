@@ -2,6 +2,7 @@ package net.irisshaders.iris.texture.pbr;
 
 import org.apache.commons.io.FilenameUtils;
 import org.jetbrains.annotations.Nullable;
+import java.util.function.Predicate;
 
 public enum PBRType {
 	NORMAL("_n", 0x7F7FFFFF),
@@ -48,6 +49,19 @@ public enum PBRType {
 
 	public String getSuffix() {
 		return suffix;
+	}
+
+	public static boolean hasDirectionalSiblings(String path, Predicate<String> exists) {
+		int extensionIndex = FilenameUtils.indexOfExtension(path);
+		int end = extensionIndex < 0 ? path.length() : extensionIndex;
+		String withoutExtension = path.substring(0, end);
+		PBRType type = fromFileLocation(withoutExtension);
+		if (type == null) {
+			return false;
+		}
+		String base = withoutExtension.substring(0, withoutExtension.length() - type.suffix.length());
+		String extension = path.substring(end);
+		return exists.test(base + "_e" + extension) || exists.test(base + "_w" + extension);
 	}
 
 	public int getDefaultValue() {

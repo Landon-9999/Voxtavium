@@ -89,7 +89,12 @@ public class CustomTextureManager {
             } else {
                 withoutExtension = location;
             }
-            PBRType pbrType = PBRType.fromFileLocation(withoutExtension);
+            PBRType detectedPbrType = PBRType.fromFileLocation(withoutExtension);
+            if (detectedPbrType != null && org.taumc.celeritas.CeleritasShaderVersionService.INSTANCE
+                    .isDirectionalPbrTexture(namespace, location)) {
+                detectedPbrType = null;
+            }
+            PBRType pbrType = detectedPbrType;
 
             MCTextureManager textureManager = MINECRAFT_SHIM.getTextureManager();
 
@@ -106,7 +111,8 @@ public class CustomTextureManager {
                     return texture != null ? texture.getId() : MINECRAFT_SHIM.getMissingTextureId();
                 }, TextureType.TEXTURE_2D);
             } else {
-                location = location.substring(0, extensionIndex - pbrType.getSuffix().length()) + location.substring(extensionIndex);
+                location = withoutExtension.substring(0, withoutExtension.length() - pbrType.getSuffix().length())
+                        + (extensionIndex < 0 ? "" : location.substring(extensionIndex));
                 MCResourceLocation textureLocation = MINECRAFT_SHIM.makeResourceLocation(namespace, location);
 
                 return new TextureWrapper(() -> {

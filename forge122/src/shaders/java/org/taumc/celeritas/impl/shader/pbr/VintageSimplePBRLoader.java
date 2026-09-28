@@ -32,7 +32,9 @@ public final class VintageSimplePBRLoader implements PBRTextureLoader<VintageSim
     }
 
     private static MaterialTexture load(ResourceLocation base, IResourceManager resources, PBRType type) {
-        MaterialTexture texture = new MaterialTexture(new ResourceLocation(base.getNamespace(), type.appendSuffix(base.getPath())));
+        ResourceLocation location = new ResourceLocation(base.getNamespace(), type.appendSuffix(base.getPath()));
+        if (VintageDirectionalPBR.isDirectional(location, resources)) return null;
+        MaterialTexture texture = new MaterialTexture(location);
         try {
             texture.loadTexture(resources);
             return texture;

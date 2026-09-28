@@ -84,6 +84,9 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
             try {
                 VintagePBRTextureAtlasSprite sprite;
                 try {
+                    if (VintageDirectionalPBR.isDirectional(pbrLocation, resources)) {
+                        throw new FileNotFoundException(pbrLocation.toString());
+                    }
                     sprite = VintagePBRTextureAtlasSprite.load(resources, pbrLocation,
                             entry.getValue(), type, width, height, mipmapLevels);
                 } catch (FileNotFoundException missingSpecular) {

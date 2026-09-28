@@ -86,3 +86,7 @@ val publishTask = tau.publishing.publish {
         }
     }
 }
+
+tasks.named("taugradle_publish") {
+    notCompatibleWithConfigurationCache("TauGradle publish artifacts reference the Project")
+}

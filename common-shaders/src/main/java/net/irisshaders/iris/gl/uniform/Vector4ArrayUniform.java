@@ -34,7 +34,11 @@ public class Vector4ArrayUniform extends Uniform {
 		float[] newValue = value.get();
 
 		if (!Arrays.equals(newValue, cachedValue)) {
-			cachedValue = newValue;
+			if (cachedValue.length != newValue.length) {
+				cachedValue = newValue.clone();
+			} else {
+				System.arraycopy(newValue, 0, cachedValue, 0, newValue.length);
+			}
 			IrisRenderSystem.uniform4f(location, cachedValue[0], cachedValue[1], cachedValue[2], cachedValue[3]);
 		}
 	}

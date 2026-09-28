@@ -37,14 +37,7 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 	}
 
 	public void rebuildProgram(int width, int height, ColorSpace colorSpace) {
-		if (program != null) {
-			program.destroy();
-			program = null;
-			framebuffer.destroy();
-			framebuffer = null;
-			GL_STATE_MANAGER.glDeleteTextures(swapTexture);
-			swapTexture = 0;
-		}
+		destroy();
 
 		this.width = width;
 		this.height = height;
@@ -90,5 +83,21 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 		Program.unbind();
 		framebuffer.bindAsReadBuffer();
 		IrisRenderSystem.copyTexSubImage2D(targetImage, GL11C.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+	}
+
+	@Override
+	public void destroy() {
+		if (program != null) {
+			program.destroy();
+			program = null;
+		}
+		if (framebuffer != null) {
+			framebuffer.destroy();
+			framebuffer = null;
+		}
+		if (swapTexture != 0) {
+			GL_STATE_MANAGER.glDeleteTextures(swapTexture);
+			swapTexture = 0;
+		}
 	}
 }
