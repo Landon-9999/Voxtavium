@@ -7,6 +7,8 @@ import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINE
 import java.util.List;
 
 import net.irisshaders.iris.gl.IrisRenderSystem;
+import net.irisshaders.iris.compat.dh.DHCompat;
+import net.irisshaders.iris.compat.dh.DistantHorizonsShadowRenderer;
 import net.irisshaders.iris.gui.option.IrisVideoSettings;
 import net.irisshaders.iris.pipeline.CommonIrisRenderingPipeline;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
@@ -151,6 +153,10 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
             if (this.shouldRenderTerrain && this.pipeline instanceof net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline vintagePipeline) {
                 org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.render(vintagePipeline, false);
             }
+            if (this.shouldRenderTerrain) {
+                DistantHorizonsShadowRenderer.render(this.pipeline.getDHCompat(),
+                        this.terrainFrustumHolder.getFrustum().sodium$createViewport(), false);
+            }
             this.targets.copyPreTranslucentDepth();
 
             RenderDevice.enterManagedCode();
@@ -164,6 +170,10 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
 
             if (this.shouldRenderTranslucent && this.pipeline instanceof net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline vintagePipeline) {
                 org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.render(vintagePipeline, true);
+            }
+            if (this.shouldRenderTerrain && this.shouldRenderTranslucent) {
+                DistantHorizonsShadowRenderer.render(this.pipeline.getDHCompat(),
+                        this.terrainFrustumHolder.getFrustum().sodium$createViewport(), true);
             }
             generateMipmaps();
             this.pipeline.removePhaseIfNeeded();
@@ -256,7 +266,8 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                 shadowLightPosition.y(),
                 shadowLightPosition.z()).normalize();
         Matrix4f modelView = CapturedRenderingState.INSTANCE.getGbufferModelView();
-        Matrix4f projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
+        Matrix4f projection = DistantHorizonsShadowRenderer.isEnabled(this.pipeline.getDHCompat())
+                ? DHCompat.getProjection() : CapturedRenderingState.INSTANCE.getGbufferProjection();
         double secondaryDistance = reversed ? this.halfPlaneLength * renderMultiplier : 0.0;
         int cacheType = reversed ? 4 : 3;
 

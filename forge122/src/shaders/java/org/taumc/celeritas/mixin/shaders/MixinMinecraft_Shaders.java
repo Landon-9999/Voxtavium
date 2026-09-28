@@ -12,7 +12,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.taumc.celeritas.CeleritasVintage;
 
 @Mixin(Minecraft.class)
 public class MixinMinecraft_Shaders {
@@ -36,8 +35,7 @@ public class MixinMinecraft_Shaders {
             )
     )
     private void celeritas$resetShaderPipelineForWorld(WorldClient worldClient, String loadingMessage, CallbackInfo ci) {
-        if (!this.celeritas$shaderWorldChanged
-                || !CeleritasVintage.options().advanced.useDistantHorizonsCompatibility) {
+        if (!this.celeritas$shaderWorldChanged) {
             return;
         }
 

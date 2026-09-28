@@ -8,6 +8,7 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFramebuffer;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiGenericObjectShaderProgram;
+import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShadowCullingFrustum;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
 import net.irisshaders.iris.IrisCommon;
@@ -17,7 +18,6 @@ import net.irisshaders.iris.gl.texture.DepthBufferFormat;
 import net.irisshaders.iris.gl.texture.DepthCopyStrategy;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
-import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.taumc.celeritas.interfaces.IRenderTargetExt;
 import org.taumc.celeritas.impl.render.sky.ShaderCloudRendering;
@@ -52,19 +52,11 @@ public class DHCompatInternal {
 	private int cachedVersion;
 	private final DistantHorizonsShadowCullingFrustum shadowFrustum = new DistantHorizonsShadowCullingFrustum();
 
-	private static boolean compatibilityEnabled() {
-		try {
-			return CeleritasVintage.options().advanced.useDistantHorizonsCompatibility;
-		} catch (RuntimeException ignored) {
-			return true;
-		}
-	}
-
 	public DHCompatInternal(VintageIrisRenderingPipeline pipeline, boolean dhShadowEnabled) {
 		CLIP_PLANES.clear();
 		this.pipeline = pipeline;
 
-		if (pipeline == null || !compatibilityEnabled() || DhApi.Delayed.configs == null || !DhApi.Delayed.configs.graphics().renderingEnabled().getValue()) {
+		if (pipeline == null || DhApi.Delayed.configs == null || !DhApi.Delayed.configs.graphics().renderingEnabled().getValue()) {
 			return;
 		}
 
@@ -132,8 +124,7 @@ public class DHCompatInternal {
 	}
 
 	public static boolean useFrameClipPlanes() {
-		return CeleritasVintage.options().advanced.useDistantHorizonsStableProjection
-			&& DhApi.Delayed.configs != null && DhApi.Delayed.renderProxy != null;
+		return DhApi.Delayed.configs != null && DhApi.Delayed.renderProxy != null;
 	}
 
 	private static DistantHorizonsClipPlanes.Planes getFrameClipPlanes() {
@@ -217,6 +208,19 @@ public class DHCompatInternal {
 
 	public void clear() {
 		CLIP_PLANES.clear();
+		OverrideInjector.INSTANCE.unbind(IDhApiShadowCullingFrustum.class, shadowFrustum);
+		OverrideInjector.INSTANCE.unbind(IDhApiGenericObjectShaderProgram.class, genericShader);
+		if (genericShader != null) {
+			genericShader.free();
+			genericShader = null;
+		}
+		if (depthTexNoTranslucent != null) {
+			depthTexNoTranslucent.destroy();
+			depthTexNoTranslucent = null;
+		}
+		if (translucentProgram == solidProgram) {
+			translucentProgram = null;
+		}
 		if (solidProgram != null) {
 			solidProgram.free();
 			solidProgram = null;
@@ -232,13 +236,13 @@ public class DHCompatInternal {
 		shouldOverrideShadow = false;
 		shouldOverride = false;
 		dhTerrainFramebuffer = null;
+		dhGenericFramebuffer = null;
 		dhWaterFramebuffer = null;
 		dhShadowFramebuffer = null;
 		storedDepthTex = -1;
 		translucentDepthDirty = true;
 
 		OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, dhTerrainFramebufferWrapper);
-		OverrideInjector.INSTANCE.unbind(IDhApiGenericObjectShaderProgram.class, genericShader);
 		OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, dhShadowFramebufferWrapper);
 		dhTerrainFramebufferWrapper = null;
 		dhShadowFramebufferWrapper = null;
@@ -266,6 +270,11 @@ public class DHCompatInternal {
 
 	public DistantHorizonsShadowCullingFrustum getShadowFrustum() {
 		return shadowFrustum;
+	}
+
+	public void releaseShadowOverrides() {
+		OverrideInjector.INSTANCE.unbind(IDhApiShadowCullingFrustum.class, shadowFrustum);
+		OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, dhShadowFramebufferWrapper);
 	}
 
 	public IrisLodRenderProgram getShadowShader() {

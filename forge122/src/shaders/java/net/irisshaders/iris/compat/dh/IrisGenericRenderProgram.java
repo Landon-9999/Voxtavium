@@ -56,7 +56,7 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 	public final int projectionInverseUniform;
 	public final int normalMatrix3fUniform;
 	// Fog/Clip Uniforms
-	private final int id;
+	private int id;
 	private final ProgramUniforms uniforms;
 	private final CustomUniforms customUniforms;
 	private final ProgramSamplers samplers;
@@ -69,7 +69,7 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 	private final int instancedShaderCameraChunkPosUniform;
 	private final int instancedShaderCameraSubChunkPosUniform;
 	private final int instancedShaderProjectionModelViewMatrixUniform;
-	private final int va;
+	private int va;
 	private final int uBlockLight;
 	private final int uSkyLight;
 
@@ -283,7 +283,14 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 	}
 
 	public void free() {
-		GL43C.glDeleteProgram(id);
+		if (va != 0) {
+			GL30C.glDeleteVertexArrays(va);
+			va = 0;
+		}
+		if (id != 0) {
+			GL43C.glDeleteProgram(id);
+			id = 0;
+		}
 	}
 
 	public void fillIndirectUniformData(DhApiRenderParam dhApiRenderParam, DhApiRenderableBoxGroupShading dhApiRenderableBoxGroupShading, IDhApiRenderableBoxGroup boxGroup, DhApiVec3d camPos) {

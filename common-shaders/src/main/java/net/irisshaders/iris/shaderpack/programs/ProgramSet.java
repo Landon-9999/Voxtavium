@@ -70,6 +70,7 @@ public class ProgramSet implements ProgramSetInterface {
 	private final ProgramSource compositeFinal;
 	private final ComputeSource[] finalCompute;
 	private final ProgramSource dhTerrain;
+	private final ProgramSource dhGeneric;
 	private final ProgramSource dhWater;
 	private final ProgramSource dhShadow;
 	private final ShaderPack pack;
@@ -154,6 +155,7 @@ public class ProgramSet implements ProgramSetInterface {
 		this.gbuffersBlockTrans = readProgramSource(directory, sourceProvider, "gbuffers_block_translucent", this, shaderProperties, readTesselation);
 		this.gbuffersHand = readProgramSource(directory, sourceProvider, "gbuffers_hand", this, shaderProperties, readTesselation);
 		this.dhTerrain = readProgramSource(directory, sourceProvider, "dh_terrain", this, shaderProperties, readTesselation);
+		this.dhGeneric = readProgramSource(directory, sourceProvider, "dh_generic", this, shaderProperties, readTesselation);
 		this.dhWater = readProgramSource(directory, sourceProvider, "dh_water", this, shaderProperties, readTesselation);
 		this.dhShadow = readProgramSource(directory, sourceProvider, "dh_shadow", this, shaderProperties, readTesselation);
 
@@ -316,7 +318,7 @@ public class ProgramSet implements ProgramSetInterface {
 			gbuffersBasic, gbuffersBeaconBeam, gbuffersTextured, gbuffersTexturedLit, gbuffersTerrain, gbuffersTerrainSolid, gbuffersTerrainCutout,
 			gbuffersDamagedBlock, gbuffersSkyBasic, gbuffersSkyTextured, gbuffersClouds, gbuffersWeather,
 			gbuffersEntities, gbuffersEntitiesTrans, gbuffersEntitiesGlowing, gbuffersGlint, gbuffersEntityEyes, gbuffersBlock, gbuffersBlockTrans,
-			gbuffersHand, dhShadow, dhTerrain, dhWater
+			gbuffersHand, dhShadow, dhTerrain, dhWater, dhGeneric
 		));
 
 		for (ComputeSource computeSource : setup) {
@@ -549,6 +551,7 @@ public class ProgramSet implements ProgramSetInterface {
 			case HandWater -> getGbuffersHandWater();
 			case Final -> getCompositeFinal();
 			case DhTerrain -> getDhTerrain();
+			case DhGeneric -> dhGeneric.requireValid();
 			case DhWater -> getDhWater();
 			case DhShadow -> getDhShadow();
 			default -> Optional.empty();

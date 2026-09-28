@@ -42,8 +42,7 @@ public abstract class EntityRendererCameraMatrixMixin {
             target = "Lnet/minecraft/client/renderer/ActiveRenderInfo;updateRenderInfo(Lnet/minecraft/entity/Entity;Z)V",
             shift = At.Shift.AFTER))
     private void celeritas$syncDistantHorizonsCamera(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci) {
-        if (!Loader.isModLoaded("distanthorizons")
-                || !CeleritasVintage.options().advanced.useDistantHorizonsCompatibility) {
+        if (!Loader.isModLoaded("distanthorizons")) {
             return;
         }
 
@@ -51,7 +50,9 @@ public abstract class EntityRendererCameraMatrixMixin {
         double x = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partialTicks;
         double y = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partialTicks;
         double z = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks;
-        this.mc.getRenderManager().setRenderPosition(x, y, z);
+        this.mc.getRenderManager().viewerPosX = x;
+        this.mc.getRenderManager().viewerPosY = y;
+        this.mc.getRenderManager().viewerPosZ = z;
     }
 
     @Redirect(

@@ -212,7 +212,6 @@ public class SodiumGameOptions {
         public boolean useShaderLateItems = true;
         public boolean useShaderSkyAlphaTest = true;
         public boolean useShaderCameraClipping = true;
-        public boolean useDistantHorizonsStableProjection = true;
         public boolean useShaderParticlePrograms = true;
         public boolean useShaderLegacyParticleOrder = true;
         public boolean useShaderFbpPlacement = true;
@@ -233,7 +232,6 @@ public class SodiumGameOptions {
         public boolean useSeparateTranslucentSortResults = false;
         public boolean useRLFoliageCompatibility = true;
         public boolean useRLFoliageShaderMaterials = true;
-        public boolean useDistantHorizonsCompatibility = true;
         public boolean useShaderHandDepth = true;
         public boolean useSourceShaderAlphaTest = true;
         public boolean useCpuCameraMatrices = false;

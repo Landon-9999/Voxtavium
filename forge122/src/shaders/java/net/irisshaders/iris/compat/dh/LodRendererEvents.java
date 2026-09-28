@@ -148,7 +148,7 @@ public class LodRendererEvents {
 		DhApiBeforeGenericRenderSetupEvent beforeRenderEvent = new DhApiBeforeGenericRenderSetupEvent() {
 			@Override
 			public void beforeSetup(DhApiEventParam<DhApiRenderParam> dhApiEventParam) {
-				if (getInstance().getGenericFB() != null) {
+				if (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() && getInstance().getGenericFB() != null) {
 					getInstance().getGenericFB().bind();
 				}
 			}
@@ -157,6 +157,10 @@ public class LodRendererEvents {
 		DhApiBeforeGenericObjectRenderEvent beforeDrawEvent = new DhApiBeforeGenericObjectRenderEvent() {
 			@Override
 			public void beforeRender(DhApiCancelableEventParam<EventParam> dhApiCancelableEventParam) {
+				if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+					dhApiCancelableEventParam.cancelEvent();
+					return;
+				}
 				if (dhApiCancelableEventParam.value.resourceLocationPath.equalsIgnoreCase("Clouds")) {
 					if (getInstance().avoidRenderingClouds()) {
 						dhApiCancelableEventParam.cancelEvent();
@@ -261,15 +265,15 @@ public class LodRendererEvents {
 				DHCompatInternal instance = getInstance();
 				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
 					DhApiVec3f modelPos = input.value.modelPos;
+					correctedModelPos.x = modelPos.x - cameraOffsetX;
+					correctedModelPos.y = modelPos.y - cameraOffsetY;
+					correctedModelPos.z = modelPos.z - cameraOffsetZ;
 					if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
 						if (instance.getShadowShader() != null) {
 							instance.getShadowShader().bind();
-							instance.getShadowShader().setModelPos(modelPos);
+							instance.getShadowShader().setModelPos(correctedModelPos);
 						}
 					} else {
-						correctedModelPos.x = modelPos.x - cameraOffsetX;
-						correctedModelPos.y = modelPos.y - cameraOffsetY;
-						correctedModelPos.z = modelPos.z - cameraOffsetZ;
 						if (atTranslucent) {
 							instance.getTranslucentShader().bind();
 							instance.getTranslucentShader().setModelPos(correctedModelPos);
@@ -297,7 +301,7 @@ public class LodRendererEvents {
 				OverrideInjector.INSTANCE.unbind(IDhApiGenericObjectShaderProgram.class, instance.getGenericShader());
 
 				if (instance.shouldOverride) {
-					if (instance.getGenericShader() != null) {
+					if (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() && instance.getGenericShader() != null) {
 						OverrideInjector.INSTANCE.bind(IDhApiGenericObjectShaderProgram.class, instance.getGenericShader());
 					}
 

@@ -667,15 +667,6 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.useShaderCameraClipping)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.DH_STABLE_PROJECTION)
-                        .setName(ComponentUtil.translatable("celeritas.options.dh_stable_projection.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.dh_stable_projection.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useDistantHorizonsStableProjection = value,
-                                opts -> opts.advanced.useDistantHorizonsStableProjection)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SHADER_SKY_ALPHA_TEST)
                         .setName(ComponentUtil.translatable("celeritas.options.shader_sky_alpha_test.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.shader_sky_alpha_test.tooltip"))
@@ -1098,7 +1089,6 @@ public class SodiumGameOptionPages {
     public static OptionPage compatibility() {
         List<OptionGroup> groups = new ArrayList<>();
         boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
-        boolean distantHorizonsLoaded = Loader.isModLoaded("distanthorizons");
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.MOD_COMPATIBILITY)
@@ -1181,17 +1171,6 @@ public class SodiumGameOptionPages {
                                     .setControl(TickBoxControl::new)
                                     .setBinding((opts, value) -> opts.advanced.useRLFoliageShaderMaterials = value,
                                             opts -> opts.advanced.useRLFoliageShaderMaterials)
-                                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                                    .build())
-                .addConditionally(distantHorizonsLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.DISTANT_HORIZONS_COMPATIBILITY)
-                                    .setName(ComponentUtil.translatable("celeritas.options.distant_horizons_compatibility.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.distant_horizons_compatibility.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> opts.advanced.useDistantHorizonsCompatibility = value,
-                                            opts -> opts.advanced.useDistantHorizonsCompatibility)
                                     .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                                     .build())
                 .build());
