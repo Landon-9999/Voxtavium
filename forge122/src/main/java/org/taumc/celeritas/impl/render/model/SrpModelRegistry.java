@@ -1248,7 +1248,7 @@ final class SrpModelRegistry {
 
     record Entry(String entity, boolean additional, String root, Set<String> fixed) {
         boolean enabled() {
-            return !additional || CeleritasVintage.options().advanced.useAdditionalSrpModelBatching;
+            return !additional || CeleritasVintage.options().advanced.useEntityOptimizations;
         }
     }
 

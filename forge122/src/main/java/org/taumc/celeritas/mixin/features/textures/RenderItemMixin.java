@@ -71,7 +71,7 @@ public abstract class RenderItemMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraftforge/client/ForgeHooksClient;renderLitItem(Lnet/minecraft/client/renderer/RenderItem;Lnet/minecraft/client/renderer/block/model/IBakedModel;ILnet/minecraft/item/ItemStack;)V"))
     private void celeritas$renderStandardItem(RenderItem renderer, IBakedModel model, int color,
                                              ItemStack stack, Operation<Void> original) {
-        if (!CeleritasVintage.options().performance.useStandardItemRendering || stack.isEmpty()
+        if (!CeleritasVintage.options().performance.useItemPerformance || stack.isEmpty()
                 || CeleritasShadersApi.getInstance().isShaderPackInUse()) {
             original.call(renderer, model, color, stack);
             return;
@@ -97,7 +97,7 @@ public abstract class RenderItemMixin {
             target = "Lnet/minecraftforge/client/model/pipeline/LightUtil;renderQuadColor(Lnet/minecraft/client/renderer/BufferBuilder;Lnet/minecraft/client/renderer/block/model/BakedQuad;I)V"))
     private void celeritas$writeItemVertexColors(BufferBuilder buffer, BakedQuad quad, int color,
             Operation<Void> original) {
-        if (!CeleritasVintage.options().performance.useFastItemVertexColors
+        if (!CeleritasVintage.options().performance.useItemPerformance
                 || !this.celeritas$itemVertexColors.tryAppend(buffer, quad, color)) {
             original.call(buffer, quad, color);
         }
@@ -111,9 +111,8 @@ public abstract class RenderItemMixin {
         }
         this.celeritas$glintGeometry = null;
         this.celeritas$glintCacheEntry = null;
-        this.celeritas$fastGlintActive = CeleritasVintage.options().performance.useFastEnchantmentGlintRendering;
+        this.celeritas$fastGlintActive = CeleritasVintage.options().performance.useItemPerformance;
         this.celeritas$cacheGlintActive = this.celeritas$fastGlintActive
-                && CeleritasVintage.options().performance.useCachedEnchantmentGlintGeometry
                 && !CeleritasShadersApi.getInstance().isShaderPackInUse();
         if (!this.celeritas$cacheGlintActive) this.celeritas$glintCache.clear();
     }
@@ -133,7 +132,7 @@ public abstract class RenderItemMixin {
         if (this.celeritas$glintGeometry == null) {
             if (this.celeritas$cacheGlintActive) {
                 ItemGlintGeometryCache.Entry cached = this.celeritas$glintCache.find(model, color,
-                        CeleritasVintage.options().performance.useFastItemVertexColors);
+                        CeleritasVintage.options().performance.useItemPerformance);
                 if (cached != null) {
                     for (var sprite : cached.sprites()) {
                         if (sprite != null) SpriteUtil.markSpriteActive(sprite);
@@ -147,7 +146,7 @@ public abstract class RenderItemMixin {
             this.celeritas$glintGeometry = celeritas$buildAndDrawGlintGeometry(instance, model, color);
             if (this.celeritas$cacheGlintActive) {
                 this.celeritas$glintCacheEntry = this.celeritas$glintCache.store(model, color,
-                        CeleritasVintage.options().performance.useFastItemVertexColors, this.celeritas$glintGeometry);
+                        CeleritasVintage.options().performance.useItemPerformance, this.celeritas$glintGeometry);
             }
         } else {
             this.celeritas$drawCachedGlintGeometry();
@@ -157,7 +156,7 @@ public abstract class RenderItemMixin {
     @Unique
     private void celeritas$drawCachedGlintGeometry() {
         if (this.celeritas$glintCacheEntry != null
-                && CeleritasVintage.options().performance.useRetainedEnchantmentGlintGeometry
+                && CeleritasVintage.options().performance.useItemPerformance
                 && this.celeritas$glintCacheEntry.drawGpuGeometry()) {
             GlStateManager.resetColor();
             return;
@@ -216,7 +215,7 @@ public abstract class RenderItemMixin {
                 SpriteUtil.markSpriteActive(sprite);
             }
         }
-        if (!stack.isEmpty() && CeleritasVintage.options().performance.useBulkItemRendering
+        if (!stack.isEmpty() && CeleritasVintage.options().performance.useItemPerformance
                 && !CeleritasShadersApi.getInstance().isShaderPackInUse()
                 && this.celeritas$itemQuadWriter.tryAppend(renderer, quads, color, stack,
                 this.itemColors, EntityRenderer.anaglyphEnable)) {

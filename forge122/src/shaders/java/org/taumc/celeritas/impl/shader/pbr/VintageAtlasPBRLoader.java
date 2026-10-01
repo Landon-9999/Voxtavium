@@ -75,7 +75,7 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
         int count = 0;
         int emissiveCount = 0;
         String emissiveSuffix = type == PBRType.SPECULAR
-                && CeleritasVintage.options().advanced.useShaderEmissiveTextures ? EmissiveItemTextures.readSuffix(resources) : null;
+                && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures() ? EmissiveItemTextures.readSuffix(resources) : null;
 
         for (Map.Entry<String, TextureAtlasSprite> entry : access.celeritas$getUploadedSprites().entrySet()) {
             ResourceLocation spriteName = new ResourceLocation(entry.getKey());

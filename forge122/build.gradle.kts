@@ -58,6 +58,39 @@ tasks.register<JavaExec>("shaderTextureImageTest") {
     systemProperty("java.awt.headless", "true")
 }
 
+val compileOptionIdentifierTest = tasks.register<JavaCompile>("compileOptionIdentifierTest") {
+    source("src/main/java/org/taumc/celeritas/api/options/OptionIdentifier.java")
+    source("src/main/java/org/taumc/celeritas/api/options/structure/StandardOptions.java")
+    source("src/main/java/org/taumc/celeritas/impl/util/ResourceLocationUtil.java")
+    source("src/test/java/org/taumc/celeritas/api/options/OptionIdentifierTest.java")
+    classpath = files(tasks.named<JavaCompile>("compileJava").map { it.classpath })
+    destinationDirectory.set(layout.buildDirectory.dir("optionIdentifierTest"))
+    options.release.set(21)
+}
+
+tasks.register<JavaExec>("optionIdentifierTest") {
+    dependsOn(compileOptionIdentifierTest)
+    classpath = files(compileOptionIdentifierTest.flatMap { it.destinationDirectory },
+            compileOptionIdentifierTest.map { it.classpath })
+    mainClass.set("org.taumc.celeritas.api.options.OptionIdentifierTest")
+}
+
+// Voxtavium-authored grouped settings regression runner (LGPL-3.0-only).
+val compileGroupedSettingsTest = tasks.register<JavaCompile>("compileGroupedSettingsTest") {
+    dependsOn(tasks.named("compileJava"))
+    source("src/test/java/org/taumc/celeritas/impl/gui/GroupedSettingsTest.java")
+    classpath = files(sourceSets.main.get().output, tasks.named<JavaCompile>("compileJava").map { it.classpath })
+    destinationDirectory.set(layout.buildDirectory.dir("groupedSettingsTest"))
+    options.release.set(21)
+}
+
+tasks.register<JavaExec>("groupedSettingsTest") {
+    dependsOn(compileGroupedSettingsTest)
+    classpath = files(compileGroupedSettingsTest.flatMap { it.destinationDirectory },
+            compileGroupedSettingsTest.map { it.classpath })
+    mainClass.set("org.taumc.celeritas.impl.gui.GroupedSettingsTest")
+}
+
 tasks.named<JavaCompile>(bootstrap.compileJavaTaskName) {
     classpath = files(tasks.named<JavaCompile>("compileJava").map { it.classpath })
     options.release.set(8)
@@ -209,7 +242,7 @@ val prismJar = tasks.register<Copy>("prismJar") {
 }
 
 tasks.register("packageJar", Copy::class) {
-    dependsOn(prismJar)
+    dependsOn(prismJar, "optionIdentifierTest")
     from(shadowRemapJar.flatMap { it.archiveFile })
     into("${rootProject.layout.buildDirectory.get()}/libs/${project.version}")
 }

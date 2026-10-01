@@ -1004,7 +1004,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     private void celeritas$applySourceAlphaTestOverride() {
         if (CeleritasVintage.options().advanced.useSourceShaderAlphaTest) {
-            VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityShaderStateCache);
+            VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityStateOptimizations);
         }
     }
 
@@ -1390,7 +1390,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     public void updateVintageEntityUniformsAfterBind() {
-        if (!CeleritasVintage.options().advanced.useEntityShaderStateCache) {
+        if (!CeleritasVintage.options().advanced.useEntityStateOptimizations) {
             this.updateVintageEntityUniforms();
             return;
         }
@@ -1401,13 +1401,13 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     public void resetVintageEntityUniformsBeforeEnd() {
-        if (!CeleritasVintage.options().advanced.useEntityShaderStateCache) {
+        if (!CeleritasVintage.options().advanced.useEntityStateOptimizations) {
             this.updateVintageEntityUniforms();
         }
     }
 
     private void celeritas$pushVintageEntityCustomUniforms(Program program, boolean shadow) {
-        if (!CeleritasVintage.options().advanced.useEntityShaderStateCache) {
+        if (!CeleritasVintage.options().advanced.useEntityStateOptimizations) {
             this.customUniforms.push(program);
             return;
         }
@@ -1591,7 +1591,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         int texture = MINECRAFT_SHIM.getLightTextureId();
         if (CeleritasVintage.options().advanced.useDirectShaderLightmapBinding
                 && (GL.getCapabilities().OpenGL45 || GL.getCapabilities().GL_ARB_direct_state_access)) {
-            boolean cacheBinding = CeleritasVintage.options().advanced.useEntityShaderStateCache
+            boolean cacheBinding = CeleritasVintage.options().advanced.useEntityStateOptimizations
                     && CeleritasVintage.options().advanced.useFastShaderSamplerBinding;
             if (cacheBinding && GL_STATE_MANAGER.getBoundTexture(IrisSamplers.LIGHTMAP_TEXTURE_UNIT) == texture) {
                 return;
@@ -1701,7 +1701,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             this.celeritas$restoreBlendOverrides(this.vintageActiveFastBlockEntityProgram.blendOverride,
                     this.vintageActiveFastBlockEntityProgram.bufferBlendOverrides);
             if (this.vintageFastBlockEntityAlphaLocked) {
-                VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityShaderStateCache);
+                VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityStateOptimizations);
             } else {
                 VintageAlphaTestStorage.restore();
             }
@@ -1820,7 +1820,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         if (previousAlphaState == 0) {
             VintageAlphaTestStorage.restore();
         } else {
-            VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityShaderStateCache);
+            VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityStateOptimizations);
         }
         this.updateVintageBlockEntityUniforms();
     }
@@ -1918,7 +1918,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         if (previousAlphaState == 0) {
             VintageAlphaTestStorage.restore();
         } else {
-            VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityShaderStateCache);
+            VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityStateOptimizations);
         }
         if (!this.vintageSourceBlockEntityPrograms.isEmpty()) {
             this.updateVintageBlockEntityUniforms();
@@ -2130,7 +2130,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     private void celeritas$pushVintageShadowBlockEntityCustomUniforms() {
-        if (!CeleritasVintage.options().advanced.useEntityShaderStateCache) {
+        if (!CeleritasVintage.options().advanced.useEntityStateOptimizations) {
             this.customUniforms.push(this.vintageShadowBlockProgram);
             return;
         }
@@ -2205,7 +2205,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                 this.bindDefault();
             }
             if (alphaLocked) {
-                VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityShaderStateCache);
+                VintageAlphaTestStorage.overrideOff(CeleritasVintage.options().advanced.useEntityStateOptimizations);
             } else {
                 VintageAlphaTestStorage.restore();
             }

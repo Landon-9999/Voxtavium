@@ -65,8 +65,6 @@ public interface WorldRenderingPipeline {
 
 	CloudSetting getCloudSetting();
 
-	boolean hasShaderClouds();
-
 	boolean shouldRenderUnderwaterOverlay();
 
 	boolean shouldRenderVignette();

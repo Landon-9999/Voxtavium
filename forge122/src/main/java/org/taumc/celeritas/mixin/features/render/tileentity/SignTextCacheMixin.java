@@ -24,7 +24,7 @@ public class SignTextCacheMixin {
     private List<ITextComponent> celeritas$cacheSignLine(ITextComponent text, int width, FontRenderer font,
             boolean keepSpace, boolean forceColor, Operation<List<ITextComponent>> original) {
         this.celeritas$signLine = null;
-        if (CeleritasVintage.options().advanced.useSignTextCache && width == 90 && !keepSpace && forceColor) {
+        if (CeleritasVintage.options().advanced.useBlockEntityOptimizations && width == 90 && !keepSpace && forceColor) {
             this.celeritas$signLine = SignTextCache.get(text, font,
                     () -> original.call(text, width, font, keepSpace, forceColor));
         }

@@ -26,7 +26,7 @@ public abstract class SrpShaderModelRendererMixin {
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void celeritas$batchShaderModel(float scale, CallbackInfo ci) {
-        if (FastEntityRenderCompat.isPresent() || !CeleritasVintage.options().advanced.useSrpShaderBatching
+        if (FastEntityRenderCompat.isPresent() || !CeleritasVintage.options().advanced.useEntityOptimizations
                 || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline pipeline)
                 || DisplayListState.isCompiling()) return;
         ModelRenderer root = (ModelRenderer) (Object) this;

@@ -315,13 +315,12 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         boolean renderBlockEntities = !shadowPass
                 || irisEntityPipeline != null && irisEntityPipeline.shouldRenderVintageShadowBlockEntities();
         boolean lightOnlyShadows = shadowPass
-                && CeleritasVintage.options().advanced.useLightOnlyBlockEntityShadows
                 && irisEntityPipeline != null
                 && irisEntityPipeline.shouldRenderOnlyLightVintageShadowBlockEntities();
         boolean irisBlockEntityRendering = renderBlockEntities
                 && irisEntityPipeline != null
                 && irisEntityPipeline.beginVintageBlockEntityRendering();
-        boolean cacheBlockEntityState = CeleritasVintage.options().advanced.useBlockEntityStateCache;
+        boolean cacheBlockEntityState = CeleritasVintage.options().advanced.useBlockEntityOptimizations;
         this.celeritas$blockEntityStatePrepared = false;
         Runnable forcePrepareBlockEntityRenderState = () -> {
             this.celeritas$prepareVanillaEntityRenderState(!irisBlockEntityRendering, false, partialTicks);
@@ -659,7 +658,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         boolean irisEntityFallbackRendering = !irisEntityRendering && irisEntityPipeline != null && irisEntityPipeline.beginVintageEntityFallbackRendering();
         boolean attenuateEntitySkyLight = irisEntityRendering && !irisEntityPipeline.isVintageEntityCompatibilityRenderingActive()
                 && !CeleritasVintage.options().advanced.useShaderEntitySkylight;
-        boolean batchEntityRenderState = CeleritasVintage.options().advanced.useEntityRenderStateBatching;
+        boolean batchEntityRenderState = CeleritasVintage.options().advanced.useEntityStateOptimizations;
         this.celeritas$lastBatchedEntityRenderer = null;
         if (!batchEntityRenderState) {
             this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);

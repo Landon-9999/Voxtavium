@@ -74,7 +74,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.renderPassConfiguration = renderPassConfiguration;
         this.worldSlice = new WorldSlice(world);
         this.textureAtlas = (TextureMapExtension) Minecraft.getMinecraft().getTextureMapBlocks();
-        this.useRenderPassOptimization = CeleritasVintage.options().performance.useRenderPassOptimization;
+        this.useRenderPassOptimization = CeleritasVintage.options().performance.useRenderPassOptimizations;
         for (int i = 0; i < LAYERS.length; i++) {
             this.quadMetadataByLayer[i] = new ArrayList<>();
         }

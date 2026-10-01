@@ -157,11 +157,6 @@ public abstract class VanillaRenderingPipeline implements WorldRenderingPipeline
 	}
 
 	@Override
-	public boolean hasShaderClouds() {
-		return false;
-	}
-
-	@Override
 	public boolean shouldRenderUnderwaterOverlay() {
 		return true;
 	}

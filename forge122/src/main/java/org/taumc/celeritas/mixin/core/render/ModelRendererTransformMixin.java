@@ -12,6 +12,6 @@ public abstract class ModelRendererTransformMixin {
     @WrapWithCondition(method = {"render", "renderWithRotation", "postRender"}, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/GlStateManager;translate(FFF)V"))
     private boolean celeritas$skipIdentityTranslation(float x, float y, float z) {
-        return !CeleritasVintage.options().advanced.useModelPartTransformOptimizations || x != 0.0F || y != 0.0F || z != 0.0F;
+        return !CeleritasVintage.options().advanced.useEntityOptimizations || x != 0.0F || y != 0.0F || z != 0.0F;
     }
 }

@@ -40,7 +40,6 @@ import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.FilledIndirectPointer;
 import net.irisshaders.iris.shaderpack.ImageInformation;
 import net.irisshaders.iris.shaderpack.ShaderPack;
-import net.irisshaders.iris.shaderpack.ShaderCloudDetector;
 import net.irisshaders.iris.shaderpack.loading.ProgramId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.programs.ComputeSource;
@@ -144,7 +143,6 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     protected final boolean shouldRenderMoon;
     protected final boolean allowConcurrentCompute;
     protected final CloudSetting cloudSetting;
-    protected final boolean shaderClouds;
     protected final Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> customTextureMap;
     protected final boolean separateHardwareSamplers;
     protected final ProgramFallbackResolver resolver;
@@ -320,11 +318,6 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
     @Override
     public CloudSetting getCloudSetting() {
         return cloudSetting;
-    }
-
-    @Override
-    public boolean hasShaderClouds() {
-        return shaderClouds;
     }
 
     @Override
@@ -742,7 +735,6 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         this.separateHardwareSamplers = programSet.getPack().hasFeature(FeatureFlags.SEPARATE_HARDWARE_SAMPLERS);
         this.shadowDirectives = packDirectives.getShadowDirectives();
         this.cloudSetting = programSet.getPackDirectives().getCloudSetting();
-        this.shaderClouds = ShaderCloudDetector.detect(programSet);
         this.dhCloudSetting = programSet.getPackDirectives().getDHCloudSetting();
         this.shouldRenderSun = programSet.getPackDirectives().shouldRenderSun();
         this.shouldRenderWeather = programSet.getPackDirectives().shouldRenderWeather();

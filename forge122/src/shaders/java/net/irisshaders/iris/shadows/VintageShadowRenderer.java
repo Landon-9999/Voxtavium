@@ -193,10 +193,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
     private CommonFrustumHolder createShadowFrustum(float renderMultiplier, CommonFrustumHolder holder,
             ShadowFrustumCache cache) {
         int normalRenderDistance = Minecraft.getMinecraft().gameSettings.renderDistanceChunks * 16;
-        boolean cacheEnabled = CeleritasVintage.options().advanced.useShadowFrustumCache;
-        if (!cacheEnabled) {
-            cache.invalidate();
-        }
         String distanceInfo;
         String cullingInfo;
         if ((this.packCullingState == ShadowCullState.DEFAULT && this.packHasVoxelization)
@@ -207,23 +203,19 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                     : "(voxelization detected)";
 
             if (distance <= 0.0 || distance > normalRenderDistance) {
-                if (cacheEnabled && cache.matchesBasic(0, renderMultiplier, normalRenderDistance, distance, 0.0)) {
+                if (cache.matchesBasic(0, renderMultiplier, normalRenderDistance, distance, 0.0)) {
                     return holder;
                 }
-                if (cacheEnabled) {
-                    cache.updateBasic(0, renderMultiplier, normalRenderDistance, distance, 0.0);
-                }
+                cache.updateBasic(0, renderMultiplier, normalRenderDistance, distance, 0.0);
                 return holder.setInfo(new NonCullingFrustum(),
                         "render distance = " + normalRenderDistance + " blocks (capped by normal render distance)",
                         "disabled " + reason);
             }
 
-            if (cacheEnabled && cache.matchesBasic(1, renderMultiplier, normalRenderDistance, distance, 0.0)) {
+            if (cache.matchesBasic(1, renderMultiplier, normalRenderDistance, distance, 0.0)) {
                 return holder;
             }
-            if (cacheEnabled) {
-                cache.updateBasic(1, renderMultiplier, normalRenderDistance, distance, 0.0);
-            }
+            cache.updateBasic(1, renderMultiplier, normalRenderDistance, distance, 0.0);
             return holder.setInfo(new BoxCullingFrustum(new BoxCuller(distance)),
                     distance + " blocks (set by shader pack)",
                     "distance only " + reason);
@@ -248,12 +240,10 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         } else {
             distanceInfo = distance + " blocks " + setter;
             if (distance == 0.0 && !reversed) {
-                if (cacheEnabled && cache.matchesBasic(2, renderMultiplier, normalRenderDistance, distance, 0.0)) {
+                if (cache.matchesBasic(2, renderMultiplier, normalRenderDistance, distance, 0.0)) {
                     return holder;
                 }
-                if (cacheEnabled) {
-                    cache.updateBasic(2, renderMultiplier, normalRenderDistance, distance, 0.0);
-                }
+                cache.updateBasic(2, renderMultiplier, normalRenderDistance, distance, 0.0);
                 return holder.setInfo(new CullEverythingFrustum(), distanceInfo, "no shadows rendered");
             }
             useDistanceCuller = true;
@@ -271,7 +261,7 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         double secondaryDistance = reversed ? this.halfPlaneLength * renderMultiplier : 0.0;
         int cacheType = reversed ? 4 : 3;
 
-        if (cacheEnabled && cache.matchesAdvanced(
+        if (cache.matchesAdvanced(
                 cacheType,
                 renderMultiplier,
                 normalRenderDistance,
@@ -282,17 +272,15 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                 this.shadowLightVector)) {
             return holder;
         }
-        if (cacheEnabled) {
-            cache.updateAdvanced(
-                    cacheType,
-                    renderMultiplier,
-                    normalRenderDistance,
-                    distance,
-                    secondaryDistance,
-                    modelView,
-                    projection,
-                    this.shadowLightVector);
-        }
+        cache.updateAdvanced(
+                cacheType,
+                renderMultiplier,
+                normalRenderDistance,
+                distance,
+                secondaryDistance,
+                modelView,
+                projection,
+                this.shadowLightVector);
         BoxCuller distanceCuller = useDistanceCuller ? new BoxCuller(distance) : null;
 
         if (reversed) {
@@ -339,19 +327,13 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                     this.entityFrustumHolder,
                     this.entityFrustumCache);
         }
-        ICamera shadowCamera;
-        if (CeleritasVintage.options().advanced.useShadowFrustumCache) {
-            if (this.shadowEntityCamera == null) {
-                this.shadowEntityCamera = new ShadowEntityCamera(
-                        this.entityFrustumHolder.getFrustum(), camera, !sharesTerrainFrustum);
-            } else {
-                this.shadowEntityCamera.set(this.entityFrustumHolder.getFrustum(), camera, !sharesTerrainFrustum);
-            }
-            shadowCamera = this.shadowEntityCamera;
-        } else {
-            shadowCamera = new ShadowEntityCamera(
+        if (this.shadowEntityCamera == null) {
+            this.shadowEntityCamera = new ShadowEntityCamera(
                     this.entityFrustumHolder.getFrustum(), camera, !sharesTerrainFrustum);
+        } else {
+            this.shadowEntityCamera.set(this.entityFrustumHolder.getFrustum(), camera, !sharesTerrainFrustum);
         }
+        ICamera shadowCamera = this.shadowEntityCamera;
         int previousPass = MinecraftForgeClient.getRenderPass();
         CeleritasWorldRenderer renderer = CeleritasWorldRenderer.instanceNullable();
         if (renderer != null) {

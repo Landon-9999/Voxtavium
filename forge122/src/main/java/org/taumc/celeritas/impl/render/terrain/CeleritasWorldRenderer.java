@@ -133,7 +133,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         int pass = MinecraftForgeClient.getRenderPass();
         float partialTicks = tileEntityRenderContext.partialTicks;
         int rendered = 0;
-        boolean reuseDispatcherLightmap = CeleritasVintage.options().advanced.useBlockEntityStateCache
+        boolean reuseDispatcherLightmap = CeleritasVintage.options().advanced.useBlockEntityOptimizations
                 && !CeleritasShadersApi.getInstance().isShaderPackInUse();
 
         for (TileEntity tileEntity : list) {
@@ -143,18 +143,18 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
                 continue;
             boolean shadowPass = ShadowRenderingState.areShadowsCurrentlyBeingRendered();
             if (shadowPass && tileEntity.getClass() == TileEntityMobSpawner.class
-                    && CeleritasVintage.options().advanced.suppressSpawnerPreviewShadows) {
+                    && CeleritasVintage.options().advanced.useSpawnerPreviewOptimizations) {
                 continue;
             }
 
             try {
                 if (!shadowPass && tileEntity.getClass() == TileEntityMobSpawner.class
-                        && CeleritasVintage.options().advanced.useSpawnerPreviewCulling
+                        && CeleritasVintage.options().advanced.useSpawnerPreviewOptimizations
                         && !SpawnerPreviewVisibility.isVisible(tileEntity,
                                 CeleritasVintage.options().advanced.spawnerPreviewDistance)) {
                     continue;
                 }
-                if (!shadowPass && CeleritasVintage.options().advanced.useBlockEntityFrustumCulling
+                if (!shadowPass && CeleritasVintage.options().advanced.useBlockEntityOptimizations
                         && tileEntityRenderContext.camera != null) {
                     AxisAlignedBB bounds = tileEntity.getRenderBoundingBox();
                     if (bounds != null && Double.isFinite(bounds.minX) && Double.isFinite(bounds.minY)

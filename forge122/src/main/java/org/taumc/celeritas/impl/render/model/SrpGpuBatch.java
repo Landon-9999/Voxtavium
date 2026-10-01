@@ -44,14 +44,11 @@ public final class SrpGpuBatch {
     private static int lightsUniform;
     private static int normalUniform;
     private static int rigidUniform;
-    private static boolean lastRigid;
     private static final List<Mesh> MESHES = new ArrayList<>();
     private static final java.util.Set<Class<?>> FAILED_MODELS = new java.util.HashSet<>();
-    private static boolean lastAdditional;
     private static boolean lastEnabled;
     private static Object lastWorld;
     private static SrpPoseRing poseRing;
-    private static boolean lastPersistent;
     private static boolean persistentFailed;
     private static long currentFrame;
     private static long completedFrame;
@@ -60,21 +57,12 @@ public final class SrpGpuBatch {
     }
 
     public static void maintain() {
-        boolean enabled = CeleritasVintage.options().advanced.useSrpGpuBatching;
+        boolean enabled = CeleritasVintage.options().advanced.useEntityOptimizations;
         Object world = Minecraft.getMinecraft().world;
-        boolean rigid = CeleritasVintage.options().advanced.useSrpRigidCache;
-        boolean additional = CeleritasVintage.options().advanced.useAdditionalSrpModelBatching;
-        if (lastEnabled != enabled || lastWorld != world || lastRigid != rigid || lastAdditional != additional) {
+        if (lastEnabled != enabled || lastWorld != world) {
             release();
             lastEnabled = enabled;
-            lastRigid = rigid;
-            lastAdditional = additional;
             lastWorld = world;
-        }
-        boolean persistent = CeleritasVintage.options().advanced.useSrpPersistentUploads;
-        if (lastPersistent != persistent) {
-            releasePoseRing();
-            lastPersistent = persistent;
         }
     }
 
@@ -135,7 +123,7 @@ public final class SrpGpuBatch {
     }
 
     private static boolean uploadPersistent(ByteBuffer poses, SrpPoseRing.Binding binding) {
-        if (!CeleritasVintage.options().advanced.useSrpPersistentUploads || persistentFailed || currentFrame == 0) return false;
+        if (!CeleritasVintage.options().advanced.useEntityOptimizations || persistentFailed || currentFrame == 0) return false;
         try {
             if (poseRing == null) {
                 if (!SrpPoseRing.supported()) {
@@ -358,7 +346,7 @@ public final class SrpGpuBatch {
         final FloatBuffer poseFloats = poses.asFloatBuffer();
         Mesh mesh;
         int poseBuffer;
-        final boolean rigid = CeleritasVintage.options().advanced.useSrpRigidCache;
+        final boolean rigid = CeleritasVintage.options().advanced.useEntityOptimizations;
         Part[] joints;
         float scale;
         boolean poseDirty = true;
@@ -605,8 +593,7 @@ public final class SrpGpuBatch {
         void uploadPoses() {
             if (rigid) {
                 int bytes = joints.length * 64;
-                if (CeleritasVintage.options().advanced.useRigidPoseRing
-                        && CeleritasVintage.options().advanced.useSrpPersistentUploads) {
+                if (CeleritasVintage.options().advanced.useEntityOptimizations) {
                     if (!poseDirty && bindPersistent(poseBinding)) {
                         GpuProfiler.count(GpuProfiler.Counter.SRP_POSE_CACHE_HITS);
                         return;

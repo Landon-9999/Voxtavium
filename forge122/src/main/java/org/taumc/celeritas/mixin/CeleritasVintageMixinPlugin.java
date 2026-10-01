@@ -35,7 +35,8 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         return mixinClassName.endsWith("MixinBlockStateAmbientOcclusion")
                 || mixinClassName.endsWith("MixinVertexLighterFlat")
-                || mixinClassName.endsWith("MixinVertexLighterSmoothAo");
+                || mixinClassName.endsWith("MixinVertexLighterSmoothAo")
+                || mixinClassName.equals("org.taumc.celeritas.mixin.shaders.startup.MixinGameSettings");
     }
 
     @Override

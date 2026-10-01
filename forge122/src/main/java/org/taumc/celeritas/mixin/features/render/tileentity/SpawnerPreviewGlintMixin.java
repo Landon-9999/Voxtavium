@@ -17,7 +17,7 @@ public class SpawnerPreviewGlintMixin {
             target = "Lnet/minecraft/client/renderer/entity/RenderManager;renderEntity(Lnet/minecraft/entity/Entity;DDDFFZ)V"))
     private static void celeritas$renderWithoutPreviewGlint(RenderManager renderer, Entity entity,
             double x, double y, double z, float yaw, float partialTicks, boolean debug, Operation<Void> original) {
-        if (!CeleritasVintage.options().advanced.suppressSpawnerPreviewGlint) {
+        if (!CeleritasVintage.options().advanced.useSpawnerPreviewOptimizations) {
             original.call(renderer, entity, x, y, z, yaw, partialTicks, debug);
             return;
         }

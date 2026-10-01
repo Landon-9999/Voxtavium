@@ -70,7 +70,7 @@ public abstract class SrpModelRendererMixin implements SrpModelPart {
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void celeritas$drawGpuModel(float scale, CallbackInfo ci) {
-        if (!FastEntityRenderCompat.isPresent() && !this.celeritas$child && CeleritasVintage.options().advanced.useSrpGpuBatching
+        if (!FastEntityRenderCompat.isPresent() && !this.celeritas$child && CeleritasVintage.options().advanced.useEntityOptimizations
                 && this.celeritas$isSrpModelPart()
                 && SrpGpuBatch.render((ModelRenderer) (Object) this, scale)) {
             ci.cancel();

@@ -65,7 +65,7 @@ public final class EmissiveItemTextures {
         }
         SPRITES.clear();
         QUADS.clear();
-        if (!CeleritasVintage.options().advanced.useVanillaEmissiveItems) return;
+        if (!CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()) return;
         String suffix = readSuffix(resources);
         if (suffix == null) return;
         for (String name : new ArrayList<>(registered.keySet())) {
@@ -91,7 +91,7 @@ public final class EmissiveItemTextures {
     }
 
     public static void render(RenderItem renderer, IBakedModel model, ItemStack stack) {
-        if (stack.isEmpty() || SPRITES.isEmpty() || !CeleritasVintage.options().advanced.useVanillaEmissiveItems
+        if (stack.isEmpty() || SPRITES.isEmpty() || !CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()
                 || CeleritasShadersApi.getInstance().isShaderPackInUse()) return;
         List<BakedQuad> overlays = new ArrayList<>();
         for (EnumFacing face : EnumFacing.VALUES) {

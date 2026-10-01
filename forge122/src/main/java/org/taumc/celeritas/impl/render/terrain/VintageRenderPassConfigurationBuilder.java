@@ -76,7 +76,7 @@ public class VintageRenderPassConfigurationBuilder {
         vanillaRenderStages.put(BlockRenderLayer.SOLID, solidPass);
         vanillaRenderStages.put(BlockRenderLayer.TRANSLUCENT, translucentPass);
 
-        if (CeleritasVintage.options().performance.useRenderPassConsolidation) {
+        if (CeleritasVintage.options().performance.useRenderPassOptimizations) {
             cutoutMaterial = new Material(cutoutMippedPass, AlphaCutoffParameter.ONE_TENTH, false);
             vanillaRenderStages.put(BlockRenderLayer.SOLID, cutoutMippedPass);
         } else {

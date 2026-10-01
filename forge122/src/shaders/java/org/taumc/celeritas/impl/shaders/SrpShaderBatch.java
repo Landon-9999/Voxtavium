@@ -67,7 +67,7 @@ public final class SrpShaderBatch {
         }
         if (vertices == 0) return true;
         if (stream.length != vertices * 8) stream = new int[vertices * 8];
-        boolean cache = CeleritasVintage.options().advanced.useSrpShaderGeometryCache;
+        boolean cache = CeleritasVintage.options().advanced.useEntityOptimizations;
         boolean extended = cache && CeleritasVintage.options().advanced.useShaderEntityTangents;
         boolean prepared = extended;
         if (extended) {

@@ -4,7 +4,6 @@ import com.google.common.collect.ImmutableList;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.util.text.ITextComponent;
-import net.minecraftforge.fml.common.Loader;
 import org.embeddedt.embeddium.impl.gl.arena.staging.MappedStagingBuffer;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
 import org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkBuilder;
@@ -157,7 +156,7 @@ public class SodiumGameOptionPages {
                                 ComponentUtil.translatable(GraphicsStatus.FAST.getTranslationKey()),
                                 ComponentUtil.translatable(GraphicsStatus.FANCY.getTranslationKey()) }))
                         .setBinding((opts, value) -> opts.fancyGraphics = value.getValue(), opts -> GraphicsStatus.fromBoolean(opts.fancyGraphics))
-                        .setImpact(OptionImpact.HIGH)
+                        .setImpact(OptionImpact.LOW)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
                 .build());
@@ -186,15 +185,6 @@ public class SodiumGameOptionPages {
                         .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.GraphicsQuality.class))
                         .setBinding((opts, value) -> opts.quality.weatherQuality = value, opts -> opts.quality.weatherQuality)
                         .setImpact(OptionImpact.MEDIUM)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SMOOTH_SKY)
-                        .setName(ComponentUtil.translatable("celeritas.options.smooth_sky.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.smooth_sky.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.quality.useSmoothSky = value,
-                                opts -> opts.quality.useSmoothSky)
-                        .setImpact(OptionImpact.LOW)
                         .build())
                 .add(OptionImpl.createBuilder(ParticleMode.class, vanillaOpts)
                         .setId(StandardOptions.Option.PARTICLES)
@@ -322,7 +312,7 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("celeritas.options.leaf_face_culling.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.leaf_face_culling.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
+                        .setImpact(OptionImpact.VARIES)
                         .setBinding((opts, value) -> opts.performance.useLeafFaceCulling = value,
                                 opts -> opts.performance.useLeafFaceCulling)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
@@ -387,30 +377,16 @@ public class SodiumGameOptionPages {
                         .build()
                 )
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.RENDER_PASS_CONSOLIDATION)
-                        .setName(ComponentUtil.translatable("celeritas.options.use_render_pass_consolidation.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.use_render_pass_consolidation.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.LOW)
-                        .setBinding((opts, value) -> opts.performance.useRenderPassConsolidation = value, opts -> opts.performance.useRenderPassConsolidation)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.RENDER_PASS_OPTIMIZATION)
-                        .setName(ComponentUtil.translatable("celeritas.options.use_render_pass_optimization.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.use_render_pass_optimization.tooltip"))
+                        .setName(ComponentUtil.translatable("celeritas.options.render_pass_optimizations.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.render_pass_optimizations.tooltip"))
                         .setControl(TickBoxControl::new)
                         .setImpact(OptionImpact.LOW)
-                        .setBinding((opts, value) -> opts.performance.useRenderPassOptimization = value, opts -> opts.performance.useRenderPassOptimization)
+                        .setBinding((opts, value) -> opts.performance.useRenderPassOptimizations = value,
+                                opts -> opts.performance.useRenderPassOptimizations)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
                 .build());
-
-        return new OptionPage(ComponentUtil.translatable("sodium.options.pages.performance"), ImmutableList.copyOf(groups));
-    }
-
-    public static OptionPage advanced() {
-        List<OptionGroup> groups = new ArrayList<>();
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.CPU_SAVING)
@@ -427,11 +403,17 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("celeritas.options.cpu_camera_matrices.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.cpu_camera_matrices.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
+                        .setImpact(OptionImpact.MEDIUM)
                         .setBinding((opts, value) -> opts.advanced.useCpuCameraMatrices = value,
                                 opts -> opts.advanced.useCpuCameraMatrices)
                         .build())
                 .build());
+
+        return new OptionPage(ComponentUtil.translatable("sodium.options.pages.performance"), ImmutableList.copyOf(groups));
+    }
+
+    public static OptionPage experimental() {
+        List<OptionGroup> groups = new ArrayList<>();
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.SHADER_OPTIMIZATIONS)
@@ -440,7 +422,7 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("celeritas.options.fast_shader_sampler_binding.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.fast_shader_sampler_binding.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
+                        .setImpact(OptionImpact.MEDIUM)
                         .setBinding((opts, value) -> opts.advanced.useFastShaderSamplerBinding = value,
                                 opts -> opts.advanced.useFastShaderSamplerBinding)
                         .build())
@@ -462,23 +444,7 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> opts.advanced.useCachedShaderBlendState = value,
                                 opts -> opts.advanced.useCachedShaderBlendState)
                         .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.PBR_TERRAIN_TEXTURES)
-                        .setName(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.enablePbrTerrainTextures = value,
-                                opts -> opts.advanced.enablePbrTerrainTextures)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
                 .build());
-
-        return new OptionPage(ComponentUtil.translatable("sodium.options.pages.advanced"), ImmutableList.copyOf(groups));
-    }
-
-    public static OptionPage experimental() {
-        List<OptionGroup> groups = new ArrayList<>();
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.EXPERIMENTAL_RENDERING)
@@ -487,18 +453,8 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("celeritas.options.soft_shader_terrain_reload.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.soft_shader_terrain_reload.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
                         .setBinding((opts, value) -> opts.advanced.useSoftShaderTerrainReload = value,
                                 opts -> opts.advanced.useSoftShaderTerrainReload)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_PACK_ZIP_CACHE)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_pack_zip_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_pack_zip_cache.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useShaderPackZipCache = value,
-                                opts -> opts.advanced.useShaderPackZipCache)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SEPARATE_SHADER_TERRAIN_CULLING)
@@ -509,289 +465,6 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> opts.advanced.useSeparateShaderTerrainCulling = value,
                                 opts -> opts.advanced.useSeparateShaderTerrainCulling)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.LIGHT_ONLY_BLOCK_ENTITY_SHADOWS)
-                        .setName(ComponentUtil.translatable("celeritas.options.light_only_block_entity_shadows.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.light_only_block_entity_shadows.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.LOW)
-                        .setBinding((opts, value) -> opts.advanced.useLightOnlyBlockEntityShadows = value,
-                                opts -> opts.advanced.useLightOnlyBlockEntityShadows)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_BLOCK_ENTITY_PROGRAMS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_block_entity_programs.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_block_entity_programs.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useShaderBlockEntityPrograms = value,
-                                opts -> opts.advanced.useShaderBlockEntityPrograms)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_TICK_UNIFORMS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_tick_uniforms.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_tick_uniforms.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderTickUniforms = value,
-                                opts -> opts.advanced.useShaderTickUniforms)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_FINAL_COPY)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_final_copy.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_final_copy.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderFinalCopy = value,
-                                opts -> opts.advanced.useShaderFinalCopy)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_TEXTURE_SAMPLER_RENAME)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_texture_sampler_rename.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_texture_sampler_rename.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderTextureSamplerRename = value,
-                                opts -> opts.advanced.useShaderTextureSamplerRename)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_ENTITY_ID_COMPATIBILITY)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_entity_id_compatibility.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_id_compatibility.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderEntityIdCompatibility = value,
-                                opts -> opts.advanced.useShaderEntityIdCompatibility)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.PRESERVE_SHADER_TEXTURE_CHANNELS)
-                        .setName(ComponentUtil.translatable("celeritas.options.preserve_shader_texture_channels.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.preserve_shader_texture_channels.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.preserveShaderTextureChannels = value,
-                                opts -> opts.advanced.preserveShaderTextureChannels)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_MODERN_LIGHT_MAP)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_modern_light_map.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_modern_light_map.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderModernLightMap = value,
-                                opts -> opts.advanced.useShaderModernLightMap)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_STAINED_GLASS_ALIASES)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_stained_glass_aliases.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_stained_glass_aliases.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderStainedGlassAliases = value,
-                                opts -> opts.advanced.useShaderStainedGlassAliases)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_UNMAPPED_BLOCK_IDS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_unmapped_block_ids.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_unmapped_block_ids.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderUnmappedBlockIds = value,
-                                opts -> opts.advanced.useShaderUnmappedBlockIds)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_TRANSLUCENT_TERRAIN_STATE)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_translucent_terrain_state.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_translucent_terrain_state.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderTranslucentTerrainState = value,
-                                opts -> opts.advanced.useShaderTranslucentTerrainState)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_SHADOW_TERRAIN_PHASE)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_shadow_terrain_phase.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_shadow_terrain_phase.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderShadowTerrainPhase = value,
-                                opts -> opts.advanced.useShaderShadowTerrainPhase)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_ENTITY_SKYLIGHT)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_entity_skylight.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_skylight.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderEntitySkylight = value,
-                                opts -> opts.advanced.useShaderEntitySkylight)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_TRANSLUCENT_BLOCK_ENTITIES)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_translucent_block_entities.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_translucent_block_entities.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.LOW)
-                        .setBinding((opts, value) -> opts.advanced.useShaderTranslucentBlockEntities = value,
-                                opts -> opts.advanced.useShaderTranslucentBlockEntities)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_FAST_BLOCK_ENTITIES)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_fast_block_entities.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_fast_block_entities.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useShaderFastBlockEntities = value,
-                                opts -> opts.advanced.useShaderFastBlockEntities)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_ITEM_GLINT)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_item_glint.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_item_glint.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.LOW)
-                        .setBinding((opts, value) -> opts.advanced.useShaderItemGlint = value,
-                                opts -> opts.advanced.useShaderItemGlint)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_LATE_ITEMS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_late_items.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_late_items.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderLateItems = value,
-                                opts -> opts.advanced.useShaderLateItems)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_CAMERA_CLIPPING)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_camera_clipping.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_camera_clipping.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderCameraClipping = value,
-                                opts -> opts.advanced.useShaderCameraClipping)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_SKY_ALPHA_TEST)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_sky_alpha_test.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_sky_alpha_test.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderSkyAlphaTest = value,
-                                opts -> opts.advanced.useShaderSkyAlphaTest)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_PARTICLE_PROGRAMS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_particle_programs.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_particle_programs.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderParticlePrograms = value,
-                                opts -> opts.advanced.useShaderParticlePrograms)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_LEGACY_PARTICLE_ORDER)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_legacy_particle_order.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_legacy_particle_order.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderLegacyParticleOrder = value,
-                                opts -> opts.advanced.useShaderLegacyParticleOrder)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_FBP_PLACEMENT)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_fbp_placement.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_fbp_placement.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderFbpPlacement = value,
-                                opts -> opts.advanced.useShaderFbpPlacement)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_FBP_VERTEX_ATTRIBUTES)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_fbp_vertex_attributes.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_fbp_vertex_attributes.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderFbpVertexAttributes = value,
-                                opts -> opts.advanced.useShaderFbpVertexAttributes)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_HAND_MATERIALS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_hand_materials.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_hand_materials.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderHandMaterials = value,
-                                opts -> opts.advanced.useShaderHandMaterials)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_ENTITY_MATERIAL_ISOLATION)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_entity_material_isolation.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_material_isolation.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderEntityMaterialIsolation = value,
-                                opts -> opts.advanced.useShaderEntityMaterialIsolation)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_ENTITY_TANGENTS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_entity_tangents.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_tangents.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderEntityTangents = value,
-                                opts -> opts.advanced.useShaderEntityTangents)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.FAST_ENTITY_RENDER_SHADERS)
-                        .setName(ComponentUtil.translatable("celeritas.options.fast_entity_render_shaders.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_entity_render_shaders.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setEnabled(FastEntityRenderCompat.isPresent())
-                        .setBinding((opts, value) -> opts.advanced.useFastEntityRenderShaders = value,
-                                opts -> opts.advanced.useFastEntityRenderShaders)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_ITEM_TANGENTS)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_item_tangents.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_item_tangents.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderItemTangents = value,
-                                opts -> opts.advanced.useShaderItemTangents)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_ENTITY_PBR_TEXTURES)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_entity_pbr_textures.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_entity_pbr_textures.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderEntityPbrTextures = value,
-                                opts -> opts.advanced.useShaderEntityPbrTextures)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_EMISSIVE_TEXTURES)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_emissive_textures.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_emissive_textures.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderEmissiveTextures = value,
-                                opts -> opts.advanced.useShaderEmissiveTextures)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.VANILLA_EMISSIVE_ITEMS)
-                        .setName(ComponentUtil.translatable("celeritas.options.vanilla_emissive_items.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.vanilla_emissive_items.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useVanillaEmissiveItems = value,
-                                opts -> opts.advanced.useVanillaEmissiveItems)
-                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADER_FANCY_LEAVES)
-                        .setName(ComponentUtil.translatable("celeritas.options.shader_fancy_leaves.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shader_fancy_leaves.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShaderFancyLeaves = value,
-                                opts -> opts.advanced.useShaderFancyLeaves)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADOW_BEAM_SUPPRESSION)
-                        .setName(ComponentUtil.translatable("celeritas.options.shadow_beam_suppression.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shadow_beam_suppression.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.LOW)
-                        .setBinding((opts, value) -> opts.advanced.useShadowBeamSuppression = value,
-                                opts -> opts.advanced.useShadowBeamSuppression)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SHADOW_OCCLUSION_CULLING)
@@ -806,7 +479,7 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("celeritas.options.flat_occlusion_traversal.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.flat_occlusion_traversal.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
+                        .setImpact(OptionImpact.VARIES)
                         .setBinding((opts, value) -> opts.advanced.useFlatOcclusionTraversal = value,
                                 opts -> opts.advanced.useFlatOcclusionTraversal)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
@@ -816,7 +489,7 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("celeritas.options.optimized_terrain_batching.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.optimized_terrain_batching.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
+                        .setImpact(OptionImpact.MEDIUM)
                         .setBinding((opts, value) -> opts.advanced.useOptimizedTerrainBatching = value,
                                 opts -> opts.advanced.useOptimizedTerrainBatching)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
@@ -826,99 +499,23 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("celeritas.options.separate_translucent_sort_results.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.separate_translucent_sort_results.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
+                        .setImpact(OptionImpact.LOW)
                         .setBinding((opts, value) -> opts.advanced.useSeparateTranslucentSortResults = value,
                                 opts -> opts.advanced.useSeparateTranslucentSortResults)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
+                .build());
+
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.ITEM_PERFORMANCE)
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.FAST_ENCHANTMENT_GLINT_RENDERING)
-                        .setName(ComponentUtil.translatable("celeritas.options.fast_enchantment_glint_rendering.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_enchantment_glint_rendering.tooltip"))
+                        .setId(StandardOptions.Option.ITEM_PERFORMANCE)
+                        .setName(ComponentUtil.translatable("celeritas.options.item_performance.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.item_performance.tooltip"))
                         .setControl(TickBoxControl::new)
                         .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.performance.useFastEnchantmentGlintRendering = value,
-                                opts -> opts.performance.useFastEnchantmentGlintRendering)
-                        .build()
-                )
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.CACHED_ENCHANTMENT_GLINT_GEOMETRY)
-                        .setName(ComponentUtil.translatable("celeritas.options.cached_enchantment_glint_geometry.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.cached_enchantment_glint_geometry.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.performance.useCachedEnchantmentGlintGeometry = value,
-                                opts -> opts.performance.useCachedEnchantmentGlintGeometry)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.RETAINED_ENCHANTMENT_GLINT_GEOMETRY)
-                        .setName(ComponentUtil.translatable("celeritas.options.retained_enchantment_glint_geometry.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.retained_enchantment_glint_geometry.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.performance.useRetainedEnchantmentGlintGeometry = value,
-                                opts -> opts.performance.useRetainedEnchantmentGlintGeometry)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.STANDARD_ITEM_RENDERING)
-                        .setName(ComponentUtil.translatable("celeritas.options.standard_item_rendering.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.standard_item_rendering.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.performance.useStandardItemRendering = value,
-                                opts -> opts.performance.useStandardItemRendering)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.BULK_ITEM_RENDERING)
-                        .setName(ComponentUtil.translatable("celeritas.options.bulk_item_rendering.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.bulk_item_rendering.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.performance.useBulkItemRendering = value,
-                                opts -> opts.performance.useBulkItemRendering)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.FAST_ITEM_VERTEX_COLORS)
-                        .setName(ComponentUtil.translatable("celeritas.options.fast_item_vertex_colors.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_item_vertex_colors.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.performance.useFastItemVertexColors = value,
-                                opts -> opts.performance.useFastItemVertexColors)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.FAST_PARTICLE_RENDERING)
-                        .setName(ComponentUtil.translatable("celeritas.options.fast_particle_rendering.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_particle_rendering.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useFastParticleRendering = value,
-                                opts -> opts.advanced.useFastParticleRendering)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.PARTICLE_LIGHT_CACHE)
-                        .setName(ComponentUtil.translatable("celeritas.options.particle_light_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.particle_light_cache.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useParticleLightCache = value,
-                                opts -> opts.advanced.useParticleLightCache)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.FBP_PLACEMENT_LIGHTING)
-                        .setName(ComponentUtil.translatable("celeritas.options.fbp_placement_lighting.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.fbp_placement_lighting.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useFbpPlacementLighting = value,
-                                opts -> opts.advanced.useFbpPlacementLighting)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.PARTICLE_CULLING)
-                        .setName(ComponentUtil.translatable("celeritas.options.particle_culling.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.particle_culling.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useParticleCulling = value,
-                                opts -> opts.advanced.useParticleCulling)
+                        .setBinding((opts, value) -> opts.performance.useItemPerformance = value,
+                                opts -> opts.performance.useItemPerformance)
                         .build())
                 .build());
 
@@ -934,108 +531,51 @@ public class SodiumGameOptionPages {
                         .setImpact(OptionImpact.LOW)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.ENTITY_SHADER_STATE_CACHE)
-                        .setName(ComponentUtil.translatable("celeritas.options.entity_shader_state_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.entity_shader_state_cache.tooltip"))
+                        .setId(StandardOptions.Option.ENTITY_STATE_OPTIMIZATIONS)
+                        .setName(ComponentUtil.translatable("celeritas.options.entity_state_optimizations.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.entity_state_optimizations.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useEntityShaderStateCache = value,
-                                opts -> opts.advanced.useEntityShaderStateCache)
+                        .setImpact(OptionImpact.VARIES)
+                        .setBinding((opts, value) -> opts.advanced.useEntityStateOptimizations = value,
+                                opts -> opts.advanced.useEntityStateOptimizations)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.ENTITY_RENDER_STATE_BATCHING)
-                        .setName(ComponentUtil.translatable("celeritas.options.entity_render_state_batching.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.entity_render_state_batching.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useEntityRenderStateBatching = value,
-                                opts -> opts.advanced.useEntityRenderStateBatching)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.MODEL_PART_TRANSFORMS)
+                        .setId(StandardOptions.Option.ENTITY_OPTIMIZATIONS)
                         .setEnabled(!FastEntityRenderCompat.isPresent())
-                        .setName(ComponentUtil.translatable("celeritas.options.model_part_transforms.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.model_part_transforms.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useModelPartTransformOptimizations = value,
-                                opts -> opts.advanced.useModelPartTransformOptimizations)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SRP_GPU_BATCHING)
-                        .setEnabled(!FastEntityRenderCompat.isPresent())
-                        .setName(ComponentUtil.translatable("celeritas.options.srp_gpu_batching.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.srp_gpu_batching.tooltip"))
+                        .setName(ComponentUtil.translatable("celeritas.options.entity_optimizations.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.entity_optimizations.tooltip"))
                         .setControl(TickBoxControl::new)
                         .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.setSrpGpuBatching(value),
-                                opts -> opts.advanced.isSrpGpuBatchingEnabled())
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SRP_SHADER_BATCHING)
-                        .setEnabled(!FastEntityRenderCompat.isPresent())
-                        .setName(ComponentUtil.translatable("celeritas.options.srp_shader_batching.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.srp_shader_batching.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useSrpShaderBatching = value,
-                                opts -> opts.advanced.useSrpShaderBatching)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SRP_SHADER_GEOMETRY_CACHE)
-                        .setEnabled(!FastEntityRenderCompat.isPresent())
-                        .setName(ComponentUtil.translatable("celeritas.options.srp_shader_geometry_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.srp_shader_geometry_cache.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useSrpShaderGeometryCache = value,
-                                opts -> opts.advanced.useSrpShaderGeometryCache)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SRP_PERSISTENT_UPLOADS)
-                        .setEnabled(!FastEntityRenderCompat.isPresent())
-                        .setName(ComponentUtil.translatable("celeritas.options.srp_persistent_uploads.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.srp_persistent_uploads.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.setSrpPersistentUploads(value),
-                                opts -> opts.advanced.isSrpPersistentUploadsEnabled())
+                        .setBinding((opts, value) -> opts.advanced.useEntityOptimizations = value,
+                                opts -> opts.advanced.useEntityOptimizations)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SRP_DISPLAY_LIST_TRACKING)
                         .setName(ComponentUtil.translatable("celeritas.options.srp_display_list_tracking.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.srp_display_list_tracking.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
+                        .setImpact(OptionImpact.VARIES)
                         .setBinding((opts, value) -> opts.advanced.useSrpDisplayListTracking = value,
                                 opts -> opts.advanced.useSrpDisplayListTracking)
                         .setFlags(OptionFlag.REQUIRES_GAME_RESTART)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.BLOCK_ENTITY_STATE_CACHE)
-                        .setName(ComponentUtil.translatable("celeritas.options.block_entity_state_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.block_entity_state_cache.tooltip"))
+                        .setId(StandardOptions.Option.BLOCK_ENTITY_OPTIMIZATIONS)
+                        .setName(ComponentUtil.translatable("celeritas.options.block_entity_optimizations.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.block_entity_optimizations.tooltip"))
                         .setControl(TickBoxControl::new)
                         .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useBlockEntityStateCache = value,
-                                opts -> opts.advanced.useBlockEntityStateCache)
+                        .setBinding((opts, value) -> opts.advanced.useBlockEntityOptimizations = value,
+                                opts -> opts.advanced.useBlockEntityOptimizations)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.BLOCK_ENTITY_FRUSTUM_CULLING)
-                        .setName(ComponentUtil.translatable("celeritas.options.block_entity_frustum_culling.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.block_entity_frustum_culling.tooltip"))
+                        .setId(StandardOptions.Option.SPAWNER_PREVIEW_OPTIMIZATIONS)
+                        .setName(ComponentUtil.translatable("celeritas.options.spawner_preview_optimizations.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.spawner_preview_optimizations.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useBlockEntityFrustumCulling = value,
-                                opts -> opts.advanced.useBlockEntityFrustumCulling)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SPAWNER_PREVIEW_CULLING)
-                        .setName(ComponentUtil.translatable("celeritas.options.spawner_preview_culling.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.spawner_preview_culling.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useSpawnerPreviewCulling = value,
-                                opts -> opts.advanced.useSpawnerPreviewCulling)
+                        .setImpact(OptionImpact.VARIES)
+                        .setBinding((opts, value) -> opts.advanced.useSpawnerPreviewOptimizations = value,
+                                opts -> opts.advanced.useSpawnerPreviewOptimizations)
                         .build())
                 .add(OptionImpl.createBuilder(int.class, sodiumOpts)
                         .setId(StandardOptions.Option.SPAWNER_PREVIEW_DISTANCE)
@@ -1045,40 +585,6 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> opts.advanced.spawnerPreviewDistance = value,
                                 opts -> opts.advanced.spawnerPreviewDistance)
                         .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SPAWNER_PREVIEW_GLINT)
-                        .setName(ComponentUtil.translatable("celeritas.options.spawner_preview_glint.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.spawner_preview_glint.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.suppressSpawnerPreviewGlint = value,
-                                opts -> opts.advanced.suppressSpawnerPreviewGlint)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SPAWNER_PREVIEW_SHADOWS)
-                        .setName(ComponentUtil.translatable("celeritas.options.spawner_preview_shadows.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.spawner_preview_shadows.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.suppressSpawnerPreviewShadows = value,
-                                opts -> opts.advanced.suppressSpawnerPreviewShadows)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SIGN_TEXT_CACHE)
-                        .setName(ComponentUtil.translatable("celeritas.options.sign_text_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.sign_text_cache.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useSignTextCache = value,
-                                opts -> opts.advanced.useSignTextCache)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADOW_FRUSTUM_CACHE)
-                        .setName(ComponentUtil.translatable("celeritas.options.shadow_frustum_cache.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shadow_frustum_cache.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useShadowFrustumCache = value,
-                                opts -> opts.advanced.useShadowFrustumCache)
-                        .build())
                 .build());
 
         return new OptionPage(StandardOptions.Pages.EXPERIMENTAL,
@@ -1086,28 +592,67 @@ public class SodiumGameOptionPages {
                 ImmutableList.copyOf(groups));
     }
 
+    public static OptionPage extra() {
+        List<OptionGroup> groups = new ArrayList<>();
+
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.RESOURCE_PACK_COMPATIBILITY)
+                .add(OptionImpl.createBuilder(SodiumGameOptions.EmissiveTextureMode.class, sodiumOpts)
+                        .setId(StandardOptions.Option.EMISSIVE_TEXTURES)
+                        .setName(ComponentUtil.translatable("celeritas.options.emissive_textures.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.emissive_textures.tooltip"))
+                        .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.EmissiveTextureMode.class, new ITextComponent[] {
+                                ComponentUtil.translatable("options.off"),
+                                ComponentUtil.translatable("celeritas.options.emissive_textures.vanilla"),
+                                ComponentUtil.translatable("celeritas.options.emissive_textures.labpbr"),
+                                ComponentUtil.translatable("celeritas.options.emissive_textures.both") }))
+                        .setBinding((opts, value) -> opts.advanced.emissiveTextureMode = value,
+                                opts -> opts.advanced.emissiveTextureMode)
+                        .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.PBR_TERRAIN_TEXTURES)
+                        .setName(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> opts.advanced.enablePbrTerrainTextures = value,
+                                opts -> opts.advanced.enablePbrTerrainTextures)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .build());
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.DETAILS)
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.SMOOTH_SKY)
+                        .setName(ComponentUtil.translatable("celeritas.options.smooth_sky.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.smooth_sky.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.quality.useSmoothSky = value,
+                                opts -> opts.quality.useSmoothSky)
+                        .setImpact(OptionImpact.LOW)
+                        .build())
+                .build());
+
+        return new OptionPage(StandardOptions.Pages.EXTRA,
+                ComponentUtil.translatable("celeritas.options.pages.extra"),
+                ImmutableList.copyOf(groups));
+    }
+
     public static OptionPage compatibility() {
         List<OptionGroup> groups = new ArrayList<>();
-        boolean betterFoliageLoaded = Loader.isModLoaded("betterfoliage");
+
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.MOD_COMPATIBILITY)
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.VANILLA_ENTITY_FOG)
-                        .setName(ComponentUtil.translatable("celeritas.options.vanilla_entity_fog.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.vanilla_entity_fog.tooltip"))
+                        .setId(StandardOptions.Option.FAST_ENTITY_RENDER_SHADERS)
+                        .setName(ComponentUtil.translatable("celeritas.options.fast_entity_render_shaders.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_entity_render_shaders.tooltip"))
                         .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useVanillaEntityFog = value,
-                                opts -> opts.advanced.useVanillaEntityFog)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.DETECT_SHADER_CLOUDS)
-                        .setName(ComponentUtil.translatable("celeritas.options.detect_shader_clouds.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.detect_shader_clouds.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.quality.detectShaderClouds = value,
-                                opts -> opts.quality.detectShaderClouds)
-                        .setImpact(OptionImpact.LOW)
+                        .setEnabled(FastEntityRenderCompat.isPresent())
+                        .setBinding((opts, value) -> opts.advanced.useFastEntityRenderShaders = value,
+                                opts -> opts.advanced.useFastEntityRenderShaders)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.SHADOW_FALLBACK_FRAMEBUFFER)
@@ -1116,23 +661,6 @@ public class SodiumGameOptionPages {
                         .setControl(TickBoxControl::new)
                         .setBinding((opts, value) -> opts.advanced.useShadowFallbackFramebuffer = value,
                                 opts -> opts.advanced.useShadowFallbackFramebuffer)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADOW_TERRAIN_BACKFACE_CULLING)
-                        .setName(ComponentUtil.translatable("celeritas.options.shadow_terrain_backface_culling.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shadow_terrain_backface_culling.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShadowTerrainBackfaceCulling = value,
-                                opts -> opts.advanced.useShadowTerrainBackfaceCulling)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.PRESERVE_MODDED_FLUID_MATERIALS)
-                        .setName(ComponentUtil.translatable("celeritas.options.preserve_modded_fluid_materials.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.preserve_modded_fluid_materials.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.quality.preserveModdedFluidMaterials = value,
-                                opts -> opts.quality.preserveModdedFluidMaterials)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.PROVIDER_SHADER_DIMENSIONS)
@@ -1152,27 +680,6 @@ public class SodiumGameOptionPages {
                                 opts -> opts.quality.useNetherShadersForUnderneath)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
-                .addConditionally(betterFoliageLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.RLFOLIAGE_COMPATIBILITY)
-                                    .setName(ComponentUtil.translatable("celeritas.options.rlfoliage_compatibility.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.rlfoliage_compatibility.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setImpact(OptionImpact.HIGH)
-                                    .setBinding((opts, value) -> opts.advanced.useRLFoliageCompatibility = value,
-                                            opts -> opts.advanced.useRLFoliageCompatibility)
-                                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                                    .build())
-                .addConditionally(betterFoliageLoaded, () ->
-                            OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                                    .setId(StandardOptions.Option.RLFOLIAGE_SHADER_MATERIALS)
-                                    .setName(ComponentUtil.translatable("celeritas.options.rlfoliage_shader_materials.name"))
-                                    .setTooltip(ComponentUtil.translatable("celeritas.options.rlfoliage_shader_materials.tooltip"))
-                                    .setControl(TickBoxControl::new)
-                                    .setBinding((opts, value) -> opts.advanced.useRLFoliageShaderMaterials = value,
-                                            opts -> opts.advanced.useRLFoliageShaderMaterials)
-                                    .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                                    .build())
                 .build());
 
         return new OptionPage(StandardOptions.Pages.COMPATIBILITY,

@@ -3,12 +3,15 @@ package org.taumc.celeritas.impl.gui;
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.annotations.SerializedName;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.Reader;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import net.minecraft.client.Minecraft;
@@ -20,11 +23,9 @@ import org.taumc.celeritas.impl.gui.options.TextProvider;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 
 public class SodiumGameOptions {
-    private static final String DEFAULT_FILE_NAME = "celeritas-options.json";
     public final QualitySettings quality = new QualitySettings();
     public final AdvancedSettings advanced = new AdvancedSettings();
     public final PerformanceSettings performance = new PerformanceSettings();
-    public final NotificationSettings notifications = new NotificationSettings();
     private boolean readOnly;
     private Path configPath;
     private static final Gson GSON;
@@ -45,7 +46,7 @@ public class SodiumGameOptions {
         SodiumGameOptions config;
         if (Files.exists(path)) {
             try (FileReader reader = new FileReader(path.toFile())) {
-                config = GSON.fromJson(reader, SodiumGameOptions.class);
+                config = readConfig(reader);
             } catch (IOException e) {
                 throw new RuntimeException("Could not parse config", e);
             } catch (JsonSyntaxException e) {
@@ -58,7 +59,6 @@ public class SodiumGameOptions {
         }
 
         config.configPath = path;
-        config.notifications.forceDisableDonationPrompts = false;
         config.normalize();
 
         try {
@@ -70,6 +70,90 @@ public class SodiumGameOptions {
         } catch (IOException e) {
             throw new RuntimeException("Couldn't update config file", e);
         }
+    }
+
+    /** Voxtavium-authored grouped config migration (LGPL-3.0-only). */
+    static SodiumGameOptions readConfig(Reader reader) {
+        JsonElement json = new JsonParser().parse(reader);
+        if (json.isJsonObject()) {
+            migrateGroupedSettings(json.getAsJsonObject());
+        }
+        return GSON.fromJson(json, SodiumGameOptions.class);
+    }
+
+    /** Voxtavium-authored grouped config migration (LGPL-3.0-only). */
+    private static void migrateGroupedSettings(JsonObject json) {
+        JsonObject performance = getSettingsSection(json, "performance");
+        if (performance != null) {
+            collapseEnabledGroup(performance, "use_item_performance",
+                    "use_standard_item_rendering", "use_bulk_item_rendering", "use_fast_item_vertex_colors",
+                    "use_fast_enchantment_glint_rendering", "use_cached_enchantment_glint_geometry",
+                    "use_retained_enchantment_glint_geometry");
+            collapseEnabledGroup(performance, "use_render_pass_optimizations",
+                    "use_render_pass_optimization", "use_render_pass_consolidation");
+        }
+
+        JsonObject advanced = getSettingsSection(json, "advanced");
+        if (advanced != null) {
+            collapseEnabledGroup(advanced, "use_entity_state_optimizations",
+                    "use_entity_shader_state_cache", "use_entity_render_state_batching");
+            collapseEnabledGroup(advanced, "use_block_entity_optimizations",
+                    "use_block_entity_state_cache", "use_block_entity_frustum_culling", "use_sign_text_cache");
+            collapseEnabledGroup(advanced, "use_spawner_preview_optimizations",
+                    "use_spawner_preview_culling", "suppress_spawner_preview_glint", "suppress_spawner_preview_shadows");
+            if (!advanced.has("use_entity_optimizations")) {
+                advanced.addProperty("use_entity_optimizations",
+                        legacyEnabled(advanced, "use_model_part_transform_optimizations", false)
+                                && legacyEnabled(advanced, "use_srp_gpu_batching", false)
+                                && legacyEnabled(advanced, "use_srp_rigid_cache", false)
+                                && legacyEnabled(advanced, "use_additional_srp_model_batching", false)
+                                && legacyEnabled(advanced, "use_srp_persistent_uploads", true)
+                                && legacyEnabled(advanced, "use_rigid_pose_ring", false)
+                                && legacyEnabled(advanced, "use_srp_shader_batching", false)
+                                && legacyEnabled(advanced, "use_srp_shader_geometry_cache", true));
+            }
+            if (!advanced.has("emissive_texture_mode")
+                    && (advanced.has("use_vanilla_emissive_items") || advanced.has("use_shader_emissive_textures"))) {
+                boolean vanilla = legacyEnabled(advanced, "use_vanilla_emissive_items", true);
+                boolean labPbr = legacyEnabled(advanced, "use_shader_emissive_textures", false);
+                EmissiveTextureMode mode = labPbr
+                        ? (vanilla ? EmissiveTextureMode.BOTH : EmissiveTextureMode.LABPBR)
+                        : (vanilla ? EmissiveTextureMode.VANILLA : EmissiveTextureMode.OFF);
+                advanced.addProperty("emissive_texture_mode", mode.name());
+            }
+        }
+    }
+
+    /** Voxtavium-authored grouped config migration (LGPL-3.0-only). */
+    private static JsonObject getSettingsSection(JsonObject json, String name) {
+        JsonElement section = json.get(name);
+        if (section == null) {
+            return null;
+        }
+        if (!section.isJsonObject()) {
+            throw new JsonSyntaxException("Expected " + name + " settings to be an object");
+        }
+        return section.getAsJsonObject();
+    }
+
+    /** Voxtavium-authored grouped config migration (LGPL-3.0-only). */
+    private static void collapseEnabledGroup(JsonObject settings, String key, String... legacyKeys) {
+        if (settings.has(key)) {
+            return;
+        }
+        for (String legacyKey : legacyKeys) {
+            if (!legacyEnabled(settings, legacyKey, true)) {
+                settings.addProperty(key, false);
+                return;
+            }
+        }
+        settings.addProperty(key, true);
+    }
+
+    /** Voxtavium-authored grouped config migration (LGPL-3.0-only). */
+    private static boolean legacyEnabled(JsonObject settings, String key, boolean defaultValue) {
+        JsonElement value = settings.get(key);
+        return value == null || value.isJsonNull() ? defaultValue : GSON.fromJson(value, boolean.class);
     }
 
     private static Path getConfigPath(String name) {
@@ -114,8 +198,6 @@ public class SodiumGameOptions {
 
     private void normalize() {
         this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
-        this.advanced.setSrpGpuBatching(this.advanced.isSrpGpuBatchingEnabled());
-        this.advanced.setSrpPersistentUploads(this.advanced.isSrpPersistentUploadsEnabled());
     }
 
     static {
@@ -131,18 +213,12 @@ public class SodiumGameOptions {
         public boolean useFogOcclusion = false;
         public boolean useCameraSectionOcclusion = true;
         public boolean useBlockFaceCulling = true;
-        public boolean useLeafFaceCulling = true;
+        public boolean useLeafFaceCulling = false;
         public boolean useCompactVertexFormat = false;
-        public boolean useFastEnchantmentGlintRendering = true;
-        public boolean useCachedEnchantmentGlintGeometry = true;
-        public boolean useRetainedEnchantmentGlintGeometry = true;
-        public boolean useFastItemVertexColors = true;
-        public boolean useBulkItemRendering = true;
-        public boolean useStandardItemRendering = true;
+        public boolean useItemPerformance = true;
         @SerializedName("use_translucent_face_sorting_v2")
         public boolean useTranslucentFaceSorting = true;
-        public boolean useRenderPassOptimization = true;
-        public boolean useRenderPassConsolidation = true;
+        public boolean useRenderPassOptimizations = true;
         public AsyncOcclusionMode asyncOcclusionMode;
 
         public PerformanceSettings() {
@@ -157,34 +233,19 @@ public class SodiumGameOptions {
         public boolean useFastShaderSamplerBinding = false;
         public boolean useDirectShaderLightmapBinding = true;
         public boolean useCachedShaderBlendState = true;
-        public boolean useEntityShaderStateCache = true;
-        public boolean useEntityRenderStateBatching = true;
+        public boolean useEntityStateOptimizations = true;
         public boolean useVanillaEntityFog = true;
-        public boolean useModelPartTransformOptimizations = false;
-        public boolean useSrpGpuBatching = false;
-        public boolean useSrpShaderBatching = false;
-        public boolean useSrpShaderGeometryCache = true;
-        public boolean useSrpRigidCache = false;
-        public boolean useRigidPoseRing = false;
-
-        public boolean useAdditionalSrpModelBatching = false;
-        public boolean useSrpPersistentUploads = true;
+        public boolean useEntityOptimizations = false;
         public boolean useSrpDisplayListTracking = true;
-        public boolean useBlockEntityStateCache = true;
-        public boolean useBlockEntityFrustumCulling = true;
-        public boolean useSpawnerPreviewCulling = true;
+        public boolean useBlockEntityOptimizations = true;
+        public boolean useSpawnerPreviewOptimizations = true;
         public int spawnerPreviewDistance = 32;
-        public boolean suppressSpawnerPreviewGlint = true;
-        public boolean suppressSpawnerPreviewShadows = true;
-        public boolean useSignTextCache = true;
         public boolean useFbpPlacementLighting = true;
         public boolean useParticleCulling = true;
         public boolean useFastParticleRendering = true;
         public boolean useParticleLightCache = true;
         public boolean enablePbrTerrainTextures = true;
-        public boolean useShadowFrustumCache = true;
         public boolean useShadowFallbackFramebuffer = true;
-        public boolean useShadowTerrainBackfaceCulling = false;
         public boolean useShaderShadowTerrainPhase = true;
         public boolean useShaderStainedGlassAliases = true;
         public boolean useShaderUnmappedBlockIds = true;
@@ -201,8 +262,7 @@ public class SodiumGameOptions {
         public boolean useModernShadowDepthRange = true;
         public boolean useSoftShaderTerrainReload = true;
         public boolean useShaderPackZipCache = true;
-        public boolean useSeparateShaderTerrainCulling = true;
-        public boolean useLightOnlyBlockEntityShadows = true;
+        public boolean useSeparateShaderTerrainCulling = false;
         public boolean useShaderBlockEntityPrograms = true;
         public boolean useShaderTickUniforms = true;
         public boolean useShaderEntitySkylight = true;
@@ -222,38 +282,18 @@ public class SodiumGameOptions {
         public boolean useShaderEntityTangents = true;
         public boolean useFastEntityRenderShaders = true;
         public boolean useShaderItemTangents = true;
-        public boolean useShaderEmissiveTextures = false;
-        public boolean useVanillaEmissiveItems = true;
+        public EmissiveTextureMode emissiveTextureMode = EmissiveTextureMode.OFF;
         public boolean useShaderFancyLeaves = true;
         public boolean useShadowBeamSuppression = true;
         public boolean useShadowOcclusionCulling = true;
-        public boolean useFlatOcclusionTraversal = false;
-        public boolean useOptimizedTerrainBatching = false;
+        public boolean useFlatOcclusionTraversal = true;
+        public boolean useOptimizedTerrainBatching = true;
         public boolean useSeparateTranslucentSortResults = false;
         public boolean useRLFoliageCompatibility = true;
         public boolean useRLFoliageShaderMaterials = true;
         public boolean useShaderHandDepth = true;
         public boolean useSourceShaderAlphaTest = true;
-        public boolean useCpuCameraMatrices = false;
-
-        public boolean isSrpGpuBatchingEnabled() {
-            return this.useSrpGpuBatching && this.useSrpRigidCache && this.useAdditionalSrpModelBatching;
-        }
-
-        public void setSrpGpuBatching(boolean enabled) {
-            this.useSrpGpuBatching = enabled;
-            this.useSrpRigidCache = enabled;
-            this.useAdditionalSrpModelBatching = enabled;
-        }
-
-        public boolean isSrpPersistentUploadsEnabled() {
-            return this.useSrpPersistentUploads && this.useRigidPoseRing;
-        }
-
-        public void setSrpPersistentUploads(boolean enabled) {
-            this.useSrpPersistentUploads = enabled;
-            this.useRigidPoseRing = enabled;
-        }
+        public boolean useCpuCameraMatrices = true;
 
         public static int clampCpuRenderAheadLimit(int value) {
             return Math.max(MIN_CPU_RENDER_AHEAD_LIMIT, Math.min(MAX_CPU_RENDER_AHEAD_LIMIT, value));
@@ -264,11 +304,9 @@ public class SodiumGameOptions {
         public int chunkFadeInDuration = 0;
         public int legacyBiomeBlendRadius = 0;
         public GraphicsQuality weatherQuality;
-        public GraphicsQuality leavesQuality;
         public boolean enableVignette;
         public boolean useSmoothSky;
         public boolean useFastCloudCache;
-        public boolean detectShaderClouds;
         public boolean preserveModdedFluidMaterials = true;
         public boolean useProviderShaderDimensions = true;
         @SerializedName(value = "use_nether_shaders_for_underneath", alternate = {"use_nether_shaders_for_no_sky_dimensions"})
@@ -276,18 +314,27 @@ public class SodiumGameOptions {
 
         public QualitySettings() {
             this.weatherQuality = SodiumGameOptions.GraphicsQuality.DEFAULT;
-            this.leavesQuality = SodiumGameOptions.GraphicsQuality.DEFAULT;
             this.enableVignette = true;
-            this.useSmoothSky = true;
+            this.useSmoothSky = false;
             this.useFastCloudCache = true;
-            this.detectShaderClouds = true;
         }
     }
 
-    public static class NotificationSettings {
-        public boolean forceDisableDonationPrompts = false;
-        public boolean hasClearedDonationButton = false;
-        public boolean hasSeenDonationPrompt = false;
+    public enum EmissiveTextureMode {
+        OFF,
+        VANILLA,
+        LABPBR,
+        BOTH;
+
+        /** Voxtavium-authored mode predicates (LGPL-3.0-only). */
+        public boolean usesVanillaTextures() {
+            return this == VANILLA || this == BOTH;
+        }
+
+        /** Voxtavium-authored mode predicates (LGPL-3.0-only). */
+        public boolean usesLabPbrTextures() {
+            return this == LABPBR || this == BOTH;
+        }
     }
 
     public enum GraphicsQuality implements TextProvider {

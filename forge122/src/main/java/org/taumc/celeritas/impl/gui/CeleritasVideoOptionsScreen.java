@@ -60,8 +60,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         this.prevScreen = prev;
         this.pages.add(SodiumGameOptionPages.general());
         this.pages.add(SodiumGameOptionPages.quality());
+        this.pages.add(SodiumGameOptionPages.extra());
         this.pages.add(SodiumGameOptionPages.performance());
-        this.pages.add(SodiumGameOptionPages.advanced());
         this.pages.add(SodiumGameOptionPages.experimental());
         this.pages.add(SodiumGameOptionPages.compatibility());
 
@@ -216,10 +216,6 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
         if (!dirtyStorages.isEmpty()) {
             BenchmarkRecorder.markToggleChange();
-        }
-
-        if (flags.contains(OptionFlag.REQUIRES_GAME_RESTART)) {
-            //Console.instance().logMessage(MessageLevel.WARN, ComponentUtil.translatable("sodium.console.game_restart", new Object[0]), (double)10.0F);
         }
 
         for (OptionStorage<?> storage : dirtyStorages) {
