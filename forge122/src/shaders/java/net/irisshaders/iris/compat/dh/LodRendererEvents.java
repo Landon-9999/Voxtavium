@@ -40,6 +40,8 @@ import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL43C;
 
+import java.lang.reflect.Method;
+
 public class LodRendererEvents {
 	private static boolean eventHandlersBound = false;
 
@@ -63,6 +65,8 @@ public class LodRendererEvents {
 			DhApiAfterDhInitEvent beforeCleanupEvent = new DhApiAfterDhInitEvent() {
 				@Override
 				public void afterDistantHorizonsInit(DhApiEventParam<Void> event) {
+					lockVanillaGraphicsSettings();
+					DistantHorizonsCloudRendering.initialize();
 					IRIS_LOGGER.info("DH Ready, binding Iris event handlers...");
 					reloadAfterDhInit = isShaderPackActive();
 
@@ -82,6 +86,24 @@ public class LodRendererEvents {
 				}
 			};
 			DhApi.events.bind(DhApiAfterDhInitEvent.class, beforeCleanupEvent);
+		}
+	}
+
+	private static void lockVanillaGraphicsSettings() {
+		try {
+			Class<?> graphics = Class.forName("com.seibel.distanthorizons.core.config.Config$Client$Advanced$Graphics");
+			Object entry = graphics.getField("overrideVanillaGraphicsSettings").get(null);
+			Method setter;
+			try {
+				setter = entry.getClass().getMethod("setApiValue", Object.class, String.class);
+			} catch (NoSuchMethodException e) {
+				setter = entry.getClass().getMethod("setApiValue", Object.class);
+				setter.invoke(entry, Boolean.FALSE);
+				return;
+			}
+			setter.invoke(entry, Boolean.FALSE, "Voxtavium");
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Unable to API-lock Distant Horizons vanilla graphics overrides.", e);
 		}
 	}
 

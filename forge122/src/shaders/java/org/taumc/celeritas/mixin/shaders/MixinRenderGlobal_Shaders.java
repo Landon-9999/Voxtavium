@@ -291,7 +291,7 @@ public class MixinRenderGlobal_Shaders {
     private void celeritas$beginCloudShaderBridge(float partialTicks, int pass, double x, double y, double z,
             CallbackInfo ci) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        if (pipeline != null && ShaderCloudRendering.shouldSuppressVanilla(pipeline)) {
+        if (ShaderCloudRendering.shouldSuppressVanilla(pipeline)) {
             this.celeritas$cloudShaderBridgeActive = false;
             ci.cancel();
             return;
