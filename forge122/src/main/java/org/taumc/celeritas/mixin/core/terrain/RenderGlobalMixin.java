@@ -155,8 +155,14 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
     @Inject(method = "notifyBlockUpdate", at = @At("HEAD"))
     private void celeritas$invalidateCameraRegionOnBlockChange(World world, BlockPos pos, IBlockState oldState, IBlockState newState, int flags, CallbackInfo ci) {
-        if (oldState.isOpaqueCube() != newState.isOpaqueCube()) {
-            this.renderer.onBlockOcclusionChanged(pos, newState.isOpaqueCube());
+        if (oldState == null || newState == null) {
+            this.renderer.onBlockOcclusionChanged(pos, true);
+            return;
+        }
+
+        boolean becameOpaque = newState.isOpaqueCube();
+        if (oldState.isOpaqueCube() != becameOpaque) {
+            this.renderer.onBlockOcclusionChanged(pos, becameOpaque);
         }
     }
 
