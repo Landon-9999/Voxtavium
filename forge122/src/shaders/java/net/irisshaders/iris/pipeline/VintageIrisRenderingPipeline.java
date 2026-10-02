@@ -3,6 +3,7 @@ package net.irisshaders.iris.pipeline;
 import com.google.common.primitives.Ints;
 import com.google.common.collect.ImmutableSet;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
+import net.irisshaders.iris.gl.blending.BlendModeStorage;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.blending.AlphaTests;
 import net.irisshaders.iris.gl.blending.BufferBlendOverride;
@@ -130,6 +131,15 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private BlendModeOverride vintageEntityBlendOverride;
     private List<BufferBlendOverride> vintageEntityBufferBlendOverrides = Collections.emptyList();
     private boolean vintageEntityRenderingActive;
+    @Nullable
+    private VintageStageProgram vintageEntityEyesProgram;
+    private boolean vintageEntityEyesRenderingActive;
+    private boolean vintageEntityEyesAlphaLocked;
+    private int vintageEntityLayerDepth;
+    private int vintageEntityLayerEyesOwnerDepth;
+    private boolean vintageEntityLayerFullbright;
+    private boolean vintageEntityLayerBlendObserved;
+    private boolean vintageEntityLayerStateChanging;
 
     private int vintageEntityCustomUniformFrame = -1;
 
@@ -295,6 +305,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.vintageCloudProgram = this.celeritas$createVintageStageProgram(ProgramId.Clouds, FogMode.PER_VERTEX, true, false);
         this.vintageWeatherProgram = this.celeritas$createVintageStageProgram(ProgramId.Weather, FogMode.PER_VERTEX, true, true);
         this.createVintageEntityProgram();
+        this.vintageEntityEyesProgram = this.celeritas$createVintageStageProgram(
+                ProgramId.SpiderEyes, FogMode.PER_VERTEX, true, false, AlphaTests.NON_ZERO_ALPHA);
         this.createVintageLightningProgram(ProgramId.Lightning);
         this.createVintageEntityCompatibilityProgram();
         this.createVintageBlockEntityCompatibilityProgram();
@@ -1266,6 +1278,132 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.bindDefault();
     }
 
+    public int beginVintageEntityLayerRendering() {
+        if (CommonShadowRenderer.ACTIVE || this.vintageEntityEyesProgram == null
+                || !(this.vintageEntityRenderingActive || this.vintageEntityCompatRenderingActive
+                        || this.vintageBlockEntityCompatRenderingActive)) {
+            return -1;
+        }
+        int previousState = (this.vintageEntityLayerFullbright ? 1 : 0)
+                | (this.vintageEntityLayerBlendObserved ? 2 : 0);
+        this.vintageEntityLayerDepth++;
+        this.vintageEntityLayerFullbright = false;
+        this.vintageEntityLayerBlendObserved = false;
+        return previousState;
+    }
+
+    public void endVintageEntityLayerRendering(int previousState) {
+        try {
+            if (this.vintageEntityLayerEyesOwnerDepth == this.vintageEntityLayerDepth) {
+                this.setVintageEntityEyesRendering(false);
+            }
+        } finally {
+            this.vintageEntityLayerDepth--;
+            this.vintageEntityLayerFullbright = (previousState & 1) != 0;
+            this.vintageEntityLayerBlendObserved = (previousState & 2) != 0;
+        }
+    }
+
+    public void updateVintageEntityLayerLightmap(float x, float y) {
+        if (this.vintageEntityLayerDepth == 0 || this.vintageEntityLayerStateChanging) {
+            return;
+        }
+        this.vintageEntityLayerFullbright = (x == 0xF0F0 && y == 0.0f)
+                || (x == 240.0f && y == 240.0f);
+        this.celeritas$updateVintageEntityLayerEyes();
+    }
+
+    public void updateVintageEntityLayerBlend() {
+        if (this.vintageEntityLayerDepth == 0 || this.vintageEntityLayerStateChanging) {
+            return;
+        }
+        this.vintageEntityLayerBlendObserved = true;
+        this.celeritas$updateVintageEntityLayerEyes();
+    }
+
+    private void celeritas$updateVintageEntityLayerEyes() {
+        boolean additive = this.vintageEntityLayerFullbright && this.vintageEntityLayerBlendObserved
+                && (BlendModeStorage.isBlendLocked()
+                        ? BlendModeStorage.isDeferredAdditiveBlend()
+                        : GlStateManager.blendState.blend.currentState
+                                && GlStateManager.blendState.srcFactor == GL11.GL_ONE
+                                && GlStateManager.blendState.dstFactor == GL11.GL_ONE);
+        if (additive) {
+            if (!this.vintageEntityEyesRenderingActive && this.setVintageEntityEyesRendering(true)) {
+                this.vintageEntityLayerEyesOwnerDepth = this.vintageEntityLayerDepth;
+            }
+        } else if (this.vintageEntityLayerEyesOwnerDepth != 0
+                && this.vintageEntityLayerEyesOwnerDepth == this.vintageEntityLayerDepth) {
+            this.setVintageEntityEyesRendering(false);
+        }
+    }
+
+    public boolean setVintageEntityEyesRendering(boolean enabled) {
+        boolean previousChanging = this.vintageEntityLayerStateChanging;
+        this.vintageEntityLayerStateChanging = true;
+        try {
+            return this.celeritas$setVintageEntityEyesRendering(enabled);
+        } finally {
+            this.vintageEntityLayerStateChanging = previousChanging;
+        }
+    }
+
+    private boolean celeritas$setVintageEntityEyesRendering(boolean enabled) {
+        if (!enabled) {
+            if (!this.vintageEntityEyesRenderingActive) {
+                return false;
+            }
+
+            this.celeritas$unbindVintageStage(this.vintageEntityEyesProgram);
+            if (!this.vintageEntityEyesAlphaLocked) {
+                this.celeritas$restoreSourceAlphaTest();
+            }
+            this.vintageEntityEyesRenderingActive = false;
+            this.vintageEntityEyesAlphaLocked = false;
+            this.vintageEntityLayerEyesOwnerDepth = 0;
+            if (this.vintageEntityRenderingActive || this.vintageEntityCompatRenderingActive) {
+                this.celeritas$resumeVintageEntityRendering();
+            } else {
+                this.updateVintageBlockEntityUniforms();
+            }
+            return false;
+        }
+
+        if (this.vintageEntityEyesRenderingActive || CommonShadowRenderer.ACTIVE
+                || this.vintageEntityEyesProgram == null
+                || !(this.vintageEntityRenderingActive || this.vintageEntityCompatRenderingActive
+                        || this.vintageBlockEntityCompatRenderingActive)) {
+            return false;
+        }
+
+        if (this.vintageEntityRenderingActive || this.vintageEntityCompatRenderingActive) {
+            this.celeritas$suspendVintageEntityRendering();
+        } else {
+            Program.unbind();
+            this.celeritas$restoreBlockEntityParentBlend();
+        }
+        this.vintageEntityEyesAlphaLocked = VintageAlphaTestStorage.isLocked();
+        this.vintageEntityEyesRenderingActive = true;
+        try {
+            this.celeritas$bindVintageEntityEyesProgram();
+        } catch (RuntimeException | Error failure) {
+            this.setVintageEntityEyesRendering(false);
+            throw failure;
+        }
+        return true;
+    }
+
+    private void celeritas$bindVintageEntityEyesProgram() {
+        VintageStageProgram stage = this.vintageEntityEyesProgram;
+        (this.isBeforeTranslucent ? stage.framebufferBeforeTranslucent
+                : stage.framebufferAfterTranslucent).bind();
+        this.celeritas$applyBlendOverrides(stage.blendOverride, stage.bufferBlendOverrides);
+        this.celeritas$applySourceAlphaTestOverride();
+        stage.program.use();
+        GbufferPrograms.runFallbackEntityListener();
+        this.customUniforms.push(stage.program);
+    }
+
     public boolean beginVintageEntityRendering() {
         if (CommonShadowRenderer.ACTIVE) {
             return this.celeritas$beginVintageShadowEntityRendering();
@@ -1368,6 +1506,13 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     public void updateVintageEntityUniforms() {
+        if (this.vintageEntityEyesRenderingActive) {
+            this.vintageEntityEyesProgram.program.use();
+            GbufferPrograms.runFallbackEntityListener();
+            this.customUniforms.push(this.vintageEntityEyesProgram.program);
+            return;
+        }
+
         if (this.vintageShadowEntityRenderingActive) {
             this.vintageShadowEntityProgram.use();
             this.bindVintageEntityLightmap();
@@ -1514,6 +1659,13 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     private void celeritas$suspendVintageEntityRendering() {
         Program.unbind();
+        if (this.vintageEntityEyesRenderingActive) {
+            this.celeritas$restoreBlendOverrides(this.vintageEntityEyesProgram.blendOverride,
+                    this.vintageEntityEyesProgram.bufferBlendOverrides);
+            this.celeritas$restoreSourceAlphaTest();
+            return;
+        }
+
         if (this.vintageShadowEntityRenderingActive) {
             this.celeritas$restoreBlendOverrides(this.vintageShadowEntityBlendOverride,
                     this.vintageShadowEntityBufferBlendOverrides);
@@ -1528,6 +1680,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     private void celeritas$resumeVintageEntityRendering() {
+        if (this.vintageEntityEyesRenderingActive) {
+            this.celeritas$bindVintageEntityEyesProgram();
+            return;
+        }
+
         if (this.vintageShadowEntityRenderingActive) {
             this.vintageShadowEntityFramebuffer.bind();
             this.celeritas$applyBlendOverrides(this.vintageShadowEntityBlendOverride,
@@ -2038,6 +2195,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     public void updateVintageBlockEntityUniforms() {
+        if (this.vintageEntityEyesRenderingActive) {
+            this.celeritas$bindVintageEntityEyesProgram();
+            return;
+        }
+
         if (this.vintageShadowBlockRenderingActive) {
             this.vintageShadowBlockFramebuffer.bind();
             this.celeritas$applyBlendOverrides(this.vintageShadowBlockBlendOverride, this.vintageShadowBlockBufferBlendOverrides);
@@ -2525,6 +2687,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     private void celeritas$restoreActiveVintageRenderProgram() {
+        if (this.vintageEntityEyesRenderingActive) {
+            this.celeritas$bindVintageEntityEyesProgram();
+            return;
+        }
+
         if (this.vintageEntityCompatRenderingActive && this.vintageEntityCompatFramebuffer != null) {
             this.vintageEntityCompatFramebuffer.bind();
             this.vintageEntityCompatProgram.use();
@@ -2612,6 +2779,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     public void endVintageEntityRendering() {
+        this.setVintageEntityEyesRendering(false);
         if (this.vintageShadowEntityRenderingActive) {
             Program.unbind();
             this.celeritas$restoreBlendOverrides(this.vintageShadowEntityBlendOverride, this.vintageShadowEntityBufferBlendOverrides);
@@ -2687,6 +2855,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.celeritas$deleteVintageStage(this.vintageSkyTexturedProgram);
         this.celeritas$deleteVintageStage(this.vintageCloudProgram);
         this.celeritas$deleteVintageStage(this.vintageWeatherProgram);
+        this.celeritas$deleteVintageStage(this.vintageEntityEyesProgram);
         this.celeritas$deleteVintageStage(this.vintageHandSolidProgram);
         this.celeritas$deleteVintageStage(this.vintageHandTranslucentProgram);
         this.celeritas$deleteVintageStage(this.vintageEndPortalProgram);
@@ -2717,6 +2886,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.vintageSkyTexturedProgram = null;
         this.vintageCloudProgram = null;
         this.vintageWeatherProgram = null;
+        this.vintageEntityEyesProgram = null;
+        this.vintageEntityEyesRenderingActive = false;
         this.vintageHandSolidProgram = null;
         this.vintageHandTranslucentProgram = null;
         this.vintageActiveHandProgram = null;

@@ -36,7 +36,11 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
         return mixinClassName.endsWith("MixinBlockStateAmbientOcclusion")
                 || mixinClassName.endsWith("MixinVertexLighterFlat")
                 || mixinClassName.endsWith("MixinVertexLighterSmoothAo")
-                || mixinClassName.equals("org.taumc.celeritas.mixin.shaders.startup.MixinGameSettings");
+                || mixinClassName.equals("org.taumc.celeritas.mixin.shaders.startup.MixinGameSettings")
+                || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityLayerShaderMixin")
+                || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityLayerLightmapShaderMixin")
+                || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityEyesFogShaderMixin")
+                || mixinClassName.equals("org.taumc.celeritas.mixin.shaders.MixinGlStateManager_BlendOverride");
     }
 
     @Override

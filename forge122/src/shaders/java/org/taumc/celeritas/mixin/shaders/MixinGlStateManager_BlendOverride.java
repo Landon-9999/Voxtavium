@@ -6,7 +6,10 @@ import net.minecraft.client.renderer.GlStateManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.impl.shaders.EntityLayerShaderState;
 
 @Mixin(GlStateManager.class)
 public class MixinGlStateManager_BlendOverride {
@@ -45,6 +48,7 @@ public class MixinGlStateManager_BlendOverride {
         if (BlendModeStorage.isBlendLocked()) {
             BlendModeStorage.deferBlendModeToggle(false);
             ci.cancel();
+            EntityLayerShaderState.blendChanged();
         }
     }
 
@@ -53,6 +57,7 @@ public class MixinGlStateManager_BlendOverride {
         if (BlendModeStorage.isBlendLocked()) {
             BlendModeStorage.deferBlendModeToggle(true);
             ci.cancel();
+            EntityLayerShaderState.blendChanged();
         }
     }
 
@@ -61,6 +66,7 @@ public class MixinGlStateManager_BlendOverride {
         if (BlendModeStorage.isBlendLocked()) {
             BlendModeStorage.deferBlendFunc(srcRgb, dstRgb, srcRgb, dstRgb);
             ci.cancel();
+            EntityLayerShaderState.blendChanged();
         }
     }
 
@@ -69,6 +75,28 @@ public class MixinGlStateManager_BlendOverride {
         if (BlendModeStorage.isBlendLocked()) {
             BlendModeStorage.deferBlendFunc(srcRgb, dstRgb, srcAlpha, dstAlpha);
             ci.cancel();
+            EntityLayerShaderState.blendChanged();
         }
+    }
+
+    @Redirect(method = "enableBlend", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager$BooleanState;setEnabled()V"))
+    private static void celeritas$trackLayerEnableBlend(GlStateManager.BooleanState state) {
+        state.setEnabled();
+        EntityLayerShaderState.blendChanged();
+    }
+
+    @Redirect(method = "disableBlend", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager$BooleanState;setDisabled()V"))
+    private static void celeritas$trackLayerDisableBlend(GlStateManager.BooleanState state) {
+        state.setDisabled();
+        EntityLayerShaderState.blendChanged();
+    }
+
+    @ModifyVariable(method = {"blendFunc(II)V", "tryBlendFuncSeparate(IIII)V"},
+            at = @At("RETURN"), argsOnly = true, index = 0)
+    private static int celeritas$trackLayerBlend(int value) {
+        EntityLayerShaderState.blendChanged();
+        return value;
     }
 }

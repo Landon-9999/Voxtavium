@@ -1,6 +1,7 @@
 package net.irisshaders.iris.gl.blending;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
+import static org.lwjgl.opengl.GL11.GL_ONE;
 
 import net.irisshaders.iris.gl.IrisRenderSystem;
 
@@ -8,46 +9,68 @@ public class BlendModeStorage {
 	private static boolean originalBlendEnable;
 	private static BlendMode originalBlend;
 	private static boolean blendLocked;
+	private static boolean applyingOverride;
 
 	public static boolean isBlendLocked() {
 		return blendLocked;
 	}
 
+	public static boolean isApplyingOverride() {
+		return applyingOverride;
+	}
+
+	public static boolean isDeferredAdditiveBlend() {
+		return blendLocked && originalBlendEnable && originalBlend != null
+				&& originalBlend.srcRgb() == GL_ONE && originalBlend.dstRgb() == GL_ONE;
+	}
+
 	public static void overrideBlend(BlendMode override) {
-		if (!blendLocked) {
-			// Only save the previous state if the blend mode wasn't already locked
+		boolean previousApplying = applyingOverride;
+		applyingOverride = true;
+		try {
+			if (!blendLocked) {
+				// Only save the previous state if the blend mode wasn't already locked
 
-			originalBlendEnable = GL_STATE_MANAGER.isBlendEnabled();
-			originalBlend = GL_STATE_MANAGER.getBlendMode();
+				originalBlendEnable = GL_STATE_MANAGER.isBlendEnabled();
+				originalBlend = GL_STATE_MANAGER.getBlendMode();
+			}
+
+			blendLocked = false;
+
+			if (override == null) {
+				GL_STATE_MANAGER.disableBlend();
+			} else {
+				GL_STATE_MANAGER.enableBlend();
+				GL_STATE_MANAGER.glBlendFuncSeparate(override.srcRgb(), override.dstRgb(), override.srcAlpha(), override.dstAlpha());
+			}
+
+			blendLocked = true;
+		} finally {
+			applyingOverride = previousApplying;
 		}
-
-		blendLocked = false;
-
-		if (override == null) {
-			GL_STATE_MANAGER.disableBlend();
-		} else {
-			GL_STATE_MANAGER.enableBlend();
-			GL_STATE_MANAGER.glBlendFuncSeparate(override.srcRgb(), override.dstRgb(), override.srcAlpha(), override.dstAlpha());
-		}
-
-		blendLocked = true;
 	}
 
 	public static void overrideBufferBlend(int index, BlendMode override) {
-		if (!blendLocked) {
-			// Only save the previous state if the blend mode wasn't already locked
-            originalBlendEnable = GL_STATE_MANAGER.isBlendEnabled();
-            originalBlend = GL_STATE_MANAGER.getBlendMode();
-		}
+		boolean previousApplying = applyingOverride;
+		applyingOverride = true;
+		try {
+			if (!blendLocked) {
+				// Only save the previous state if the blend mode wasn't already locked
+				originalBlendEnable = GL_STATE_MANAGER.isBlendEnabled();
+				originalBlend = GL_STATE_MANAGER.getBlendMode();
+			}
 
-		if (override == null) {
-			IrisRenderSystem.disableBufferBlend(index);
-		} else {
-			IrisRenderSystem.enableBufferBlend(index);
-			IrisRenderSystem.blendFuncSeparatei(index, override.srcRgb(), override.dstRgb(), override.srcAlpha(), override.dstAlpha());
-		}
+			if (override == null) {
+				IrisRenderSystem.disableBufferBlend(index);
+			} else {
+				IrisRenderSystem.enableBufferBlend(index);
+				IrisRenderSystem.blendFuncSeparatei(index, override.srcRgb(), override.dstRgb(), override.srcAlpha(), override.dstAlpha());
+			}
 
-		blendLocked = true;
+			blendLocked = true;
+		} finally {
+			applyingOverride = previousApplying;
+		}
 	}
 
 	public static void deferBlendModeToggle(boolean enabled) {
@@ -63,15 +86,21 @@ public class BlendModeStorage {
 			return;
 		}
 
-		blendLocked = false;
+		boolean previousApplying = applyingOverride;
+		applyingOverride = true;
+		try {
+			blendLocked = false;
 
-		if (originalBlendEnable) {
-			GL_STATE_MANAGER.enableBlend();
-		} else {
-			GL_STATE_MANAGER.disableBlend();
+			if (originalBlendEnable) {
+				GL_STATE_MANAGER.enableBlend();
+			} else {
+				GL_STATE_MANAGER.disableBlend();
+			}
+
+			GL_STATE_MANAGER.glBlendFuncSeparate(originalBlend.srcRgb(), originalBlend.dstRgb(),
+				originalBlend.srcAlpha(), originalBlend.dstAlpha());
+		} finally {
+			applyingOverride = previousApplying;
 		}
-
-		GL_STATE_MANAGER.glBlendFuncSeparate(originalBlend.srcRgb(), originalBlend.dstRgb(),
-			originalBlend.srcAlpha(), originalBlend.dstAlpha());
 	}
 }
