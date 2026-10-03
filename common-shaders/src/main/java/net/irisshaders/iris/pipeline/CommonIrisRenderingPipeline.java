@@ -1230,6 +1230,17 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
         destroyShaders();
 
+        for (ComputeProgram compute : setup) {
+            if (compute != null) {
+                compute.destroy();
+            }
+        }
+        for (ComputeProgram compute : shadowComputes) {
+            if (compute != null) {
+                compute.destroy();
+            }
+        }
+
         // Unbind all textures
         //
         // This is necessary because we don't want destroyed render target textures to remain bound to certain texture
