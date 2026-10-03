@@ -3,7 +3,7 @@ package net.irisshaders.iris.apiimpl;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.api.v0.IrisApiConfig;
 import net.irisshaders.iris.config.IrisConfig;
-import net.irisshaders.iris.gui.VintageShaderPackSelectionScreen;
+import org.taumc.celeritas.impl.gui.CeleritasVideoOptionsScreen;
 import net.irisshaders.iris.pipeline.VanillaRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
@@ -73,7 +73,7 @@ public class IrisApiV0ImplVintage implements CeleritasShadersApi {
     @Override
     public Object openMainIrisScreenObj(Object parent) {
         if (parent instanceof GuiScreen) {
-            return new VintageShaderPackSelectionScreen((GuiScreen) parent);
+            return CeleritasVideoOptionsScreen.shaders((GuiScreen) parent);
         }
 
         return parent;

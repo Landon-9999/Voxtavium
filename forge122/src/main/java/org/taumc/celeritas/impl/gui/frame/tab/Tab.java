@@ -16,9 +16,13 @@ import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.util.Dim2i;
 import org.taumc.celeritas.impl.util.PlatformUtil;
 
-public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextComponent title, Supplier<Boolean> onSelectFunction, Function<Dim2i, T> frameFunction) {
+public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextComponent title, Supplier<Boolean> onSelectFunction,
+        Supplier<Boolean> available, Supplier<ITextComponent> unavailableReason, Function<Dim2i, T> frameFunction) {
     static ITextComponent idComponent(String namespace) {
-        return ComponentUtil.literal(PlatformUtil.getModName(namespace)).setStyle((new Style()).setBold(true));
+        ITextComponent title = namespace.equals("celeritas_shaders")
+                ? ComponentUtil.translatable("celeritas.shaders.section")
+                : ComponentUtil.literal(PlatformUtil.getModName(namespace));
+        return title.setStyle((new Style()).setBold(true));
     }
 
     public static Tab.Builder<?> createBuilder() {
@@ -29,11 +33,15 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
         return this.frameFunction;
     }
 
+    public boolean isAvailable() { return this.available.get(); }
+
     public static class Builder<T extends AbstractFrame> {
         private ITextComponent title;
         private OptionIdentifier<Void> id;
         private Function<Dim2i, T> frameFunction = (d) -> null;
         private Supplier<Boolean> onSelectFunction = () -> true;
+        private Supplier<Boolean> available = () -> true;
+        private Supplier<ITextComponent> unavailableReason = () -> null;
 
         public Builder<T> setTitle(ITextComponent title) {
             this.title = title;
@@ -50,13 +58,23 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
             return this;
         }
 
+        public Builder<T> setAvailable(Supplier<Boolean> available) {
+            this.available = available;
+            return this;
+        }
+        public Builder<T> setUnavailableReason(Supplier<ITextComponent> reason) {
+            this.unavailableReason = reason;
+            return this;
+        }
+
+
         public Builder<T> setId(OptionIdentifier<Void> id) {
             this.id = id;
             return this;
         }
 
         public Tab<T> build() {
-            return new Tab<T>(this.id, this.title, this.onSelectFunction, this.frameFunction);
+            return new Tab<T>(this.id, this.title, this.onSelectFunction, this.available, this.unavailableReason, this.frameFunction);
         }
 
         public Tab<ScrollableFrame> from(OptionPage page, Predicate<Option<?>> optionFilter, AtomicReference<Integer> verticalScrollBarOffset) {

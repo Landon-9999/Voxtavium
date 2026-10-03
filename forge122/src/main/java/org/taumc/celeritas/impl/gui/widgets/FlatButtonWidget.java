@@ -53,21 +53,24 @@ public class FlatButtonWidget extends AbstractWidget {
             this.hovered = this.isHovered(mouseX, mouseY);
             int backgroundColor = this.enabled ? (this.hovered ? this.style.bgHovered : this.style.bgDefault) : this.style.bgDisabled;
             int textColor = this.enabled ? this.style.textDefault : this.style.textDisabled;
-            int strWidth = this.getStringWidth(this.label);
             this.drawRect(drawContext, this.dim.x(), this.dim.y(), this.dim.getLimitX(), this.dim.getLimitY(), backgroundColor);
             int textX;
             if (this.leftAligned) {
                 textX = this.dim.x() + this.getLeftAlignedTextOffset();
             } else {
-                textX = this.dim.getCenterX() - strWidth / 2;
+                textX = this.dim.getCenterX() - this.getStringWidth(this.label) / 2;
             }
 
-            this.drawString(drawContext, this.label, textX, this.dim.getCenterY() - 4, textColor);
+            this.drawLabel(drawContext, textX, this.dim.getCenterY() - 4, textColor);
             if (this.enabled && this.selected) {
                 this.drawRect(drawContext, this.dim.x(), this.leftAligned ? this.dim.y() : this.dim.getLimitY() - 1, this.leftAligned ? this.dim.x() + 1 : this.dim.getLimitX(), this.dim.getLimitY(), DefaultColors.ELEMENT_ACTIVATED);
             }
 
         }
+    }
+
+    protected void drawLabel(GuiGraphics graphics, int x, int y, int color) {
+        this.drawString(graphics, this.label, x, y, color);
     }
 
     public void setStyle(@NotNull Style style) {

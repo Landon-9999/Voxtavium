@@ -10,6 +10,7 @@ import org.taumc.celeritas.impl.util.Dim2i;
 
 public class ScrollBarComponent extends AbstractWidget {
     protected static final int SCROLL_OFFSET = 6;
+    private static final int WHEEL_SCROLL_OFFSET = 36;
     protected final Dim2i dim;
     private final Mode mode;
     private final int frameLength;
@@ -113,7 +114,7 @@ public class ScrollBarComponent extends AbstractWidget {
 
     public boolean mouseScrolled(double mouseX, double mouseY, double verticalAmount) {
         if ((this.dim.containsCursor(mouseX, mouseY) || this.extendedScrollArea != null && this.extendedScrollArea.containsCursor(mouseX, mouseY)) && this.offset <= this.maxScrollBarOffset && this.offset >= 0) {
-            int value = (int)((double)this.offset - verticalAmount * (double)6.0F);
+            int value = (int)(this.offset - verticalAmount * WHEEL_SCROLL_OFFSET);
             this.setOffset(value);
             return true;
         } else {

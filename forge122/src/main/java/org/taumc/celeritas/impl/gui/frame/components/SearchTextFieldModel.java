@@ -31,12 +31,10 @@ public class SearchTextFieldModel {
     int lastCursorPosition = this.getCursor();
     Set<Option<?>> selectedOptions;
     final Set<Option<?>> allOptions;
-    final Collection<OptionPage> pages;
     int innerWidth;
     CeleritasVideoOptionsScreen mainScreen;
 
     public SearchTextFieldModel(Collection<OptionPage> pages, CeleritasVideoOptionsScreen mainScreen) {
-        this.pages = pages;
         this.allOptions = pages.stream().flatMap((p) -> p.getOptions().stream()).collect(Collectors.toUnmodifiableSet());
         this.selectedOptions = this.allOptions;
         this.mainScreen = mainScreen;
@@ -77,14 +75,26 @@ public class SearchTextFieldModel {
         return selectedOptions == allOptions ? (o -> true) : selectedOptions::contains;
     }
 
-    private void onChanged(String newText) {
+    public boolean isSearching() {
+        return this.selectedOptions != this.allOptions;
+    }
+
+    public void clear() {
+        this.text = "";
+        this.firstCharacterIndex = 0;
+        this.setCursor(0);
+        this.setSelectionEnd(0);
+        this.onChanged(this.text);
+    }
+
+    public void refreshResults() {
         this.selectedOptions = this.allOptions;
-        if (this.editable && !newText.trim().isEmpty()) {
-            List<Option<?>> fuzzy = StringUtils.fuzzySearch(() -> this.pages.stream().flatMap((p) -> p.getOptions().stream()).iterator(), newText, 2, (o) -> {
-                String name = o.getName().getFormattedText();
+        if (this.editable && !this.text.trim().isEmpty()) {
+            List<Option<?>> fuzzy = StringUtils.fuzzySearch(() -> this.mainScreen.getSearchOptions().iterator(), this.text, (o) -> {
+                String name = o.getName().getUnformattedText();
                 Control patt0$temp = o.getControl();
                 if (patt0$temp instanceof CyclingControl<?> cycler) {
-                    name = name + " " + Arrays.stream(cycler.getNames()).map(ITextComponent::getFormattedText).collect(Collectors.joining(" "));
+                    name = name + " " + Arrays.stream(cycler.getNames()).map(ITextComponent::getUnformattedText).collect(Collectors.joining(" "));
                 }
 
                 return name;
@@ -92,6 +102,9 @@ public class SearchTextFieldModel {
             this.selectedOptions = new HashSet(fuzzy);
         }
 
+    }
+
+    private void onChanged(String newText) {
         this.mainScreen.rebuildUI();
     }
 

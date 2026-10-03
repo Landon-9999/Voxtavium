@@ -8,6 +8,7 @@ import net.minecraft.util.ChatAllowedCharacters;
 import org.taumc.celeritas.api.options.structure.OptionPage;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.widgets.AbstractWidget;
+import org.taumc.celeritas.impl.gui.widgets.FlatButtonWidget;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.util.Dim2i;
 
@@ -16,17 +17,32 @@ public class SearchTextFieldComponent extends AbstractWidget {
     protected final List<OptionPage> pages;
     private final FontRenderer textRenderer;
     private final SearchTextFieldModel model;
+    private final FlatButtonWidget clearButton;
 
     public SearchTextFieldComponent(Dim2i dim, List<OptionPage> pages, SearchTextFieldModel model) {
         this.textRenderer = Minecraft.getMinecraft().fontRenderer;
         this.dim = dim;
         this.pages = pages;
         this.model = model;
+        // Voxtavium additions: LGPL-3.0-only.
+        int clearWidth = Math.min(dim.height(), dim.width());
+        this.clearButton = new FlatButtonWidget(
+                new Dim2i(dim.getLimitX() - clearWidth, dim.y(), clearWidth, dim.height()),
+                ComponentUtil.literal("X"), () -> {
+                    this.setFocused(true);
+                    this.model.clear();
+                });
     }
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        this.model.innerWidth = this.getInnerWidth();
+        int innerWidth = this.getInnerWidth();
+        if (this.model.innerWidth != innerWidth) {
+            this.model.innerWidth = innerWidth;
+            this.model.setSelectionEnd(this.model.selectionEnd);
+        }
+        this.clearButton.setVisible(!this.model.text.isEmpty());
+        this.clearButton.setEnabled(this.isEditable());
         if (this.isVisible()) {
             if (this.model.text.isEmpty()) {
                 this.drawString(context, ComponentUtil.translatable("celeritas.search_bar_empty"), this.dim.x() + 6, this.dim.y() + 6, -5592406);
@@ -52,7 +68,7 @@ public class SearchTextFieldComponent extends AbstractWidget {
             boolean bl3 = this.model.selectionStart < this.model.text.length() || this.model.text.length() >= this.model.getMaxLength();
             int o = n;
             if (!bl) {
-                o = j > 0 ? l + this.dim.width() - 12 : l;
+                o = j > 0 ? l + innerWidth : l;
             } else if (bl3) {
                 o = n - 1;
                 --n;
@@ -70,12 +86,17 @@ public class SearchTextFieldComponent extends AbstractWidget {
                 int p = l + this.textRenderer.getStringWidth(string.substring(0, k));
                 this.drawSelectionHighlight(context, o, m - 1, p - 1, m + 1 + this.textRenderer.FONT_HEIGHT);
             }
+            this.clearButton.render(context, mouseX, mouseY, delta);
 
         }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.isVisible() && this.isEditable() && !this.model.text.isEmpty()
+                && this.clearButton.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
         int i = (int)(Math.floor(mouseX) - (double)this.dim.x() - (double)6.0F);
         String string = this.textRenderer.trimStringToWidth(this.model.text.substring(this.model.firstCharacterIndex), this.getInnerWidth());
         this.model.setCursor(this.textRenderer.trimStringToWidth(string, i).length() + this.model.firstCharacterIndex);
@@ -221,7 +242,8 @@ public class SearchTextFieldComponent extends AbstractWidget {
     }
 
     public int getInnerWidth() {
-        return this.dim.width() - 12;
+        return Math.max(0, this.dim.width() - 12
+                - (this.model.text.isEmpty() ? 0 : this.clearButton.getDimensions().width()));
     }
 
     @Override

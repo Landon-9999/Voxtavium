@@ -4,6 +4,7 @@ import com.google.common.collect.UnmodifiableIterator;
 
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -23,7 +24,9 @@ import org.taumc.celeritas.api.options.structure.OptionImpact;
 import org.taumc.celeritas.api.options.structure.OptionPage;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.theme.DefaultColors;
+import org.taumc.celeritas.impl.gui.CeleritasVideoOptionsScreen;
 import org.taumc.celeritas.impl.util.ComponentUtil;
+import org.taumc.celeritas.impl.gui.widgets.AbstractWidget;
 import org.taumc.celeritas.impl.util.Dim2i;
 import org.taumc.celeritas.impl.util.PlatformUtil;
 
@@ -31,6 +34,7 @@ public class OptionPageFrame extends AbstractFrame {
     protected final OptionPage page;
     private long lastTime = 0L;
     private ControlElement<?> lastHoveredElement = null;
+    private final Consumer<GuiGraphics> tooltipRenderer = this::renderOptionTooltip;
     protected final Predicate<Option<?>> optionFilter;
 
     public OptionPageFrame(Dim2i dim, boolean renderOutline, OptionPage page, Predicate<Option<?>> optionFilter) {
@@ -45,6 +49,14 @@ public class OptionPageFrame extends AbstractFrame {
         return new Builder();
     }
 
+    protected int getGroupHeaderHeight(OptionGroup group) {
+        return 0;
+    }
+
+    protected AbstractWidget createGroupHeader(OptionGroup group, Dim2i dim) {
+        return null;
+    }
+
     public void setupFrame() {
         this.children.clear();
         this.drawable.clear();
@@ -57,6 +69,9 @@ public class OptionPageFrame extends AbstractFrame {
             for (OptionGroup group : this.page.getGroups()) {
                 int visibleOptionCount = (int) group.getOptions().stream().filter(optionFilter::test).count();
                 y += visibleOptionCount * 18;
+                if (visibleOptionCount > 0) {
+                    y += this.getGroupHeaderHeight(group);
+                }
                 if (visibleOptionCount > 0 && group != lastGroup) {
                     y += 4;
                 }
@@ -81,6 +96,14 @@ public class OptionPageFrame extends AbstractFrame {
             for (Option<?> option : group.getOptions()) {
                 if (!optionFilter.test(option)) {
                     continue;
+                }
+                if (!needPadding) {
+                    int headerHeight = this.getGroupHeaderHeight(group);
+                    if (headerHeight > 0) {
+                        this.children.add(this.createGroupHeader(group,
+                                new Dim2i(0, y, this.dim.width(), headerHeight).withParentOffset(this.dim)));
+                        y += headerHeight;
+                    }
                 }
                 Control<?> control = option.getControl();
                 Dim2i dim = new Dim2i(0, y, this.dim.width(), 18).withParentOffset(this.dim);
@@ -116,7 +139,7 @@ public class OptionPageFrame extends AbstractFrame {
             if (this.lastTime == 0) {
                 this.lastTime = System.currentTimeMillis();
             }
-            this.renderOptionTooltip(drawContext, hoveredElement);
+            drawContext.deferTooltip(this.tooltipRenderer);
         } else {
             this.lastTime = 0;
             this.lastHoveredElement = hoveredElement;
@@ -134,8 +157,9 @@ public class OptionPageFrame extends AbstractFrame {
         }
     }
 
-    private void renderOptionTooltip(GuiGraphics drawContext, ControlElement<?> element) {
+    private void renderOptionTooltip(GuiGraphics drawContext) {
         if (this.lastTime + 500 > System.currentTimeMillis()) return;
+        ControlElement<?> element = this.lastHoveredElement;
 
         Dim2i dim = element.getDimensions();
 
@@ -148,8 +172,15 @@ public class OptionPageFrame extends AbstractFrame {
         int boxX = dim.x();
 
         Option<?> option = element.getOption();
-        ArrayList<String> tooltip = new ArrayList<>(split(option.getTooltip().getFormattedText(), boxWidth - textPadding * 2));
+        ITextComponent description = option.getTooltip();
+        ITextComponent warning = element.getWarning();
         OptionImpact impact = option.getImpact();
+        // Voxtavium additions: LGPL-3.0-only.
+        boolean hasDescription = !description.getUnformattedText().isBlank();
+        if (!hasDescription && warning == null && impact == null) return;
+        ArrayList<String> tooltip = new ArrayList<>();
+        if (hasDescription) tooltip.addAll(split(description.getFormattedText(), boxWidth - textPadding * 2));
+        if (warning != null) tooltip.addAll(split(warning.getFormattedText(), boxWidth - textPadding * 2));
         if (impact != null) {
             ITextComponent impactString = ComponentUtil.translatable("sodium.options.performance_impact_string", impact.getLocalizedName()).setStyle((new Style()).setColor(TextFormatting.GRAY));
             tooltip.add(impactString.getFormattedText());
@@ -171,9 +202,19 @@ public class OptionPageFrame extends AbstractFrame {
         if (boxY < 0) {
             boxY = dim.getLimitY();
         }
+        int offset = 0;
+        if (Minecraft.getMinecraft().currentScreen instanceof CeleritasVideoOptionsScreen screen) {
+            offset = screen.getOptionScrollOffset();
+            if (warning != null) {
+                boxY = Math.clamp(boxY - offset, 4, Math.max(4, screen.getOptionTooltipBottom() - boxHeight)) + offset;
+            }
+        }
+
+        GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
+        drawContext.disableScissor();
 
         GL11.glPushMatrix();
-        GL11.glTranslated(0.0F, 0.0F, 90.0F);
+        GL11.glTranslated(0.0F, -offset, 90.0F);
         this.drawRect(drawContext, boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xE0000000);
         this.drawBorder(drawContext, boxX, boxY, boxX + boxWidth, boxY + boxHeight, DefaultColors.ELEMENT_ACTIVATED);
 
@@ -182,6 +223,7 @@ public class OptionPageFrame extends AbstractFrame {
         }
 
         GL11.glPopMatrix();
+        GL11.glPopAttrib();
 
     }
 

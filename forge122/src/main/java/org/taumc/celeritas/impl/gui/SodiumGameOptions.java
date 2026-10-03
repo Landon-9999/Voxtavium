@@ -204,8 +204,17 @@ public class SodiumGameOptions {
         GSON = (new GsonBuilder()).setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES).setPrettyPrinting().excludeFieldsWithModifiers(new int[]{2}).create();
     }
 
+    /* Voxtavium additions: LGPL-3.0-only. */
+    public static final class Defaults {
+        public static final int CHUNK_BUILDER_THREADS = 0;
+        public static final int CPU_RENDER_AHEAD_LIMIT = 3;
+
+        private Defaults() {
+        }
+    }
+
     public static class PerformanceSettings {
-        public int chunkBuilderThreads = 0;
+        public int chunkBuilderThreads = Defaults.CHUNK_BUILDER_THREADS;
         @SerializedName("always_defer_chunk_updates_v2")
         public boolean alwaysDeferChunkUpdates = true;
         public boolean animateOnlyVisibleTextures = true;
@@ -229,7 +238,7 @@ public class SodiumGameOptions {
     public static class AdvancedSettings {
         private static final int MIN_CPU_RENDER_AHEAD_LIMIT = 0;
         private static final int MAX_CPU_RENDER_AHEAD_LIMIT = 9;
-        public int cpuRenderAheadLimit = 3;
+        public int cpuRenderAheadLimit = Defaults.CPU_RENDER_AHEAD_LIMIT;
         public boolean useFastShaderSamplerBinding = false;
         public boolean useDirectShaderLightmapBinding = true;
         public boolean useCachedShaderBlendState = true;

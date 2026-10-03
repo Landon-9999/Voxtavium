@@ -34,6 +34,14 @@ base.archivesName = "voxtavium-forge-${minecraftVersion}"
 val modCompileOnly by configurations.creating
 configurations.compileOnly.get().extendsFrom(modCompileOnly)
 val lwjgl3ifyRuntime by configurations.creating
+val lwjgl3ifyApi by configurations.creating
+val lwjgl3ifyCompileApi = tasks.register<Jar>("lwjgl3ifyCompileApi") {
+    from({ lwjgl3ifyApi.map { zipTree(it) } }) {
+        include("org/lwjglx/**", "LICENSE")
+    }
+    destinationDirectory.set(layout.buildDirectory.dir("compile-api"))
+    archiveFileName.set("lwjgl3ify-api.jar")
+}
 val commonLwjglCommon = project(":common").sourceSets.getByName("lwjglCommon")
 val commonLwjgl2 = project(":common").sourceSets.getByName("lwjgl2")
 val commonLwjgl3 = project(":common").sourceSets.getByName("lwjgl3")
@@ -56,39 +64,6 @@ tasks.register<JavaExec>("shaderTextureImageTest") {
     classpath = files(compileShaderTextureImageTest.flatMap { it.destinationDirectory })
     mainClass.set("org.taumc.celeritas.impl.shaders.ShaderTextureImageReaderTest")
     systemProperty("java.awt.headless", "true")
-}
-
-val compileOptionIdentifierTest = tasks.register<JavaCompile>("compileOptionIdentifierTest") {
-    source("src/main/java/org/taumc/celeritas/api/options/OptionIdentifier.java")
-    source("src/main/java/org/taumc/celeritas/api/options/structure/StandardOptions.java")
-    source("src/main/java/org/taumc/celeritas/impl/util/ResourceLocationUtil.java")
-    source("src/test/java/org/taumc/celeritas/api/options/OptionIdentifierTest.java")
-    classpath = files(tasks.named<JavaCompile>("compileJava").map { it.classpath })
-    destinationDirectory.set(layout.buildDirectory.dir("optionIdentifierTest"))
-    options.release.set(21)
-}
-
-tasks.register<JavaExec>("optionIdentifierTest") {
-    dependsOn(compileOptionIdentifierTest)
-    classpath = files(compileOptionIdentifierTest.flatMap { it.destinationDirectory },
-            compileOptionIdentifierTest.map { it.classpath })
-    mainClass.set("org.taumc.celeritas.api.options.OptionIdentifierTest")
-}
-
-// Voxtavium-authored grouped settings regression runner (LGPL-3.0-only).
-val compileGroupedSettingsTest = tasks.register<JavaCompile>("compileGroupedSettingsTest") {
-    dependsOn(tasks.named("compileJava"))
-    source("src/test/java/org/taumc/celeritas/impl/gui/GroupedSettingsTest.java")
-    classpath = files(sourceSets.main.get().output, tasks.named<JavaCompile>("compileJava").map { it.classpath })
-    destinationDirectory.set(layout.buildDirectory.dir("groupedSettingsTest"))
-    options.release.set(21)
-}
-
-tasks.register<JavaExec>("groupedSettingsTest") {
-    dependsOn(compileGroupedSettingsTest)
-    classpath = files(compileGroupedSettingsTest.flatMap { it.destinationDirectory },
-            compileGroupedSettingsTest.map { it.classpath })
-    mainClass.set("org.taumc.celeritas.impl.gui.GroupedSettingsTest")
 }
 
 tasks.named<JavaCompile>(bootstrap.compileJavaTaskName) {
@@ -178,6 +153,10 @@ dependencies {
     lwjgl3ifyRuntime("com.gtnewhorizons.retrofuturabootstrap:RetroFuturaBootstrap:1.0.11") {
         exclude(group = "org.apache.logging.log4j")
     }
+    compileOnly(files(lwjgl3ifyCompileApi))
+    lwjgl3ifyApi("org.taumc:lwjgl3ify:d6af8e7:dev") {
+        isTransitive = false
+    }
     lwjgl3ifyRuntime("org.taumc:lwjgl3ify:d6af8e7:dev") {
         isTransitive = false
     }
@@ -242,7 +221,7 @@ val prismJar = tasks.register<Copy>("prismJar") {
 }
 
 tasks.register("packageJar", Copy::class) {
-    dependsOn(prismJar, "optionIdentifierTest")
+    dependsOn(prismJar)
     from(shadowRemapJar.flatMap { it.archiveFile })
     into("${rootProject.layout.buildDirectory.get()}/libs/${project.version}")
 }

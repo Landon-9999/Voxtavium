@@ -8,7 +8,22 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.ITextComponent;
 import org.lwjgl.opengl.GL20C;
 
+import java.util.function.Consumer;
+
 public class GuiGraphics {
+    // Voxtavium additions: LGPL-3.0-only.
+    private Consumer<GuiGraphics> tooltipRenderer;
+
+    public void deferTooltip(Consumer<GuiGraphics> renderer) {
+        this.tooltipRenderer = renderer;
+    }
+
+    public void renderTooltip() {
+        Consumer<GuiGraphics> renderer = this.tooltipRenderer;
+        this.tooltipRenderer = null;
+        if (renderer != null) renderer.accept(this);
+    }
+
     public int drawString(FontRenderer font, String str, int x, int y, int color) {
         return this.drawString(font, str, x, y, color, true);
     }
@@ -26,8 +41,8 @@ public class GuiGraphics {
     }
 
     public void enableScissor(int x, int y, int x2, int y2) {
-        int width = x2 - x + 1;
-        int height = y2 - y + 1;
+        int width = x2 - x;
+        int height = y2 - y;
         var mc = Minecraft.getMinecraft();
         ScaledResolution scaledresolution = new ScaledResolution(mc);
         int scale = scaledresolution.getScaleFactor();

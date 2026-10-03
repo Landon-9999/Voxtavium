@@ -1,6 +1,5 @@
 package org.taumc.celeritas.api.options.control;
 
-import net.minecraft.util.text.ITextComponent;
 import org.apache.commons.lang3.Validate;
 import org.embeddedt.embeddium.impl.util.collections.quadtree.Rect2i;
 import org.taumc.celeritas.api.options.structure.Option;
@@ -49,6 +48,7 @@ public class SliderControl implements Control<Integer> {
         private final int interval;
         private double thumbPosition;
         private boolean sliderHeld;
+        private int valueLabelWidth;
 
         public Button(Option<Integer> option, Dim2i dim, int min, int max, int interval, ControlValueFormatter formatter) {
             super(option, dim);
@@ -63,39 +63,49 @@ public class SliderControl implements Control<Integer> {
         }
 
         public void render(GuiGraphics drawContext, int mouseX, int mouseY, float delta) {
+            int value = this.option.getValue();
+            if (this.option.isAvailable() && (this.dim.containsCursor(mouseX, mouseY) || this.isFocused())) {
+                this.thumbPosition = this.getThumbPositionForValue(value);
+                value = this.getIntValue();
+            }
+            String label = this.formatter.format(value).getFormattedText();
+            this.valueLabelWidth = this.font.getStringWidth(label);
             super.render(drawContext, mouseX, mouseY, delta);
             if (!this.option.isAvailable() || !this.hovered && !this.isFocused()) {
-                this.renderStandaloneValue(drawContext);
+                this.renderStandaloneValue(drawContext, label);
             } else {
-                this.renderSlider(drawContext);
+                this.renderSlider(drawContext, label);
             }
 
         }
 
-        private void renderStandaloneValue(GuiGraphics drawContext) {
+        private void renderStandaloneValue(GuiGraphics drawContext, String label) {
             int sliderX = this.sliderBounds.x();
             int sliderY = this.sliderBounds.y();
             int sliderWidth = this.sliderBounds.width();
             int sliderHeight = this.sliderBounds.height();
-            ITextComponent label = this.formatter.format(this.option.getValue());
-            int labelWidth = this.getStringWidth(label);
-            this.drawString(drawContext, label, sliderX + sliderWidth - labelWidth, sliderY + sliderHeight / 2 - 4, -1);
+            this.drawString(drawContext, label, sliderX + sliderWidth - this.valueLabelWidth, sliderY + sliderHeight / 2 - 4, -1);
         }
 
-        private void renderSlider(GuiGraphics drawContext) {
+        /* Voxtavium additions: LGPL-3.0-only. */
+        @Override
+        protected int getControlWidth() {
+            return this.option.isAvailable() && (this.hovered || this.isFocused())
+                    ? this.dim.getLimitX() - this.sliderBounds.x() + this.valueLabelWidth + 6
+                    : this.valueLabelWidth + 6;
+        }
+
+        private void renderSlider(GuiGraphics drawContext, String label) {
             int sliderX = this.sliderBounds.x();
             int sliderY = this.sliderBounds.y();
             int sliderWidth = this.sliderBounds.width();
             int sliderHeight = this.sliderBounds.height();
-            this.thumbPosition = this.getThumbPositionForValue(this.option.getValue());
             double thumbOffset = Math.clamp((double)(this.getIntValue() - this.min) / (double)this.range * (double)sliderWidth, 0.0F, sliderWidth);
             int thumbX = (int)((double)sliderX + thumbOffset - (double)2.0F);
             int trackY = (int)((double)((float)sliderY + (float)sliderHeight / 2.0F) - (double)0.5F);
             this.drawRect(drawContext, thumbX, sliderY, thumbX + 4, sliderY + sliderHeight, -1);
             this.drawRect(drawContext, sliderX, trackY, sliderX + sliderWidth, trackY + 1, -1);
-            String label = this.formatter.format(this.getIntValue()).getFormattedText();
-            int labelWidth = this.font.getStringWidth(label);
-            this.drawString(drawContext, label, sliderX - labelWidth - 6, sliderY + sliderHeight / 2 - 4, -1);
+            this.drawString(drawContext, label, sliderX - this.valueLabelWidth - 6, sliderY + sliderHeight / 2 - 4, -1);
         }
 
         public int getIntValue() {

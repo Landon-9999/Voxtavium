@@ -415,65 +415,9 @@ public class SodiumGameOptionPages {
     public static OptionPage experimental() {
         List<OptionGroup> groups = new ArrayList<>();
 
-        groups.add(OptionGroup.createBuilder()
-                .setId(StandardOptions.Group.SHADER_OPTIMIZATIONS)
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.FAST_SHADER_SAMPLER_BINDING)
-                        .setName(ComponentUtil.translatable("celeritas.options.fast_shader_sampler_binding.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_shader_sampler_binding.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useFastShaderSamplerBinding = value,
-                                opts -> opts.advanced.useFastShaderSamplerBinding)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.DIRECT_SHADER_LIGHTMAP_BINDING)
-                        .setName(ComponentUtil.translatable("celeritas.options.direct_shader_lightmap_binding.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.direct_shader_lightmap_binding.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useDirectShaderLightmapBinding = value,
-                                opts -> opts.advanced.useDirectShaderLightmapBinding)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.CACHED_SHADER_BLEND_STATE)
-                        .setName(ComponentUtil.translatable("celeritas.options.cached_shader_blend_state.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.cached_shader_blend_state.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.useCachedShaderBlendState = value,
-                                opts -> opts.advanced.useCachedShaderBlendState)
-                        .build())
-                .build());
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.EXPERIMENTAL_RENDERING)
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SOFT_SHADER_TERRAIN_RELOAD)
-                        .setName(ComponentUtil.translatable("celeritas.options.soft_shader_terrain_reload.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.soft_shader_terrain_reload.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useSoftShaderTerrainReload = value,
-                                opts -> opts.advanced.useSoftShaderTerrainReload)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SEPARATE_SHADER_TERRAIN_CULLING)
-                        .setName(ComponentUtil.translatable("celeritas.options.separate_shader_terrain_culling.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.separate_shader_terrain_culling.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.HIGH)
-                        .setBinding((opts, value) -> opts.advanced.useSeparateShaderTerrainCulling = value,
-                                opts -> opts.advanced.useSeparateShaderTerrainCulling)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADOW_OCCLUSION_CULLING)
-                        .setName(ComponentUtil.translatable("celeritas.options.shadow_occlusion_culling.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shadow_occlusion_culling.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShadowOcclusionCulling = value,
-                                opts -> opts.advanced.useShadowOcclusionCulling)
-                        .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setId(StandardOptions.Option.FLAT_OCCLUSION_TRAVERSAL)
                         .setName(ComponentUtil.translatable("celeritas.options.flat_occlusion_traversal.name"))
@@ -610,16 +554,6 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.emissiveTextureMode)
                         .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
                         .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.PBR_TERRAIN_TEXTURES)
-                        .setName(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setImpact(OptionImpact.MEDIUM)
-                        .setBinding((opts, value) -> opts.advanced.enablePbrTerrainTextures = value,
-                                opts -> opts.advanced.enablePbrTerrainTextures)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
-                        .build())
                 .build());
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.DETAILS)
@@ -639,10 +573,80 @@ public class SodiumGameOptionPages {
                 ImmutableList.copyOf(groups));
     }
 
-    public static OptionPage compatibility() {
+    public static ImmutableList<OptionGroup> shaderGlobalGroups() {
         List<OptionGroup> groups = new ArrayList<>();
-
-
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.SHADER_OPTIMIZATIONS)
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FAST_SHADER_SAMPLER_BINDING)
+                        .setName(ComponentUtil.translatable("celeritas.options.fast_shader_sampler_binding.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fast_shader_sampler_binding.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> opts.advanced.useFastShaderSamplerBinding = value,
+                                opts -> opts.advanced.useFastShaderSamplerBinding)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.DIRECT_SHADER_LIGHTMAP_BINDING)
+                        .setName(ComponentUtil.translatable("celeritas.options.direct_shader_lightmap_binding.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.direct_shader_lightmap_binding.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> opts.advanced.useDirectShaderLightmapBinding = value,
+                                opts -> opts.advanced.useDirectShaderLightmapBinding)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.CACHED_SHADER_BLEND_STATE)
+                        .setName(ComponentUtil.translatable("celeritas.options.cached_shader_blend_state.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.cached_shader_blend_state.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> opts.advanced.useCachedShaderBlendState = value,
+                                opts -> opts.advanced.useCachedShaderBlendState)
+                        .build())
+                .build());
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.EXPERIMENTAL_RENDERING)
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.SOFT_SHADER_TERRAIN_RELOAD)
+                        .setName(ComponentUtil.translatable("celeritas.options.soft_shader_terrain_reload.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.soft_shader_terrain_reload.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.advanced.useSoftShaderTerrainReload = value,
+                                opts -> opts.advanced.useSoftShaderTerrainReload)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.SEPARATE_SHADER_TERRAIN_CULLING)
+                        .setName(ComponentUtil.translatable("celeritas.options.separate_shader_terrain_culling.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.separate_shader_terrain_culling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> opts.advanced.useSeparateShaderTerrainCulling = value,
+                                opts -> opts.advanced.useSeparateShaderTerrainCulling)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.SHADOW_OCCLUSION_CULLING)
+                        .setName(ComponentUtil.translatable("celeritas.options.shadow_occlusion_culling.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.shadow_occlusion_culling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.advanced.useShadowOcclusionCulling = value,
+                                opts -> opts.advanced.useShadowOcclusionCulling)
+                        .build())
+                .build());
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.RESOURCE_PACK_COMPATIBILITY)
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.PBR_TERRAIN_TEXTURES)
+                        .setName(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.pbr_terrain_textures.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> opts.advanced.enablePbrTerrainTextures = value,
+                                opts -> opts.advanced.enablePbrTerrainTextures)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .build());
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.MOD_COMPATIBILITY)
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
@@ -681,10 +685,7 @@ public class SodiumGameOptionPages {
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
                 .build());
-
-        return new OptionPage(StandardOptions.Pages.COMPATIBILITY,
-                ComponentUtil.translatable("celeritas.options.pages.compatibility"),
-                ImmutableList.copyOf(groups));
+        return ImmutableList.copyOf(groups);
     }
 
     public static OptionStorage<GameSettings> getVanillaOpts() {
