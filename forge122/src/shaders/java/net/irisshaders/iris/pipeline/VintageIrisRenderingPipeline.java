@@ -216,7 +216,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private boolean vintageSourceBlockEntityRestoreAlpha;
     @Nullable private VintageStageProgram vintageLateItemProgram;
     private boolean vintageWorldLastRendering;
-    private boolean vintageLateItemRendering;
+    @Nullable private VintageStageProgram vintageActiveItemProgram;
 
     @Nullable private VintageStageProgram vintageFastBlockEntityProgram;
     @Nullable private VintageStageProgram vintageFastTranslucentBlockEntityProgram;
@@ -1994,30 +1994,56 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     public void renderVintageLateItem(Runnable draw) {
         if (!this.vintageWorldLastRendering || !this.isRenderingWorld || CommonShadowRenderer.ACTIVE
-                || !CeleritasVintage.options().advanced.useShaderLateItems || this.vintageLateItemRendering
+                || !CeleritasVintage.options().advanced.useShaderLateItems || this.vintageActiveItemProgram != null
                 || this.vintageLateItemProgram == null || GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) != 0) {
             draw.run();
             return;
         }
+        this.celeritas$renderVintageItem(draw, this.vintageLateItemProgram, WorldRenderingPhase.ENTITIES, false);
+    }
 
+    public void renderVintageItemPickup(Runnable draw) {
+        VintageStageProgram stage = this.isBeforeTranslucent
+                ? this.vintageOpaqueParticleProgram != null ? this.vintageOpaqueParticleProgram : this.vintageLateItemProgram
+                : this.vintageTranslucentParticleProgram;
+        if (!this.isRenderingWorld || CommonShadowRenderer.ACTIVE || this.vintageActiveItemProgram != null
+                || stage == null
+                || !(this.vintageParticleCompatRenderingActive || this.vintageActiveParticleProgram != null)) {
+            draw.run();
+            return;
+        }
+        this.celeritas$renderVintageItem(draw, stage, WorldRenderingPhase.PARTICLES, true);
+    }
+
+    private void celeritas$renderVintageItem(Runnable draw, VintageStageProgram stage,
+            WorldRenderingPhase phase, boolean particleParent) {
         int previousDrawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int previousReadFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         WorldRenderingPhase previousPhase = this.getPhase();
         int previousEntity = CapturedRenderingState.INSTANCE.getCurrentRenderedEntity();
         int previousBlockEntity = CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
         boolean alphaLocked = VintageAlphaTestStorage.isLocked();
-        this.vintageLateItemRendering = true;
+        this.vintageActiveItemProgram = stage;
         try {
+            if (particleParent) {
+                if (this.vintageActiveParticleProgram != null) {
+                    this.celeritas$restoreBlendOverrides(this.vintageActiveParticleProgram.blendOverride,
+                            this.vintageActiveParticleProgram.bufferBlendOverrides);
+                } else {
+                    this.celeritas$restoreBlendOverrides(this.vintageParticleCompatBlendOverride,
+                            this.vintageParticleCompatBufferBlendOverrides);
+                }
+            }
             CapturedRenderingState.INSTANCE.setCurrentEntity(0);
             CapturedRenderingState.INSTANCE.setCurrentBlockEntity(0);
             GbufferPrograms.runFallbackEntityListener();
             GbufferPrograms.runFallbackBlockEntityListener();
             this.celeritas$applySourceAlphaTestOverride();
-            this.celeritas$bindVintageStage(this.vintageLateItemProgram, WorldRenderingPhase.ENTITIES);
+            this.celeritas$bindVintageStage(stage, phase);
             draw.run();
         } finally {
-            this.vintageLateItemRendering = false;
-            this.celeritas$unbindVintageStage(this.vintageLateItemProgram);
+            this.vintageActiveItemProgram = null;
+            this.celeritas$unbindVintageStage(stage);
             if (!alphaLocked) VintageAlphaTestStorage.restore();
             CapturedRenderingState.INSTANCE.setCurrentEntity(previousEntity);
             CapturedRenderingState.INSTANCE.setCurrentBlockEntity(previousBlockEntity);
@@ -2025,6 +2051,16 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             GbufferPrograms.runFallbackEntityListener();
             GbufferPrograms.runFallbackBlockEntityListener();
             GbufferPrograms.runPhaseChangeNotifier();
+            if (particleParent) {
+                if (this.vintageActiveParticleProgram != null) {
+                    this.celeritas$applyBlendOverrides(this.vintageActiveParticleProgram.blendOverride,
+                            this.vintageActiveParticleProgram.bufferBlendOverrides);
+                } else {
+                    this.celeritas$applyBlendOverrides(this.vintageParticleCompatBlendOverride,
+                            this.vintageParticleCompatBufferBlendOverrides);
+                }
+                this.celeritas$restoreActiveVintageRenderProgram();
+            }
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousReadFramebuffer);
         }
@@ -2042,7 +2078,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         } else if (!CeleritasVintage.options().advanced.useShaderItemGlint
                 || !(this.vintageActiveHandProgram != null || this.vintageHandCompatRenderingActive
                         || this.vintageEntityRenderingActive || this.vintageEntityCompatRenderingActive
-                        || this.vintageLateItemRendering)) {
+                        || this.vintageActiveItemProgram != null)) {
             return -1;
         }
 
@@ -2079,8 +2115,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         }
         if (!this.vintageSourceBlockEntityPrograms.isEmpty()) {
             this.updateVintageBlockEntityUniforms();
-        } else if (this.vintageLateItemRendering) {
-            this.celeritas$bindVintageStage(this.vintageLateItemProgram, WorldRenderingPhase.ENTITIES);
+        } else if (this.vintageActiveItemProgram != null) {
+            this.celeritas$bindVintageStage(this.vintageActiveItemProgram, this.getPhase());
         } else if (this.vintageActiveHandProgram != null) {
             VintageStageProgram hand = this.vintageActiveHandProgram;
             (this.isBeforeTranslucent ? hand.framebufferBeforeTranslucent : hand.framebufferAfterTranslucent).bind();
@@ -2103,9 +2139,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private void celeritas$restoreItemGlintParentBlend() {
         if (!this.vintageSourceBlockEntityPrograms.isEmpty()) {
             this.celeritas$restoreBlockEntityParentBlend();
-        } else if (this.vintageLateItemRendering) {
-            this.celeritas$restoreBlendOverrides(this.vintageLateItemProgram.blendOverride,
-                    this.vintageLateItemProgram.bufferBlendOverrides);
+        } else if (this.vintageActiveItemProgram != null) {
+            this.celeritas$restoreBlendOverrides(this.vintageActiveItemProgram.blendOverride,
+                    this.vintageActiveItemProgram.bufferBlendOverrides);
         } else if (this.vintageActiveHandProgram != null) {
             this.celeritas$restoreBlendOverrides(this.vintageActiveHandProgram.blendOverride,
                     this.vintageActiveHandProgram.bufferBlendOverrides);
@@ -2713,6 +2749,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             return;
         }
 
+        if (this.vintageActiveItemProgram != null) {
+            this.celeritas$bindVintageStage(this.vintageActiveItemProgram, this.getPhase());
+            return;
+        }
+
         if (this.vintageActiveParticleProgram != null) {
             VintageStageProgram stage = this.vintageActiveParticleProgram;
             GlFramebuffer framebuffer = this.isBeforeTranslucent
@@ -2898,7 +2939,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.vintageItemGlintProgram = null;
         this.vintageLateItemProgram = null;
         this.vintageWorldLastRendering = false;
-        this.vintageLateItemRendering = false;
+        this.vintageActiveItemProgram = null;
         this.vintageTranslucentParticleProgram = null;
         this.vintageOpaqueParticleProgram = null;
         this.vintageFbpPlacementProgram = null;

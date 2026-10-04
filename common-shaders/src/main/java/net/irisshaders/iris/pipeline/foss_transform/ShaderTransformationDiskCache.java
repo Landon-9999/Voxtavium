@@ -31,7 +31,7 @@ public class ShaderTransformationDiskCache {
     /**
      * This value must be incremented whenever a new version of Cornea is published with updated transformers.
      */
-    private static final int TRANSFORMER_VERSION = 2;
+    private static final int TRANSFORMER_VERSION = 7;
 
     private static final Path SHADER_CACHE_PATH = PLATFORM_UTIL.getGameDir().resolve("cornea_transform_cache");
 
