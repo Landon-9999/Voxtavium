@@ -80,7 +80,6 @@ public final class StandardOptions {
         public static final ResourceLocation FAST_ENTITY_RENDER_SHADERS = ResourceLocationUtil.make("celeritas", "fast_entity_render_shaders");
         public static final ResourceLocation EMISSIVE_TEXTURES = ResourceLocationUtil.make("celeritas", "emissive_textures");
         public static final ResourceLocation FLAT_OCCLUSION_TRAVERSAL = ResourceLocationUtil.make("celeritas", "flat_occlusion_traversal");
-        public static final ResourceLocation SHADOW_OCCLUSION_CULLING = ResourceLocationUtil.make("celeritas", "shadow_occlusion_culling");
         public static final ResourceLocation OPTIMIZED_TERRAIN_BATCHING = ResourceLocationUtil.make("celeritas", "optimized_terrain_batching");
         public static final ResourceLocation SEPARATE_TRANSLUCENT_SORT_RESULTS = ResourceLocationUtil.make("celeritas", "separate_translucent_sort_results");
         public static final ResourceLocation FAST_SHADER_SAMPLER_BINDING = ResourceLocationUtil.make("celeritas", "fast_shader_sampler_binding");

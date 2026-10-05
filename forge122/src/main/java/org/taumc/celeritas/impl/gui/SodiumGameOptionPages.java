@@ -625,14 +625,6 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.useSeparateShaderTerrainCulling)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
-                        .setId(StandardOptions.Option.SHADOW_OCCLUSION_CULLING)
-                        .setName(ComponentUtil.translatable("celeritas.options.shadow_occlusion_culling.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.shadow_occlusion_culling.tooltip"))
-                        .setControl(TickBoxControl::new)
-                        .setBinding((opts, value) -> opts.advanced.useShadowOcclusionCulling = value,
-                                opts -> opts.advanced.useShadowOcclusionCulling)
-                        .build())
                 .build());
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.RESOURCE_PACK_COMPATIBILITY)

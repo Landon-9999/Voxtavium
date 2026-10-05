@@ -180,8 +180,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
 
     @Override
     protected boolean shouldUseShadowOcclusionCulling(Viewport playerViewport, boolean spectator) {
-        return CeleritasVintage.options().advanced.useShadowOcclusionCulling
-                && super.shouldUseShadowOcclusionCulling(playerViewport, spectator);
+        return false;
     }
 
     @Override

@@ -294,7 +294,6 @@ public class SodiumGameOptions {
         public EmissiveTextureMode emissiveTextureMode = EmissiveTextureMode.OFF;
         public boolean useShaderFancyLeaves = true;
         public boolean useShadowBeamSuppression = true;
-        public boolean useShadowOcclusionCulling = true;
         public boolean useFlatOcclusionTraversal = true;
         public boolean useOptimizedTerrainBatching = true;
         public boolean useSeparateTranslucentSortResults = false;
