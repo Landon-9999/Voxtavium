@@ -98,9 +98,6 @@ public class WorldSlice implements CeleritasBlockAccess {
     // Local section copies. Read-only.
     private ClonedChunkSection[] sections;
 
-    // Biome caches for each chunk section
-    private final Biome[][] biomeCaches;
-
     // The biome blend caches for each color resolver type
     private final BiomeColorCache biomeColorCache;
 
@@ -182,7 +179,6 @@ public class WorldSlice implements CeleritasBlockAccess {
 
         this.sections = new ClonedChunkSection[SECTION_TABLE_ARRAY_SIZE];
         this.blockStatesArrays = new IBlockState[SECTION_TABLE_ARRAY_SIZE][];
-        this.biomeCaches = new Biome[SECTION_TABLE_ARRAY_SIZE][16 * 16];
         this.biomeColorCache = new BiomeColorCache(this, CeleritasVintage.options().quality.legacyBiomeBlendRadius);
         if(!FluidloggedCompat.IS_LOADED) this.fluidStatesArrays = null;
         else this.fluidStatesArrays = new Object[SECTION_TABLE_ARRAY_SIZE][];
@@ -230,8 +226,6 @@ public class WorldSlice implements CeleritasBlockAccess {
                     int idx = getLocalSectionIndex(x, y, z);
 
                     ClonedChunkSection section = this.sections[idx];
-
-                    this.biomeCaches[idx] = section.getBiomeData();
 
                     this.unpackBlockData(this.blockStatesArrays[idx], section, context.getVolume());
 
@@ -441,16 +435,7 @@ public class WorldSlice implements CeleritasBlockAccess {
 
     @Override
     public Biome getBiome(BlockPos pos) {
-        int x2 = (pos.getX() - this.baseX) >> 4;
-        int z2 = (pos.getZ() - this.baseZ) >> 4;
-
-        ClonedChunkSection section = this.sections[getLocalChunkIndex(x2, z2)];
-
-        if (section != null) {
-            return section.getBiomeForNoiseGen(pos.getX() & 15, pos.getZ() & 15);
-        }
-
-        return Biomes.PLAINS;
+        return this.getBiome(pos.getX(), pos.getY(), pos.getZ());
     }
 
     @Override
@@ -488,17 +473,20 @@ public class WorldSlice implements CeleritasBlockAccess {
      * Gets or computes the biome at the given global coordinates.
      */
     public Biome getBiome(int x, int y, int z) {
-        int relX = x - this.baseX;
-        int relY = y - this.baseY;
-        int relZ = z - this.baseZ;
+        int chunkX = (x - this.baseX) >> 4;
+        int chunkZ = (z - this.baseZ) >> 4;
+        ClonedChunkSection section;
 
-        int idx = getLocalSectionIndex(relX >> 4, relY >> 4, relZ >> 4);
-
-        if (idx < 0 || idx >= this.biomeCaches.length) {
-            return Biomes.PLAINS;
+        if (chunkX >= 0 && chunkX < SECTION_LENGTH && chunkZ >= 0 && chunkZ < SECTION_LENGTH) {
+            section = this.sections[getLocalChunkIndex(chunkX, chunkZ)];
+        } else if (Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
+            this.fallbackPos.setPos(x, y, z);
+            return this.world.getBiome(this.fallbackPos);
+        } else {
+            section = this.fetchFallbackSectionForPos(x, this.origin.minY(), z);
         }
 
-        return this.biomeCaches[idx][((z & 15) << 4) | (x & 15)];
+        return section != null ? section.getBiomeForNoiseGen(x & 15, z & 15) : Biomes.PLAINS;
     }
 
     public SectionPos getOrigin() {
