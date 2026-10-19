@@ -25,6 +25,9 @@ public class MixinEntityRenderer_Fog {
     @Unique
     private boolean celeritas$cloudProjectionActive;
 
+    @Unique
+    private boolean celeritas$ordinaryTerrainFog;
+
     @Shadow
     public float fogColorRed, fogColorGreen, fogColorBlue;
 
@@ -45,12 +48,49 @@ public class MixinEntityRenderer_Fog {
     @Inject(method = "setupFog", at = @At("HEAD"))
     private void celeritas$resetFogDensity(int startCoords, float partialTicks, CallbackInfo ci) {
         CapturedRenderingState.INSTANCE.setFogDensity(-1.0F);
+        this.celeritas$ordinaryTerrainFog = false;
     }
 
     @Redirect(method = "setupFog", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;setFogDensity(F)V"))
     private void celeritas$captureFogDensity(float density) {
         CapturedRenderingState.INSTANCE.setFogDensity(density);
         GlStateManager.setFogDensity(density);
+    }
+
+    @Inject(method = "setupFog", at = @At(value = "INVOKE",
+            target = "Lnet/minecraftforge/client/ForgeHooksClient;onFogRender(Lnet/minecraft/client/renderer/EntityRenderer;Lnet/minecraft/entity/Entity;Lnet/minecraft/block/state/IBlockState;FIF)V",
+            shift = At.Shift.AFTER, remap = false))
+    private void celeritas$configureTerrainFog(int startCoords, float partialTicks, CallbackInfo ci) {
+        var settings = CeleritasVintage.options().quality;
+        if (settings.terrainFog && settings.terrainFogDistance == 0) {
+            return;
+        }
+
+        Minecraft client = Minecraft.getMinecraft();
+        var camera = client.getRenderViewEntity();
+        if (client.world.provider.doesXZShowFog((int) camera.posX, (int) camera.posZ)
+                || client.ingameGUI.getBossOverlay().shouldCreateFog()) {
+            return;
+        }
+
+        if (settings.terrainFog && settings.terrainFogDistance != 0) {
+            float distance = settings.getTerrainFogDistance(GlStateManager.fogState.end);
+            GlStateManager.setFog(GlStateManager.FogMode.LINEAR);
+            GlStateManager.setFogStart(startCoords == -1 ? 0.0F : distance * 0.75F);
+            GlStateManager.setFogEnd(distance);
+        }
+
+        this.celeritas$ordinaryTerrainFog = true;
+    }
+
+    @Redirect(method = "setupFog", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;enableFog()V"))
+    private void celeritas$enableSelectedTerrainFog() {
+        if (this.celeritas$ordinaryTerrainFog && !CeleritasVintage.options().quality.terrainFog) {
+            GlStateManager.disableFog();
+        } else {
+            GlStateManager.enableFog();
+        }
     }
 
     @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",

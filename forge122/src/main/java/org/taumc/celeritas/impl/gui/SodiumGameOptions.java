@@ -200,6 +200,7 @@ public class SodiumGameOptions {
     private void normalize() {
         this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
         this.quality.cloudHeightOffset = Math.clamp(this.quality.cloudHeightOffset, -128, 256);
+        this.quality.terrainFogDistance = Math.clamp(this.quality.terrainFogDistance, 0, 32);
         if (this.overlay.fpsMode == null) {
             this.overlay.fpsMode = FpsOverlayMode.OFF;
         }
@@ -325,6 +326,8 @@ public class SodiumGameOptions {
         public boolean enableVignette;
         public boolean useSmoothSky;
         public int cloudHeightOffset = 0;
+        public boolean terrainFog = true;
+        public int terrainFogDistance = 0;
         public boolean useFastCloudCache;
         public boolean preserveModdedFluidMaterials = true;
         public boolean useProviderShaderDimensions = true;
@@ -340,6 +343,10 @@ public class SodiumGameOptions {
 
         public float getCloudHeight(float providerHeight) {
             return providerHeight + this.cloudHeightOffset;
+        }
+
+        public float getTerrainFogDistance(float defaultDistance) {
+            return this.terrainFogDistance == 0 ? defaultDistance : this.terrainFogDistance * 16.0F;
         }
     }
 

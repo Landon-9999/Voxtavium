@@ -31,7 +31,7 @@ public class GLStateManagerFogService implements FogService {
 
     @Override
     public float getFogCutoff() {
-        return GlStateManager.fogState.end;
+        return GlStateManager.fogState.fog.currentState ? GlStateManager.fogState.end : Float.POSITIVE_INFINITY;
     }
 
     @Override

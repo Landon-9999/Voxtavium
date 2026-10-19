@@ -577,6 +577,23 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> opts.quality.cloudHeightOffset = value,
                                 opts -> opts.quality.cloudHeightOffset)
                         .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.TERRAIN_FOG)
+                        .setName(ComponentUtil.translatable("celeritas.options.terrain_fog.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.terrain_fog.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.quality.terrainFog = value, opts -> opts.quality.terrainFog)
+                        .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setId(StandardOptions.Option.TERRAIN_FOG_DISTANCE)
+                        .setName(ComponentUtil.translatable("celeritas.options.terrain_fog_distance.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.terrain_fog_distance.tooltip"))
+                        .setControl(option -> new SliderControl(option, 0, 32, 1,
+                                value -> value == 0 ? ComponentUtil.translatable("generator.default")
+                                        : ComponentUtil.translatable("options.chunks", value)))
+                        .setBinding((opts, value) -> opts.quality.terrainFogDistance = value,
+                                opts -> opts.quality.terrainFogDistance)
+                        .build())
                 .build());
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.FPS_OVERLAY)
