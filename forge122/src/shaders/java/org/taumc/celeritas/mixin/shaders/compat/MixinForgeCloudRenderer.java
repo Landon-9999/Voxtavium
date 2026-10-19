@@ -1,5 +1,6 @@
 package org.taumc.celeritas.mixin.shaders.compat;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -17,6 +18,12 @@ public class MixinForgeCloudRenderer {
 
     @Unique
     private int celeritas$lastCloudColor;
+
+    @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/WorldProvider;getCloudHeight()F", remap = true), remap = false)
+    private float celeritas$adjustCloudHeight(float height) {
+        return CeleritasVintage.options().quality.getCloudHeight(height);
+    }
 
     @Redirect(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/texture/DynamicTexture;updateDynamicTexture()V", remap = true),

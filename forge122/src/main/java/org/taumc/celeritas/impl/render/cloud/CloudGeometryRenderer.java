@@ -13,6 +13,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
+import org.taumc.celeritas.CeleritasVintage;
 
 public final class CloudGeometryRenderer {
     private static final ResourceLocation CLOUD_TEXTURE = new ResourceLocation("textures/environment/clouds.png");
@@ -61,7 +62,8 @@ public final class CloudGeometryRenderer {
         double cloudZ = cameraZ;
         cloudX -= MathHelper.floor(cloudX / CLOUD_WRAP) * CLOUD_WRAP;
         cloudZ -= MathHelper.floor(cloudZ / CLOUD_WRAP) * CLOUD_WRAP;
-        float cloudY = minecraft.world.provider.getCloudHeight() - (float) cameraY + 0.33F;
+        float cloudY = CeleritasVintage.options().quality.getCloudHeight(minecraft.world.provider.getCloudHeight())
+                - (float) cameraY + 0.33F;
 
         GlStateManager.color(red, green, blue, 0.8F);
         GlStateManager.matrixMode(GL11.GL_TEXTURE);
@@ -105,7 +107,8 @@ public final class CloudGeometryRenderer {
         int cloudFloorZ = MathHelper.floor(cloudZ);
         float cloudFractionX = (float) (cloudX - cloudFloorX);
         float cloudFractionZ = (float) (cloudZ - cloudFloorZ);
-        float cloudY = minecraft.world.provider.getCloudHeight() - (float) cameraY + 0.33F;
+        float cloudY = CeleritasVintage.options().quality.getCloudHeight(minecraft.world.provider.getCloudHeight())
+                - (float) cameraY + 0.33F;
 
         GlStateManager.matrixMode(GL11.GL_TEXTURE);
         GlStateManager.pushMatrix();

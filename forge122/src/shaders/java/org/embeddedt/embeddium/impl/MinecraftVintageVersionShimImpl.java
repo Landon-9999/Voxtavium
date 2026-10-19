@@ -177,7 +177,7 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
     @Override
     public float getCloudHeight() {
         WorldClient world = CLIENT.world;
-        return world == null ? 128.0f : world.provider.getCloudHeight();
+        return world == null ? 128.0f : CeleritasVintage.options().quality.getCloudHeight(world.provider.getCloudHeight());
     }
 
     @Override

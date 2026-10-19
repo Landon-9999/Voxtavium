@@ -566,6 +566,17 @@ public class SodiumGameOptionPages {
                                 opts -> opts.quality.useSmoothSky)
                         .setImpact(OptionImpact.LOW)
                         .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setId(StandardOptions.Option.CLOUD_HEIGHT)
+                        .setName(ComponentUtil.translatable("celeritas.options.cloud_height.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.cloud_height.tooltip"))
+                        .setControl(option -> new SliderControl(option, -128, 256, 8,
+                                value -> value == 0 ? ComponentUtil.translatable("generator.default")
+                                        : ComponentUtil.translatable("celeritas.options.cloud_height.offset",
+                                                value > 0 ? "+" + value : Integer.toString(value))))
+                        .setBinding((opts, value) -> opts.quality.cloudHeightOffset = value,
+                                opts -> opts.quality.cloudHeightOffset)
+                        .build())
                 .build());
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.FPS_OVERLAY)

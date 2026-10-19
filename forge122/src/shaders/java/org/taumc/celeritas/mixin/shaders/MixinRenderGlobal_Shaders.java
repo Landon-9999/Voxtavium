@@ -1,5 +1,6 @@
 package org.taumc.celeritas.mixin.shaders;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.compat.dh.DistantHorizonsDeferredRenderer;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
@@ -285,6 +286,12 @@ public class MixinRenderGlobal_Shaders {
     @Inject(method = "deleteAllDisplayLists", at = @At("RETURN"))
     private void celeritas$destroyCachedEnvironmentGeometry(CallbackInfo ci) {
         CloudGeometryRenderer.destroy();
+    }
+
+    @ModifyExpressionValue(method = {"renderClouds", "renderCloudsFancy"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/WorldProvider;getCloudHeight()F"), require = 2)
+    private float celeritas$adjustCloudHeight(float height) {
+        return CeleritasVintage.options().quality.getCloudHeight(height);
     }
 
     @Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
