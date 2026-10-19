@@ -20,7 +20,7 @@ These terms do not prohibit modification, redistribution, or creation of forks o
 
 ### Upstream and Backported Code
 
-Code derived or backported from other open-source projects remains subject to the licenses, copyright notices, and attribution requirements of its respective upstream sources, as identified in source headers and/or `THIRD_PARTY_NOTICES`.
+Code derived or backported from other open-source projects remains subject to the licenses, copyright notices, and attribution requirements of its respective upstream sources, as identified in source headers.
 
 The additional terms above apply only where Voxtavium's contributors have the authority to impose them.
 
@@ -32,4 +32,4 @@ Forks distributed through CurseForge must also comply with CurseForge's applicab
 
 Projects that fail to comply with applicable license requirements or distribution-platform policies may be reported to the relevant platform for review.
 
-Canonical Voxtavium source: **[repository URL]**
+Canonical Voxtavium source: **https://codeberg.org/landon9999/Voxtavium**
