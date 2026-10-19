@@ -32,6 +32,7 @@ import org.taumc.celeritas.impl.command.CeleritasCommand;
 import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.compat.inspirations.InspirationsCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
+import org.taumc.celeritas.impl.gui.hud.FpsOverlay;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
 @Mod(modid = CeleritasVintage.MODID, useMetadata = true)
@@ -64,6 +65,13 @@ public class CeleritasVintage {
         }
         ClientCommandHandler.instance.registerCommand(new CeleritasCommand());
 
+    }
+
+    @SubscribeEvent
+    public void onOverlayPost(RenderGameOverlayEvent.Post event) {
+        if (event.getType() == RenderGameOverlayEvent.ElementType.ALL) {
+            FpsOverlay.render(Minecraft.getMinecraft(), event.getResolution());
+        }
     }
 
     @SubscribeEvent

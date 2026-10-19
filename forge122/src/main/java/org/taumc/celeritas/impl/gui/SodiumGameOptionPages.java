@@ -567,6 +567,52 @@ public class SodiumGameOptionPages {
                         .setImpact(OptionImpact.LOW)
                         .build())
                 .build());
+        groups.add(OptionGroup.createBuilder()
+                .setId(StandardOptions.Group.FPS_OVERLAY)
+                .add(OptionImpl.createBuilder(SodiumGameOptions.FpsOverlayMode.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FPS_OVERLAY_MODE)
+                        .setName(ComponentUtil.translatable("celeritas.options.fps_overlay.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fps_overlay.tooltip"))
+                        .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.FpsOverlayMode.class, new ITextComponent[] {
+                                ComponentUtil.translatable("options.off"),
+                                ComponentUtil.translatable("celeritas.options.fps_overlay.simple"),
+                                ComponentUtil.translatable("celeritas.options.fps_overlay.detailed") }))
+                        .setBinding((opts, value) -> opts.overlay.fpsMode = value, opts -> opts.overlay.fpsMode)
+                        .build())
+                .add(OptionImpl.createBuilder(SodiumGameOptions.FpsOverlayPosition.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FPS_OVERLAY_POSITION)
+                        .setName(ComponentUtil.translatable("celeritas.options.fps_overlay.position.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fps_overlay.position.tooltip"))
+                        .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.FpsOverlayPosition.class, new ITextComponent[] {
+                                ComponentUtil.translatable("celeritas.options.fps_overlay.top_left"),
+                                ComponentUtil.translatable("celeritas.options.fps_overlay.top_right"),
+                                ComponentUtil.translatable("celeritas.options.fps_overlay.bottom_left"),
+                                ComponentUtil.translatable("celeritas.options.fps_overlay.bottom_right") }))
+                        .setBinding((opts, value) -> opts.overlay.fpsPosition = value, opts -> opts.overlay.fpsPosition)
+                        .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FPS_OVERLAY_REFRESH_INTERVAL)
+                        .setName(ComponentUtil.translatable("celeritas.options.fps_overlay.refresh_interval.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fps_overlay.refresh_interval.tooltip"))
+                        .setControl(option -> new SliderControl(option, 250, 2000, 250,
+                                ControlValueFormatter.translateVariable("celeritas.options.fps_overlay.milliseconds")))
+                        .setBinding((opts, value) -> opts.overlay.refreshInterval = value, opts -> opts.overlay.refreshInterval)
+                        .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FPS_OVERLAY_SCALE)
+                        .setName(ComponentUtil.translatable("celeritas.options.fps_overlay.scale.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fps_overlay.scale.tooltip"))
+                        .setControl(option -> new SliderControl(option, 50, 200, 25, ControlValueFormatter.percentage()))
+                        .setBinding((opts, value) -> opts.overlay.scale = value, opts -> opts.overlay.scale)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.FPS_OVERLAY_BACKGROUND)
+                        .setName(ComponentUtil.translatable("celeritas.options.fps_overlay.background.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.fps_overlay.background.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.overlay.background = value, opts -> opts.overlay.background)
+                        .build())
+                .build());
 
         return new OptionPage(StandardOptions.Pages.EXTRA,
                 ComponentUtil.translatable("celeritas.options.pages.extra"),

@@ -26,6 +26,7 @@ public class SodiumGameOptions {
     public final QualitySettings quality = new QualitySettings();
     public final AdvancedSettings advanced = new AdvancedSettings();
     public final PerformanceSettings performance = new PerformanceSettings();
+    public final OverlaySettings overlay = new OverlaySettings();
     private boolean readOnly;
     private Path configPath;
     private static final Gson GSON;
@@ -198,6 +199,14 @@ public class SodiumGameOptions {
 
     private void normalize() {
         this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
+        if (this.overlay.fpsMode == null) {
+            this.overlay.fpsMode = FpsOverlayMode.OFF;
+        }
+        if (this.overlay.fpsPosition == null) {
+            this.overlay.fpsPosition = FpsOverlayPosition.TOP_LEFT;
+        }
+        this.overlay.refreshInterval = Math.clamp(this.overlay.refreshInterval, 250, 2000);
+        this.overlay.scale = Math.clamp(this.overlay.scale, 50, 200);
     }
 
     static {
@@ -325,6 +334,43 @@ public class SodiumGameOptions {
             this.enableVignette = true;
             this.useSmoothSky = false;
             this.useFastCloudCache = true;
+        }
+    }
+
+    public static class OverlaySettings {
+        public FpsOverlayMode fpsMode = FpsOverlayMode.OFF;
+        public FpsOverlayPosition fpsPosition = FpsOverlayPosition.TOP_LEFT;
+        public int refreshInterval = 500;
+        public int scale = 100;
+        public boolean background = true;
+    }
+
+    public enum FpsOverlayMode {
+        OFF,
+        SIMPLE,
+        DETAILED
+    }
+
+    public enum FpsOverlayPosition {
+        TOP_LEFT(false, false),
+        TOP_RIGHT(true, false),
+        BOTTOM_LEFT(false, true),
+        BOTTOM_RIGHT(true, true);
+
+        private final boolean right;
+        private final boolean bottom;
+
+        FpsOverlayPosition(boolean right, boolean bottom) {
+            this.right = right;
+            this.bottom = bottom;
+        }
+
+        public int x(int screenWidth, int overlayWidth) {
+            return Math.max(0, this.right ? screenWidth - overlayWidth : 0);
+        }
+
+        public int y(int screenHeight, int overlayHeight) {
+            return Math.max(0, this.bottom ? screenHeight - overlayHeight : 0);
         }
     }
 

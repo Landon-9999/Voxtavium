@@ -14,6 +14,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.compat.shouldersurfing.ShoulderSurfingCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
+import org.taumc.celeritas.impl.gui.hud.FpsOverlay;
 import org.taumc.celeritas.impl.render.model.SrpGpuBatch;
 
 @Mixin(Minecraft.class)
@@ -33,6 +34,7 @@ public class MinecraftMixin {
     @Inject(method = "runGameLoop", at = @At("HEAD"))
     private void celeritas$beginBenchmarkFrame(CallbackInfo ci) {
         BenchmarkRecorder.onGameLoopStart();
+        FpsOverlay.onFrame(Minecraft.getMinecraft());
     }
 
     @Inject(method = "runGameLoop", at = @At("RETURN"))

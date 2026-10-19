@@ -25,6 +25,7 @@ public final class StandardOptions {
         public static final ResourceLocation RESOURCE_PACK_COMPATIBILITY = ResourceLocationUtil.make("celeritas", "resource_pack_compatibility");
         public static final ResourceLocation SORTING = ResourceLocationUtil.make("celeritas", "sorting");
         public static final ResourceLocation LIGHTING = ResourceLocationUtil.make("celeritas", "lighting");
+        public static final ResourceLocation FPS_OVERLAY = ResourceLocationUtil.make("celeritas", "fps_overlay");
     }
 
     public static class Pages {
@@ -93,5 +94,10 @@ public final class StandardOptions {
         public static final ResourceLocation SPAWNER_PREVIEW_DISTANCE = ResourceLocationUtil.make("celeritas", "spawner_preview_distance");
         public static final ResourceLocation PBR_TERRAIN_TEXTURES = ResourceLocationUtil.make("celeritas", "pbr_terrain_textures");
         public static final ResourceLocation CPU_CAMERA_MATRICES = ResourceLocationUtil.make("celeritas", "cpu_camera_matrices");
+        public static final ResourceLocation FPS_OVERLAY_MODE = ResourceLocationUtil.make("celeritas", "fps_overlay_mode");
+        public static final ResourceLocation FPS_OVERLAY_POSITION = ResourceLocationUtil.make("celeritas", "fps_overlay_position");
+        public static final ResourceLocation FPS_OVERLAY_REFRESH_INTERVAL = ResourceLocationUtil.make("celeritas", "fps_overlay_refresh_interval");
+        public static final ResourceLocation FPS_OVERLAY_SCALE = ResourceLocationUtil.make("celeritas", "fps_overlay_scale");
+        public static final ResourceLocation FPS_OVERLAY_BACKGROUND = ResourceLocationUtil.make("celeritas", "fps_overlay_background");
     }
 }
