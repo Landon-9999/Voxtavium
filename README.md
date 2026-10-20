@@ -52,4 +52,4 @@ With that being said, I'd like to give proper credit to anyone that has helped w
 - [Coderbot](https://www.curseforge.com/members/coderbot) and [IMS](https://www.curseforge.com/members/ims21), for their work on Iris shaders and the surrounding framework.
 - [Asek3](https://www.curseforge.com/members/asek3/projects), for developing Rubidium and previous work on 1.12.2 shader code, the original port of Sodium 0.5 to Forge
 - Ven ([@basdxz](https://github.com/basdxz)), for help with translucency sorting, suggesting the general approach for async occlusion culling, and other suggestions during development
-- XFactHD, Pepper, CelestialAbyss, and anyone else that have contributed to Celeritas development
+- XFactHD, Pepper, CelestialAbyss, [Embeddedt](https://github.com/embeddedt) and anyone else that have contributed to Celeritas development
