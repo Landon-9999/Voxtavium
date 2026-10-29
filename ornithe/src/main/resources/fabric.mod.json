@@ -5,7 +5,7 @@
   "version": "${mod_version}",
   "environment": "*",
   "description": "An open-source client performance mod for Minecraft",
-  "authors": ["embeddedt"],
+  "authors": ["landon9999 - Voxtavium & Celeritas contributors"],
   "contributors": ["JellySquid","IMS212"],
   "entrypoints": {
     "client": [
