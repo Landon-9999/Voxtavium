@@ -305,6 +305,7 @@ public class OcclusionCuller {
             if (!visible) {
                 continue;
             }
+            visitState[idx] |= SectionLattice.ACCEPTED_BIT;
 
             if (visibleCells != null) {
                 visibleCells[visibleCount++] = entry;
@@ -528,7 +529,7 @@ public class OcclusionCuller {
         // The camera section is loaded and, after ensureWindowCovers, installed
         // in the lattice interior.
         long frameStamp = SectionLattice.frameStamp(frame);
-        visitState[idx] = frameStamp;
+        visitState[idx] = frameStamp | SectionLattice.ACCEPTED_BIT;
 
         this.apertures[idx] = FastFrustumClamping.FULL;
 

@@ -8,6 +8,10 @@ gradle.beforeProject { p ->
                 classpath = p.sourceSets.jmh.runtimeClasspath
                 mainClass = 'org.embeddedt.embeddium.impl.render.chunk.occlusion.bench.ShadowOcclusionCheck'
             }
+            p.tasks.register('checkShadowFrameOrder', JavaExec) {
+                classpath = p.sourceSets.jmh.runtimeClasspath
+                mainClass = 'org.embeddedt.embeddium.impl.render.chunk.occlusion.bench.ShadowFrameOrderCheck'
+            }
         }
     }
 }

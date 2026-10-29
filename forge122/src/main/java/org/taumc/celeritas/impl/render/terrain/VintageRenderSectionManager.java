@@ -133,6 +133,11 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     }
 
     @Override
+    protected boolean isShadowPassBeforeTerrain() {
+        return false;
+    }
+
+    @Override
     protected boolean useFogOcclusion() {
         return CeleritasVintage.options().performance.useFogOcclusion && !ShaderModBridge.areShadersEnabled();
     }

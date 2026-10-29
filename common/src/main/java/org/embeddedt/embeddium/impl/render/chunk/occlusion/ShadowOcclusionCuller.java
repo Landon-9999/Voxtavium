@@ -261,6 +261,7 @@ final class ShadowOcclusionCuller {
             if (!visible) {
                 continue;
             }
+            visitState[idx] |= SectionLattice.ACCEPTED_BIT;
 
             int connections;
 

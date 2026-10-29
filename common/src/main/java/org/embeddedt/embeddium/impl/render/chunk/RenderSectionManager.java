@@ -202,6 +202,10 @@ public abstract class RenderSectionManager {
         return false;
     }
 
+    protected boolean isShadowPassBeforeTerrain() {
+        return true;
+    }
+
     protected boolean isDebugInfoShown() {
         return false;
     }
@@ -224,19 +228,16 @@ public abstract class RenderSectionManager {
         this.checkTranslucencyChange();
     }
 
-    /**
-     * Shadow-pass update. The shadow pass runs before the terrain pass in a frame, so this first runs the terrain
-     * search for the player viewport when one is due, then the shadow search.
-     */
     public void updateForShadowPass(Viewport playerViewport, Viewport shadowViewport, boolean spectator) {
         if (this.shadowRenderListManager == null) {
             throw new IllegalStateException("No shadow pass configured");
         }
 
         this.updateCameraPosition(playerViewport);
-        this.shadowPassRanThisFrame = true;
+        boolean shadowFirst = this.isShadowPassBeforeTerrain();
+        this.shadowPassRanThisFrame = shadowFirst;
 
-        if (this.renderListManager.isNeedsUpdate()) {
+        if (shadowFirst && this.renderListManager.isNeedsUpdate()) {
             this.createTerrainRenderList(playerViewport, null, spectator);
         }
 

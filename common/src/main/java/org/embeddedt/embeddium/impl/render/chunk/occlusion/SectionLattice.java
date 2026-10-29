@@ -64,22 +64,9 @@ import java.util.Arrays;
 public final class SectionLattice {
     private static final int SLACK = 4;
 
-    /*
-     * visitState representation:
-     *
-     * 63                    40 39                 8 7       0
-     * +----------------------+---------------------+---------+
-     * |       unused         |     frame stamp     | dir bits |
-     * +----------------------+---------------------+---------+
-     *
-     * The frame stamp is the unsigned 32-bit renderer-owned search generation in bits 8..39;
-     * the low byte accumulates incoming GraphDirectionSet bits. SENTINEL is
-     * larger than every valid stamped value, so empty cells fail the ordered
-     * visit gate. INITIAL is smaller than every frame stamp, so an installed
-     * but unvisited cell is eligible for the current search.
-     */
-    static final int FRAME_SHIFT = 8;
+    static final int FRAME_SHIFT = 9;
     static final int DIR_MASK = 0xFF;
+    static final int ACCEPTED_BIT = 1 << 8;
 
     // Empty slot, including the permanent border ring.
     static final long SENTINEL = Long.MAX_VALUE;
@@ -310,10 +297,6 @@ public final class SectionLattice {
      * overwrites is never the one backing the currently published snapshot; see
      * {@link SectionLattice#snapshot()}.
      *
-     * @param visibleFrames the frame in which each cell was last reached by a
-     *                      search, already shifted down from the visitState
-     *                      encoding; a recycled buffer that stays valid until
-     *                      the search two generations later overwrites it
      */
     public record VisibilitySnapshot(int[] visibleFrames, int baseX, int baseY, int baseZ,
                                      int dimX, int dimY, int dimZ) {
@@ -342,9 +325,6 @@ public final class SectionLattice {
 
             int idx = (lx * this.dimZ + lz) * this.dimY + ly;
 
-            // The frame in which the slot was last marked visible by the search. The snapshot copy already
-            // decoded the stamp; an unvisited or empty cell held INITIAL/SENTINEL, which decode to a value
-            // below any real frame and are therefore treated as never-visible.
             return this.visibleFrames[idx] >= minVisibleFrame;
         }
     }
@@ -356,12 +336,9 @@ public final class SectionLattice {
 
         int[] dst = buffers.acquire(src.length);
 
-        // Decode each cell's frame stamp while copying. Narrowing (int) after the logical shift recovers
-        // the 32-bit frame, and INITIAL/SENTINEL both truncate to -1, below every real frame. The loop
-        // auto-vectorizes on JDK 21 C2 and, being store-bound, stays cheaper than a full long[] copy even
-        // on JVMs that compile it scalar.
         for (int i = 0; i < src.length; i++) {
-            dst[i] = (int) (src[i] >>> FRAME_SHIFT);
+            long state = src[i];
+            dst[i] = (state & ACCEPTED_BIT) != 0 ? (int) (state >>> FRAME_SHIFT) : (int) INITIAL;
         }
 
         return new VisibilitySnapshot(dst, this.baseX, this.baseY, this.baseZ,
