@@ -1,6 +1,7 @@
 package org.taumc.celeritas.impl.compat.citnbt;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.MapMaker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
@@ -40,7 +41,7 @@ public final class CitModels {
     private static final Map<CitRule, IBakedModel> DEFAULTS = new IdentityHashMap<>();
     private static final Map<ResourceLocation, IModel> CUSTOM = new LinkedHashMap<>();
     private static final Map<ResourceLocation, IBakedModel> CUSTOM_BAKED = new HashMap<>();
-    private static final Map<IBakedModel, ModelResourceLocation> NAMES = new IdentityHashMap<>();
+    private static final Map<IBakedModel, ModelResourceLocation> NAMES = new MapMaker().weakKeys().makeMap();
 
     private CitModels() {
     }
@@ -155,16 +156,13 @@ public final class CitModels {
         DEFAULTS.clear();
         CUSTOM_BAKED.clear();
         NAMES.clear();
-        for (ModelResourceLocation key : event.getModelRegistry().getKeys()) {
-            IBakedModel model = event.getModelRegistry().getObject(key);
-            if (model != null) NAMES.put(model, key);
-        }
+        Set<ModelResourceLocation> registeredModels = CUSTOM.isEmpty() ? Set.of() : event.getModelRegistry().getKeys();
         for (var entry : CUSTOM.entrySet()) {
             try {
                 IBakedModel baked = bake(entry.getValue());
                 CUSTOM_BAKED.put(entry.getKey(), baked);
                 ModelResourceLocation key = new ModelResourceLocation(entry.getKey(), "inventory");
-                if (event.getModelRegistry().getObject(key) == null) event.getModelRegistry().putObject(key, baked);
+                if (!registeredModels.contains(key)) event.getModelRegistry().putObject(key, baked);
             } catch (RuntimeException exception) {
                 CeleritasVintage.logger().warn("Unable to bake CIT model {}", entry.getKey(), exception);
             }
@@ -204,6 +202,10 @@ public final class CitModels {
     private static IBakedModel bake(IModel model) {
         TextureMap atlas = Minecraft.getMinecraft().getTextureMapBlocks();
         return model.bake(model.getDefaultState(), DefaultVertexFormats.ITEM, id -> atlas.getAtlasSprite(id.toString()));
+    }
+
+    public static void loaded(ModelResourceLocation name, IBakedModel model) {
+        if (CitRegistry.enabled() && name != null && model != null && "inventory".equals(name.getVariant())) NAMES.put(model, name);
     }
 
     public static IBakedModel select(IBakedModel original, ItemStack stack, World world, EntityLivingBase entity) {
