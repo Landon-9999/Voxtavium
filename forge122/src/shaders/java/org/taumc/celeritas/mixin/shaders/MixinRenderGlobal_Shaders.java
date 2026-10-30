@@ -379,11 +379,8 @@ public class MixinRenderGlobal_Shaders {
             return;
         }
 
-        float horizonRed = red * 0.85F + minecraft.entityRenderer.fogColorRed * 0.15F;
-        float horizonGreen = green * 0.85F + minecraft.entityRenderer.fogColorGreen * 0.15F;
-        float horizonBlue = blue * 0.85F + minecraft.entityRenderer.fogColorBlue * 0.15F;
-        this.celeritas$clearVanillaSky(horizonRed, horizonGreen, horizonBlue);
-        this.celeritas$setSkyFogColor(horizonRed, horizonGreen, horizonBlue);
+        this.celeritas$clearVanillaSky(red, green, blue);
+        this.celeritas$setSkyFogColor(red, green, blue);
         this.celeritas$skyFogColorOverridden = true;
     }
 
