@@ -19,6 +19,7 @@ import net.minecraftforge.common.model.TRSRTransformation;
 
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.Optional;
 import java.util.function.Function;
 
 public final class CitTextureModel implements IModel {
@@ -50,7 +51,8 @@ public final class CitTextureModel implements IModel {
                     quad.shouldApplyDiffuseLighting(), quad.getFormat()));
         }
         return new BakedItemModel(quads.build(), generated.getParticleTexture(),
-                cameraTransforms(this.original.asVanillaModel().orElse(null), state), ItemOverrideList.NONE);
+                cameraTransforms(this.original.asVanillaModel().orElse(null), state), ItemOverrideList.NONE,
+                state.apply(Optional.empty()).map(TRSRTransformation::isIdentity).orElse(true));
     }
 
     static ImmutableMap<TransformType, TRSRTransformation> cameraTransforms(ModelBlock source, IModelState state) {

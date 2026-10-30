@@ -87,6 +87,7 @@ public final class CitGlint {
             CitRegistry.collectEnchantments(CitArmorContext.stack(), EnumHand.MAIN_HAND, layers);
             if (layers.isEmpty()) return !CitRegistry.useGlint();
             state.capture();
+            state.blackFog();
             prepare();
             double seconds = (entity.ticksExisted + partialTicks) / 20.0;
             for (int i = 0; i < layers.size(); i++) {
@@ -143,11 +144,7 @@ public final class CitGlint {
             effect.height = Math.max(1, GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT));
         }
         GlStateManager.enableBlend();
-        if (effect.separate) {
-            GlStateManager.tryBlendFuncSeparate(effect.src, effect.dst, effect.srcAlpha, effect.dstAlpha);
-        } else {
-            GlStateManager.blendFunc(effect.src, effect.dst);
-        }
+        GlStateManager.tryBlendFuncSeparate(effect.src, effect.dst, effect.srcAlpha, effect.dstAlpha);
         GlStateManager.matrixMode(GL11.GL_TEXTURE);
         GlStateManager.loadIdentity();
         float reference = armor ? 128.0f / 3.0f : 1024.0f;
@@ -169,7 +166,6 @@ public final class CitGlint {
         int dst = GL11.GL_ONE;
         int srcAlpha;
         int dstAlpha;
-        boolean separate;
 
         Effect(CitRule rule) {
             texture = CitArmorContext.texture(rule.texture);
@@ -191,7 +187,6 @@ public final class CitGlint {
                     if (factors.length == 4) {
                         srcAlpha = Integer.parseInt(factors[2]);
                         dstAlpha = Integer.parseInt(factors[3]);
-                        separate = true;
                         return;
                     }
             }
@@ -204,6 +199,7 @@ public final class CitGlint {
     public static final class State {
         private final FloatBuffer color = BufferUtils.createFloatBuffer(16);
         private final ArrayList<CitRule> layers = new ArrayList<>();
+        private FloatBuffer fogColor;
         private State next;
         private int activeTexture;
         private int matrixMode;
@@ -220,6 +216,7 @@ public final class CitGlint {
         private float brightnessX;
         private float brightnessY;
         private boolean captured;
+        private boolean fogCaptured;
 
         public void capture() {
             activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
@@ -244,6 +241,14 @@ public final class CitGlint {
             captured = true;
         }
 
+        private void blackFog() {
+            if (fogColor == null) fogColor = BufferUtils.createFloatBuffer(16);
+            fogColor.clear();
+            GL11.glGetFloatv(GL11.GL_FOG_COLOR, fogColor);
+            fogCaptured = true;
+            Minecraft.getMinecraft().entityRenderer.setupFogColor(true);
+        }
+
         public void restore() {
             if (!captured) return;
             captured = false;
@@ -261,6 +266,10 @@ public final class CitGlint {
             if (blend) GlStateManager.enableBlend(); else GlStateManager.disableBlend();
             GlStateManager.resetColor();
             GlStateManager.color(color.get(0), color.get(1), color.get(2), color.get(3));
+            if (fogCaptured) {
+                fogCaptured = false;
+                GlStateManager.glFog(GL11.GL_FOG_COLOR, fogColor);
+            }
             OpenGlHelper.lastBrightnessX = brightnessX;
             OpenGlHelper.lastBrightnessY = brightnessY;
         }

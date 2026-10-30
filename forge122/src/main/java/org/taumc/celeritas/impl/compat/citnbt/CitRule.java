@@ -72,6 +72,9 @@ public final class CitRule {
             texture = "./" + basename(id);
         }
         this.texture = asset(id, texture, false);
+        if (this.type == Type.ENCHANTMENT && this.texture == null) {
+            throw new IllegalArgumentException("Enchantment rules require a primary texture/tile");
+        }
         this.weight = integer(properties, "weight", 0);
         this.layer = integer(properties, "layer", 0);
         this.speed = decimal(properties, "speed", 0);
@@ -212,7 +215,7 @@ public final class CitRule {
         return result;
     }
 
-    private static Map<String, ResourceLocation> assets(ResourceLocation id, Properties properties, String prefix, boolean model) {
+    private Map<String, ResourceLocation> assets(ResourceLocation id, Properties properties, String prefix, boolean model) {
         Map<String, ResourceLocation> result = new LinkedHashMap<>();
         for (String key : new TreeSet<>(properties.stringPropertyNames())) {
             if (!key.startsWith(prefix)) continue;
@@ -222,8 +225,11 @@ public final class CitRule {
         return Collections.unmodifiableMap(result);
     }
 
-    private static ResourceLocation asset(ResourceLocation id, String value, boolean model) {
-        return value == null ? null : new ResourceLocation(CitPaths.resolve(id.toString(), value, model));
+    private ResourceLocation asset(ResourceLocation id, String value, boolean model) {
+        if (value == null) return null;
+        return new ResourceLocation(!model && this.type != Type.ITEM
+                ? CitPaths.resolveResource(id.toString(), value)
+                : CitPaths.resolve(id.toString(), value, model));
     }
 
     private static CitRanges ranges(Properties properties, String key, int maximum) {

@@ -218,7 +218,7 @@ public final class CitModels {
             if (!rule.matches(stack, CitRegistry.hand())) continue;
             ResourceLocation alternate = name == null ? null : named(rule.models, name.getNamespace(), basename(name.getPath()));
             IBakedModel replacement = alternate == null ? null : CUSTOM_BAKED.get(alternate);
-            if (replacement == null) replacement = BAKED.getOrDefault(rule, Map.of()).get(name);
+            if (replacement == null && name != null) replacement = BAKED.getOrDefault(rule, Map.of()).get(name);
             if (replacement == null) replacement = DEFAULTS.get(rule);
             if (replacement != null) return replacement.getOverrides().handleItemState(replacement, stack, world, entity);
         }

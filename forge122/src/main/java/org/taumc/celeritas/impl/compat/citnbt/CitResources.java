@@ -136,9 +136,12 @@ public final class CitResources implements IResourcePack {
     }
 
     private static Source alias(ResourceLocation location) {
-        if (source(location) != null) return null;
         ResourceLocation raw = original(location);
-        return raw == null ? null : source(raw);
+        if (raw == null) return null;
+        Source alias = source(raw);
+        if (alias == null) return null;
+        Source canonical = source(location);
+        return canonical == null || alias.priority > canonical.priority ? alias : null;
     }
 
     @Override
