@@ -39,6 +39,8 @@ public class CustomUniforms implements FunctionContext {
 	private final CustomUniformFixedInputUniformsHolder inputHolder;
 	private final List<CachedUniform> uniforms = new ArrayList<>();
 	private final List<CachedUniform> uniformOrder;
+	private List<CachedUniform> updateOrder;
+	private boolean optimised;
 	private final Map<Object, Object2IntMap<CachedUniform>> locationMap = new Object2ObjectOpenHashMap<>();
 	private final Map<CachedUniform, List<CachedUniform>> dependsOn;
 	private final Map<CachedUniform, List<CachedUniform>> requiredBy;
@@ -175,6 +177,7 @@ public class CustomUniforms implements FunctionContext {
 			}
 
 			this.uniformOrder = ordered;
+			this.updateOrder = ordered;
 		}
 	}
 
@@ -202,6 +205,9 @@ public class CustomUniforms implements FunctionContext {
 			}
 		}
 		this.locationMap.put(targetHolder, locations);
+		if (this.optimised) {
+			this.optimise();
+		}
 	}
 
 	public void mapholderToPass(LocationalUniformHolder holder, Object pass) {
@@ -210,7 +216,7 @@ public class CustomUniforms implements FunctionContext {
 
 
 	public void update() {
-		for (CachedUniform value : this.uniformOrder) {
+		for (CachedUniform value : this.updateOrder) {
 			value.update();
 		}
 	}
@@ -280,7 +286,9 @@ public class CustomUniforms implements FunctionContext {
 			}
 		}
 
-		this.uniformOrder.removeAll(unused);
+		this.updateOrder = new ArrayList<>(this.uniformOrder);
+		this.updateOrder.removeAll(unused);
+		this.optimised = true;
 	}
 
 	@Override
