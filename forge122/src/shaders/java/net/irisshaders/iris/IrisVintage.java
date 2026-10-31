@@ -377,7 +377,8 @@ public class IrisVintage implements CeleritasShaderVersionService {
             GL13.glActiveTexture(OpenGlHelper.lightmapTexUnit);
             GlStateManager.bindTexture(lightmapTexture);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightmapTexture);
-            GlStateManager.enableTexture2D();
+            GlStateManager.disableTexture2D();
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
             GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
             GL13.glActiveTexture(OpenGlHelper.defaultTexUnit);
         }
