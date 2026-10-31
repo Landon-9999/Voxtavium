@@ -62,7 +62,7 @@ public class ShaderTransformer {
                     if(shaderTransformationCache.size() >= CACHE_SIZE) {
                         shaderTransformationCache.removeLast();
                     }
-                    shaderTransformationCache.putAndMoveToLast(key, result);
+                    shaderTransformationCache.putAndMoveToFirst(key, result);
                 }
             }
 
@@ -87,14 +87,14 @@ public class ShaderTransformer {
                 result = shaderTransformationCache.getAndMoveToFirst(key);
             }
             if(result == null || !useCache) {
-                result = transformInternal(name, inputs, patchType, parameters);
+                result = ShaderTransformationDiskCache.transformIfAbsent(key, () -> transformInternal(name, inputs, patchType, parameters));
                 // Clear this, we don't want whatever random type was last transformed being considered for the key
                 parameters.type = null;
                 synchronized (shaderTransformationCache) {
                     if(shaderTransformationCache.size() >= CACHE_SIZE) {
                         shaderTransformationCache.removeLast();
                     }
-                    shaderTransformationCache.putAndMoveToLast(key, result);
+                    shaderTransformationCache.putAndMoveToFirst(key, result);
                 }
             }
 

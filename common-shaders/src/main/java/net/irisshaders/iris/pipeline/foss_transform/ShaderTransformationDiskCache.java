@@ -1,25 +1,41 @@
 package net.irisshaders.iris.pipeline.foss_transform;
 
-import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
-import org.apache.commons.codec.binary.Hex;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonSerializer;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
+import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
+import org.embeddedt.embeddium.impl.render.shader.ShaderLoader;
+import org.taumc.glsl.ShaderParser;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
-import java.io.Reader;
-import java.io.Writer;
+import java.io.UncheckedIOException;
+import java.net.JarURLConnection;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.EnumMap;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
@@ -28,58 +44,195 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 import static org.embeddedt.embeddium.compat.mc.PlatformUtilService.PLATFORM_UTIL;
 
 public class ShaderTransformationDiskCache {
-    /**
-     * This value must be incremented whenever a new version of Cornea is published with updated transformers.
-     */
-    private static final int TRANSFORMER_VERSION = 7;
+    private static final Gson GSON = new GsonBuilder()
+            .registerTypeHierarchyAdapter(ChunkVertexType.class, (JsonSerializer<ChunkVertexType>) (type, ignored, context) -> {
+                JsonObject data = new JsonObject();
+                data.addProperty("class", type.getClass().getName());
+                data.add("defines", context.serialize(type.getDefines()));
+                return data;
+            }).create();
 
-    private static final Path SHADER_CACHE_PATH = PLATFORM_UTIL.getGameDir().resolve("cornea_transform_cache");
+    private final Path directory;
 
-    private static final MessageDigest DIGEST;
+    ShaderTransformationDiskCache(Path root, String implementationFingerprint) {
+        this.directory = root.resolve(implementationFingerprint);
+    }
 
-    static {
+    public static Map<ShaderType, String> transformIfAbsent(ShaderTransformer.TransformKey<?> key,
+                                                           Supplier<Map<ShaderType, String>> transformFn) {
+        if (!ShaderTransformer.useCache || Holder.CACHE == null) {
+            return transformFn.get();
+        }
+        return Holder.CACHE.getOrTransform(key, transformFn);
+    }
+
+    Map<ShaderType, String> getOrTransform(ShaderTransformer.TransformKey<?> key,
+                                          Supplier<Map<ShaderType, String>> transformFn) {
+        Path path = directory.resolve(cacheKey(key) + ".dat");
+        try (var reader = new BufferedReader(new InputStreamReader(
+                new InflaterInputStream(Files.newInputStream(path)), StandardCharsets.UTF_8))) {
+            JsonElement data = JsonParser.parseReader(reader);
+            if (!data.isJsonObject() || data.getAsJsonObject().size() != key.inputs().size()) {
+                throw new IOException("Cached shader stages do not match the program");
+            }
+            Map<ShaderType, String> result = new EnumMap<>(ShaderType.class);
+            for (ShaderType stage : key.inputs().keySet()) {
+                JsonElement source = data.getAsJsonObject().get(stage.name());
+                if (source == null || !source.isJsonPrimitive() || !source.getAsJsonPrimitive().isString()
+                        || source.getAsString().isBlank()) {
+                    throw new IOException("Missing or invalid cached shader source for " + stage);
+                }
+                result.put(stage, source.getAsString());
+            }
+            return result;
+        } catch (NoSuchFileException ignored) {
+        } catch (IOException | JsonParseException | SecurityException e) {
+            IRIS_LOGGER.warn("Unable to read transformed shader cache entry, regenerating {}", path, e);
+        }
+
+        Map<ShaderType, String> result = transformFn.get();
+        if (result == null || !result.keySet().equals(key.inputs().keySet())
+                || result.values().stream().anyMatch(source -> source == null || source.isBlank())) {
+            return result;
+        }
+        Path temporary = null;
         try {
-            DIGEST = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException(e);
+            Files.createDirectories(directory);
+            temporary = Files.createTempFile(directory, "shader-", ".tmp");
+            try (var writer = new BufferedWriter(new OutputStreamWriter(
+                    new DeflaterOutputStream(Files.newOutputStream(temporary)), StandardCharsets.UTF_8))) {
+                GSON.toJson(result, writer);
+            }
+            try {
+                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException | SecurityException e) {
+            IRIS_LOGGER.warn("Unable to write transformed shader cache entry {}", path, e);
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException | SecurityException e) {
+                    IRIS_LOGGER.warn("Unable to remove temporary shader cache entry {}", temporary, e);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static String cacheKey(ShaderTransformer.TransformKey<?> key) {
+        JsonObject data = new JsonObject();
+        data.addProperty("patch", key.patchType().name());
+        data.add("inputs", GSON.toJsonTree(key.inputs()));
+        data.addProperty("parameterClass", key.params().getClass().getName());
+        JsonObject parameters = GSON.toJsonTree(key.params()).getAsJsonObject();
+        parameters.remove("type");
+        parameters.remove("textureMap");
+        if (key.params().getTextureMap() != null) {
+            Map<String, String> textures = new TreeMap<>();
+            key.params().getTextureMap().forEach((texture, replacement) -> textures.put(GSON.toJson(texture), replacement));
+            parameters.add("textureMap", GSON.toJsonTree(textures));
+        }
+        data.add("parameters", parameters);
+        return HexFormat.of().formatHex(digest().digest(GSON.toJson(canonicalize(data)).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static JsonElement canonicalize(JsonElement value) {
+        if (value.isJsonObject()) {
+            JsonObject result = new JsonObject();
+            Map<String, JsonElement> fields = new TreeMap<>();
+            value.getAsJsonObject().entrySet().forEach(entry -> fields.put(entry.getKey(), entry.getValue()));
+            fields.forEach((name, field) -> result.add(name, canonicalize(field)));
+            return result;
+        }
+        if (value.isJsonArray()) {
+            JsonArray result = new JsonArray();
+            value.getAsJsonArray().forEach(element -> result.add(canonicalize(element)));
+            return result;
+        }
+        return value;
+    }
+
+    static String fingerprint(List<Path> origins) throws IOException {
+        MessageDigest digest = digest();
+        digest.update("voxtavium-glsl-cache-1\0".getBytes(StandardCharsets.UTF_8));
+        byte[] buffer = new byte[8192];
+        for (Path origin : origins) {
+            if (Files.isDirectory(origin)) {
+                digest.update((byte) 'D');
+                try (var paths = Files.walk(origin)) {
+                    for (Path file : paths.filter(Files::isRegularFile).sorted().toList()) {
+                        digest.update(origin.relativize(file).toString().replace('\\', '/').getBytes(StandardCharsets.UTF_8));
+                        digest.update((byte) 0);
+                        hashFile(digest, file, buffer);
+                    }
+                }
+            } else {
+                digest.update((byte) 'F');
+                hashFile(digest, origin, buffer);
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static void hashFile(MessageDigest digest, Path file, byte[] buffer) throws IOException {
+        digest.update(Long.toString(Files.size(file)).getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) 0);
+        try (var input = Files.newInputStream(file)) {
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, count);
+            }
         }
     }
 
-    public static Map<ShaderType, String> transformIfAbsent(ShaderTransformer.TransformKey<?> tKey, Supplier<Map<ShaderType, String>> transformFn) {
-        // TODO - this will be hard to remember to invalidate, disabling disk caching for now
-        if (true || !ShaderTransformer.useCache) {
-            return transformFn.get();
-        }
-        String data = "taumc_glt_v" + TRANSFORMER_VERSION + new Gson().toJson(tKey);
-        DIGEST.reset();
-        byte[] hash = DIGEST.digest(data.getBytes(StandardCharsets.UTF_8));
-        String hashFileName = Hex.encodeHexString(hash) + ".dat";
-        Path path = SHADER_CACHE_PATH.resolve(hashFileName);
-        TypeToken<Map<ShaderType, String>> typeToken = new TypeToken<>() {};
-        try (Reader reader = new BufferedReader(new InputStreamReader(new InflaterInputStream(Files.newInputStream(path))))) {
-            Map<ShaderType, String> map = new Gson().fromJson(reader, typeToken.getType());
-            if(map != null && !map.isEmpty()) {
-                return map;
-            } else {
-                IRIS_LOGGER.error("Cache data is corrupt");
-                Files.deleteIfExists(path);
-            }
-        } catch(FileNotFoundException | NoSuchFileException ignored) {
-        } catch(IOException e) {
-            IRIS_LOGGER.error("Error loading transformed shader, will re-transform now", e);
-        }
-
-        Map<ShaderType, String> results = transformFn.get();
-
+    private static MessageDigest digest() {
         try {
-            Files.createDirectories(SHADER_CACHE_PATH);
-            try(Writer writer = new BufferedWriter(new OutputStreamWriter(new DeflaterOutputStream(Files.newOutputStream(path))))) {
-                writer.write(new Gson().toJson(results, typeToken.getType()));
-            }
-        } catch(IOException e) {
-            IRIS_LOGGER.error("Error writing transformed shader to disk", e);
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
+    }
 
-        return results;
+    static String implementationFingerprint() throws IOException, URISyntaxException {
+        var origins = new LinkedHashSet<Path>();
+        for (Class<?> type : List.of(ShaderTransformer.class, ShaderParser.class, ChunkVertexType.class)) {
+            var source = type.getProtectionDomain().getCodeSource();
+            if (source == null) {
+                throw new IOException("Unknown code origin for " + type.getName());
+            }
+            origins.add(Path.of(source.getLocation().toURI()));
+        }
+        String resource = "assets/sodium/shaders/include/chunk_vertex.glsl";
+        URL url = ShaderLoader.class.getResource("/" + resource);
+        if (url == null) {
+            throw new IOException("Missing bundled shader resource " + resource);
+        }
+        if (url.openConnection() instanceof JarURLConnection jar) {
+            origins.add(Path.of(jar.getJarFileURL().toURI()));
+        } else {
+            Path root = Path.of(url.toURI());
+            for (String ignored : resource.split("/")) {
+                root = root.getParent();
+            }
+            origins.add(root);
+        }
+        return fingerprint(List.copyOf(origins));
+    }
+
+    private static ShaderTransformationDiskCache createCache() {
+        try {
+            return new ShaderTransformationDiskCache(PLATFORM_UTIL.getGameDir().resolve("voxtavium_shader_cache"),
+                    implementationFingerprint());
+        } catch (IOException | UncheckedIOException | URISyntaxException | IllegalArgumentException | SecurityException e) {
+            IRIS_LOGGER.warn("Unable to fingerprint shader transformers; disk caching is disabled", e);
+            return null;
+        }
+    }
+
+    private static class Holder {
+        private static final ShaderTransformationDiskCache CACHE = createCache();
     }
 }
