@@ -188,6 +188,24 @@ class ShaderSourceTransformerTest {
         }
     }
 
+    @Test
+    void legacyLineColorReplacementPreservesOtherInputs(@TempDir Path directory) throws Exception {
+        for (String declaration : List.of(
+                "in vec4 vaColor; in vec4 offset;",
+                "layout(location=4) in vec4 vaColor; in vec4 offset;",
+                "in vec4 vaColor, offset;",
+                "attribute vec4 vaColor; attribute vec4 offset;")) {
+            String source = "#version 400 compatibility\n" + declaration
+                    + "flat out vec4 tint; void main(){tint=vaColor;gl_Position=gl_Vertex+offset;}";
+            Path vertex = directory.resolve("line.vert");
+            Path fragment = directory.resolve("line.frag");
+            Files.writeString(vertex, TransformPatcherBridge.patchLegacyLineVertex(source));
+            Files.writeString(fragment, "#version 400 compatibility\n"
+                    + "flat in vec4 tint;void main(){gl_FragColor=tint;}");
+            validateShader(vertex, fragment);
+        }
+    }
+
     private static void validateShader(Path... files) throws Exception {
         Process validator;
         try {

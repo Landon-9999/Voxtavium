@@ -1,6 +1,7 @@
 package org.taumc.celeritas.mixin.shaders;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.compat.dh.DistantHorizonsDeferredRenderer;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
@@ -15,9 +16,11 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.VertexBuffer;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockRenderLayer;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
@@ -441,6 +444,36 @@ public class MixinRenderGlobal_Shaders {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         this.celeritas$selectionOutlineShaderBridgeActive = pipeline instanceof VintageIrisRenderingPipeline
                 && ((VintageIrisRenderingPipeline) pipeline).beginVintageLineRendering();
+    }
+
+    @WrapWithCondition(method = "drawSelectionBox", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;drawSelectionBoundingBox(Lnet/minecraft/util/math/AxisAlignedBB;FFFF)V"))
+    private boolean celeritas$drawSelectionEdges(AxisAlignedBB box, float red, float green, float blue, float alpha) {
+        if (!this.celeritas$selectionOutlineShaderBridgeActive) {
+            return true;
+        }
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder buffer = tessellator.getBuffer();
+        buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        for (int corner = 0; corner < 4; corner++) {
+            double x = (corner & 1) == 0 ? box.minX : box.maxX;
+            double y = (corner & 1) == 0 ? box.minY : box.maxY;
+            double z = (corner & 2) == 0 ? box.minZ : box.maxZ;
+            celeritas$selectionEdge(buffer, box.minX, y, z, box.maxX, y, z, red, green, blue, alpha);
+            celeritas$selectionEdge(buffer, x, box.minY, z, x, box.maxY, z, red, green, blue, alpha);
+            y = (corner & 2) == 0 ? box.minY : box.maxY;
+            celeritas$selectionEdge(buffer, x, y, box.minZ, x, y, box.maxZ, red, green, blue, alpha);
+        }
+        tessellator.draw();
+        return false;
+    }
+
+    @Unique
+    private static void celeritas$selectionEdge(BufferBuilder buffer,
+            double x0, double y0, double z0, double x1, double y1, double z1,
+            float red, float green, float blue, float alpha) {
+        buffer.pos(x0, y0, z0).color(red, green, blue, alpha).endVertex();
+        buffer.pos(x1, y1, z1).color(red, green, blue, alpha).endVertex();
     }
 
     @Inject(method = "drawSelectionBox", at = @At("RETURN"))

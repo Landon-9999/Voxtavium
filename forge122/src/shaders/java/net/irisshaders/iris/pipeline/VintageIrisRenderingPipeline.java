@@ -878,7 +878,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             int[] drawBuffers = this.celeritas$drawBuffersOrDefault(source);
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName() + "_celeritas_line",
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX),
+                    TransformPatcherBridge.patchLegacyLineVertex(celeritas$normalizeVintageShaderSource(
+                            source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX)),
                     celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY),
                     celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT),
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);

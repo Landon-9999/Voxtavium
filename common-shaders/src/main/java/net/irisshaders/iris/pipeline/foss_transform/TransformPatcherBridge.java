@@ -20,6 +20,7 @@ import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.taumc.glsl.ShaderParser;
 import org.taumc.glsl.Transformer;
 import org.taumc.celeritas.impl.shaders.ShaderSourceTransformer;
+import org.taumc.glsl.grammar.GLSLLexer;
 
 import java.util.Map;
 import java.util.EnumMap;
@@ -52,6 +53,24 @@ public class TransformPatcherBridge {
                 .replace("texture2DGradARB", "textureGrad")
                 .replace("texelFetch2D", "texelFetch")
                 .replace("texture2DLod", "textureLod");
+    }
+
+    public static String patchLegacyLineVertex(String source) {
+        if (source == null || !source.contains("vaColor")) {
+            return source;
+        }
+        var parsed = ShaderParser.parseShader(source);
+        var transformer = new ShaderSourceTransformer(parsed.full());
+        if (!transformer.findQualifiers(GLSLLexer.IN).containsKey("vaColor")
+                && !transformer.findQualifiers(GLSLLexer.ATTRIBUTE).containsKey("vaColor")) {
+            return source;
+        }
+        transformer.removeVariable("vaColor");
+        transformer.replaceExpression("vaColor", "gl_Color");
+        String header = ShaderTransformer.getFormattedShader(parsed.pre(), "").trim();
+        String[] result = new String[1];
+        transformer.mutateTree(tree -> result[0] = ShaderTransformer.getFormattedShader(tree, header));
+        return result[0];
     }
 
     public static Map<ShaderType, String> patchLegacyShadowProgram(String vertex, String geometry, String fragment) {
