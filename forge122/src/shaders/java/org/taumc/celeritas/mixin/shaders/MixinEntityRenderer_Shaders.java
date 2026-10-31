@@ -109,12 +109,22 @@ public abstract class MixinEntityRenderer_Shaders {
         double baseX = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partialTicks;
         double baseY = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partialTicks;
         double baseZ = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks;
-        Vec3d cameraPosition = ActiveRenderInfo.projectViewFromEntity(camera, partialTicks);
-        CapturedRenderingState.INSTANCE.setCameraPosition(cameraPosition.x, cameraPosition.y, cameraPosition.z);
-        float renderedCameraOffsetX = (float) (cameraPosition.x - baseX);
-        float renderedCameraOffsetY = (float) (cameraPosition.y - baseY);
-        float renderedCameraOffsetZ = (float) (cameraPosition.z - baseZ);
+        this.iris$inverseModelViewMatrix.set(modelView).invert()
+                .transformPosition(this.iris$cameraOffset.set(0.0F, 0.0F, 0.0F));
         boolean useRenderedCameraNormalization = CeleritasVintage.options().advanced.useRenderedCameraMatrixNormalization;
+        double cameraX = baseX + this.iris$cameraOffset.x;
+        double cameraY = baseY + this.iris$cameraOffset.y;
+        double cameraZ = baseZ + this.iris$cameraOffset.z;
+        if (!useRenderedCameraNormalization) {
+            Vec3d cameraPosition = ActiveRenderInfo.projectViewFromEntity(camera, partialTicks);
+            cameraX = cameraPosition.x;
+            cameraY = cameraPosition.y;
+            cameraZ = cameraPosition.z;
+        }
+        CapturedRenderingState.INSTANCE.setCameraPosition(cameraX, cameraY, cameraZ);
+        float renderedCameraOffsetX = (float) (cameraX - baseX);
+        float renderedCameraOffsetY = (float) (cameraY - baseY);
+        float renderedCameraOffsetZ = (float) (cameraZ - baseZ);
         if (useRenderedCameraNormalization || this.mc.gameSettings.thirdPersonView > 0) {
             DistantHorizonsEventBridge.setCameraOffset(
                     renderedCameraOffsetX,
@@ -122,16 +132,6 @@ public abstract class MixinEntityRenderer_Shaders {
                     renderedCameraOffsetZ);
         } else {
             DistantHorizonsEventBridge.setCameraOffset(0.0F, camera.getEyeHeight(), 0.0F);
-        }
-
-        if (useRenderedCameraNormalization) {
-            this.iris$cameraOffset.set(
-                    renderedCameraOffsetX,
-                    renderedCameraOffsetY,
-                    renderedCameraOffsetZ);
-        } else {
-            this.iris$inverseModelViewMatrix.set(modelView).invert()
-                    .transformPosition(this.iris$cameraOffset.set(0.0F, 0.0F, 0.0F));
         }
 
         if (Float.isFinite(this.iris$cameraOffset.x)
