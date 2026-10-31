@@ -12,7 +12,8 @@ public final class StandardItemModel {
     private StandardItemModel() {}
 
     public static List<BakedQuad> getQuads(IBakedModel model) {
-        if (model.getClass() != BakedItemModel.class) return null;
+        if (model.getClass() != BakedItemModel.class
+                && model.getClass() != BakedItemModel.BakedGuiItemModel.class) return null;
         List<BakedQuad> quads = model.getQuads(null, null, 0L);
         if (quads == null || quads.size() > 1024) return null;
         for (int i = 0; i < quads.size(); i++) {
