@@ -109,7 +109,7 @@ class ShaderSourceTransformerTest {
             var vertexTransformer = new ShaderSourceTransformer(vertex.full());
             var fragmentTransformer = new ShaderSourceTransformer(fragment.full());
             CompTransformer.transformGrouped(Map.of(ShaderType.VERTEX, vertexTransformer,
-                    ShaderType.FRAGMENT, fragmentTransformer), null);
+                    ShaderType.FRAGMENT, fragmentTransformer), true);
             assertNotNull(vertexTransformer.findQualifiers(org.taumc.glsl.grammar.GLSLLexer.OUT).get("pos"));
             Path vertexFile = directory.resolve("missing.vert");
             Path fragmentFile = directory.resolve("missing.frag");
@@ -137,6 +137,54 @@ class ShaderSourceTransformerTest {
             Files.writeString(vertexFile, (String) output.get(ShaderType.VERTEX));
             Files.writeString(fragmentFile, (String) output.get(ShaderType.FRAGMENT));
             validateShader(vertexFile, fragmentFile);
+        }
+    }
+
+    @Test
+    void legacyProgramsAcceptPreProfileVersionHeaders(@TempDir Path directory) throws Exception {
+        for (String version : List.of("120 compatibility", "130 compatibility", "140 compatibility",
+                "150 compatibility", "330 compatibility", "330 core")) {
+            String vertex = "#version " + version
+                    + "\nout vec2 uv; void main(){uv=vec2(0.5);gl_Position=vec4(0,0,0,1);}";
+            String fragment = "#version " + version
+                    + "\nin vec2 uv; out vec4 color; void main(){color=vec4(uv,0,1);}";
+            Path vertexFile = directory.resolve("legacy.vert");
+            Path fragmentFile = directory.resolve("legacy.frag");
+            Files.writeString(vertexFile, TransformPatcherBridge.normalizeLegacyShaderSource(vertex, ShaderType.VERTEX, true));
+            Files.writeString(fragmentFile, TransformPatcherBridge.normalizeLegacyShaderSource(fragment, ShaderType.FRAGMENT, true));
+            validateShader(vertexFile, fragmentFile);
+        }
+    }
+
+    @Test
+    void legacyShadowProgramsLinkAssignedUndeclaredOutputsAcrossStages(@TempDir Path directory) throws Exception {
+        String vertex = "#version 150 compatibility\n"
+                + "void main(){uv.xy=gl_MultiTexCoord0.xy;gl_Position=gl_Vertex;}";
+        String fragment = "#version 150 compatibility\n"
+                + "in vec2 uv; void main(){gl_FragColor=vec4(uv,0,1);}";
+        for (boolean geometry : List.of(false, true)) {
+            String geometrySource = geometry ? "#version 150 compatibility\n"
+                    + "layout(points) in; layout(points,max_vertices=1) out;"
+                    + "in vec2 uv[]; void main(){result.xy=uv[0];gl_Position=gl_in[0].gl_Position;EmitVertex();EndPrimitive();}"
+                    : null;
+            var stages = TransformPatcherBridge.patchLegacyShadowProgram(vertex, geometrySource,
+                    geometry ? fragment.replace("uv", "result") : fragment);
+            List<Path> files = new ArrayList<>();
+            for (var entry : stages.entrySet()) {
+                if (entry.getValue() == null) {
+                    continue;
+                }
+                String extension = switch (entry.getKey()) {
+                    case VERTEX -> "vert";
+                    case GEOM -> "geom";
+                    case FRAGMENT -> "frag";
+                    default -> throw new AssertionError(entry.getKey());
+                };
+                Path file = directory.resolve("assigned." + extension);
+                Files.writeString(file, entry.getValue());
+                files.add(file);
+            }
+            validateShader(files.toArray(Path[]::new));
         }
     }
 

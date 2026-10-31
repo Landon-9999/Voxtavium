@@ -72,8 +72,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static com.mitchej123.glsm.RenderSystemService.RENDER_SYSTEM;
@@ -82,8 +80,6 @@ import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINE
 
 public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private static final ShaderKey[] NO_SHADER_KEYS = new ShaderKey[0];
-    private static final Pattern GLSL_VERSION = Pattern.compile("(?m)^\\s*#version\\s+(\\d+)[^\\r\\n]*");
-    private static final Pattern FLAT_VARYING = Pattern.compile("\\bflat\\s+varying\\b");
 
     private static final class VintageStageProgram {
         private final Program program;
@@ -389,29 +385,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     @Nullable
     private static String celeritas$normalizeVintageShaderSource(@Nullable String source, ShaderType shaderType) {
-        if (source == null) {
-            return null;
-        }
-
-        if (CeleritasVintage.options().advanced.useShaderTextureSamplerRename) {
-            source = TransformPatcherBridge.patchTextureSampler(source);
-        }
-
-        Matcher version = GLSL_VERSION.matcher(source);
-        if (version.find() && Integer.parseInt(version.group(1)) < 130) {
-            source = version.replaceFirst("#version 130");
-        }
-
-        if (shaderType == ShaderType.VERTEX) {
-            source = FLAT_VARYING.matcher(source).replaceAll("flat out");
-        } else if (shaderType == ShaderType.FRAGMENT) {
-            source = FLAT_VARYING.matcher(source).replaceAll("flat in");
-        }
-
-        return source
-                .replace("texture2DGradARB", "textureGrad")
-                .replace("texelFetch2D", "texelFetch")
-                .replace("texture2DLod", "textureLod");
+        return TransformPatcherBridge.normalizeLegacyShaderSource(source, shaderType,
+                CeleritasVintage.options().advanced.useShaderTextureSamplerRename);
     }
 
     @Nullable
@@ -464,6 +439,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                         FastBlockEntityShaderPatcher.Stage.FRAGMENT, geometrySource != null);
                 geometrySource = FastBlockEntityShaderPatcher.patch(geometrySource,
                         FastBlockEntityShaderPatcher.Stage.GEOMETRY, true);
+            }
+            if (programId == ProgramId.ShadowBlock) {
+                var stages = TransformPatcherBridge.patchLegacyShadowProgram(vertexSource, geometrySource, fragmentSource);
+                vertexSource = stages.get(ShaderType.VERTEX);
+                geometrySource = stages.get(ShaderType.GEOMETRY);
+                fragmentSource = stages.get(ShaderType.FRAGMENT);
             }
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName() + (placement ? "_celeritas_fbp_placement" : fastBlockEntities ? "_celeritas_fast_block" : ""),
@@ -600,11 +581,20 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program program = null;
         try {
+            String vertexSource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX);
+            String geometrySource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY);
+            String fragmentSource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT);
+            if (shadow) {
+                var stages = TransformPatcherBridge.patchLegacyShadowProgram(vertexSource, geometrySource, fragmentSource);
+                vertexSource = stages.get(ShaderType.VERTEX);
+                geometrySource = stages.get(ShaderType.GEOMETRY);
+                fragmentSource = stages.get(ShaderType.FRAGMENT);
+            }
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName() + "_celeritas_" + programId.getSourceName(),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT),
+                    vertexSource,
+                    geometrySource,
+                    fragmentSource,
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
 
             CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier,
@@ -755,9 +745,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                 geometrySource = FastBlockEntityShaderPatcher.patch(geometrySource,
                         FastBlockEntityShaderPatcher.Stage.GEOMETRY, true);
             }
+            var stages = TransformPatcherBridge.patchLegacyShadowProgram(vertexSource, geometrySource, fragmentSource);
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName() + "_celeritas_" + programId.getSourceName() + (fastBlockEntities ? "_fast" : ""),
-                    vertexSource, geometrySource, fragmentSource,
+                    stages.get(ShaderType.VERTEX), stages.get(ShaderType.GEOMETRY), stages.get(ShaderType.FRAGMENT),
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
 
             CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, FogMode.OFF);

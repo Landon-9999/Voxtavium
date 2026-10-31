@@ -42,7 +42,7 @@ public class CompTransformer {
     }
 
     // does transformations that require cross-shader type data
-    public static void transformGrouped(Map<ShaderType, Transformer> trees, Parameters parameters) {
+    public static void transformGrouped(Map<ShaderType, Transformer> trees, boolean initializeUnassigned) {
 		/*
 		  find attributes that are declared as "in" in geometry or fragment but not
 		  declared as "out" in the previous stage. The missing "out" declarations for
@@ -93,7 +93,7 @@ public class CompTransformer {
 
                 if (!outDec.containsKey(in)) {
 
-                    if (!currentTree.containsCall(in)) {
+                    if (!currentTree.containsCall(in) || (!initializeUnassigned && !prevTree.hasAssigment(in))) {
                         continue;
                     }
 
@@ -103,7 +103,7 @@ public class CompTransformer {
                         prevTree.initialize(inDec.get(in), in);
                     }
 
-                } else {
+                } else if (initializeUnassigned) {
                     var outType = outDec.get(in).fully_specified_type().type_specifier().type_specifier_nonarray().children.get(0);
                     var inType = inDec.get(in).fully_specified_type().type_specifier().type_specifier_nonarray().children.get(0);
 

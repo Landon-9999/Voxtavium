@@ -295,7 +295,7 @@ public class ShaderTransformer {
             var extensions = versionPattern.matcher(getFormattedShader(parsedShader.pre(), "")).replaceFirst("").trim();
             prepatched.put(type, profileString + "\n" + extensions);
         }
-        CompTransformer.transformGrouped(types, parameters);
+        CompTransformer.transformGrouped(types, true);
         for (var entry : types.entrySet()) {
             // TODO - move printing of shaders into glsl-transformation-lib itself
             entry.getValue().mutateTree(tree -> {

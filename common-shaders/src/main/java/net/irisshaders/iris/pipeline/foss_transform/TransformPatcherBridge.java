@@ -22,10 +22,57 @@ import org.taumc.glsl.Transformer;
 import org.taumc.celeritas.impl.shaders.ShaderSourceTransformer;
 
 import java.util.Map;
+import java.util.EnumMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public class TransformPatcherBridge {
+    private static final Pattern GLSL_VERSION = Pattern.compile("(?m)^\\s*#version\\s+(\\d+)[^\\r\\n]*");
+    private static final Pattern FLAT_VARYING = Pattern.compile("\\bflat\\s+varying\\b");
+
+    public static String normalizeLegacyShaderSource(String source, ShaderType shaderType, boolean renameTextureSampler) {
+        if (source == null) {
+            return null;
+        }
+        if (renameTextureSampler) {
+            source = patchTextureSampler(source);
+        }
+        Matcher version = GLSL_VERSION.matcher(source);
+        if (version.find() && Integer.parseInt(version.group(1)) < 150) {
+            source = version.replaceFirst("#version " + Math.max(130, Integer.parseInt(version.group(1))));
+        }
+        if (shaderType == ShaderType.VERTEX) {
+            source = FLAT_VARYING.matcher(source).replaceAll("flat out");
+        } else if (shaderType == ShaderType.FRAGMENT) {
+            source = FLAT_VARYING.matcher(source).replaceAll("flat in");
+        }
+        return source
+                .replace("texture2DGradARB", "textureGrad")
+                .replace("texelFetch2D", "texelFetch")
+                .replace("texture2DLod", "textureLod");
+    }
+
+    public static Map<ShaderType, String> patchLegacyShadowProgram(String vertex, String geometry, String fragment) {
+        Map<ShaderType, String> sources = new EnumMap<>(ShaderType.class);
+        sources.put(ShaderType.VERTEX, vertex);
+        sources.put(ShaderType.GEOMETRY, geometry);
+        sources.put(ShaderType.FRAGMENT, fragment);
+        Map<ShaderType, Transformer> trees = new EnumMap<>(ShaderType.class);
+        Map<ShaderType, String> headers = new EnumMap<>(ShaderType.class);
+        sources.forEach((type, source) -> {
+            if (source != null) {
+                var parsed = ShaderParser.parseShader(source);
+                trees.put(type, new ShaderSourceTransformer(parsed.full()));
+                headers.put(type, ShaderTransformer.getFormattedShader(parsed.pre(), "").trim());
+            }
+        });
+        CompTransformer.transformGrouped(trees, false);
+        trees.forEach((type, tree) -> tree.mutateTree(
+                root -> sources.put(type, ShaderTransformer.getFormattedShader(root, headers.get(type)))));
+        return sources;
+    }
 
     public static String patchTextureSampler(String source) {
         return ShaderTransformer.replaceTexture(source);
