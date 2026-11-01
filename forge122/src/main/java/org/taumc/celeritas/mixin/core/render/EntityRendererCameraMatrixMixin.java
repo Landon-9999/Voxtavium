@@ -38,6 +38,13 @@ public abstract class EntityRendererCameraMatrixMixin {
         CameraMatrixTracker.endCapture();
     }
 
+    @Inject(method = "orientCamera", at = @At(value = "INVOKE",
+            target = "Lnet/minecraftforge/fml/common/eventhandler/EventBus;post(Lnet/minecraftforge/fml/common/eventhandler/Event;)Z",
+            shift = At.Shift.AFTER, remap = false))
+    private void celeritas$captureCameraEventTransform(float partialTicks, CallbackInfo ci) {
+        CameraMatrixTracker.synchronizeModelView();
+    }
+
     @Inject(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/ActiveRenderInfo;updateRenderInfo(Lnet/minecraft/entity/Entity;Z)V",
             shift = At.Shift.AFTER))

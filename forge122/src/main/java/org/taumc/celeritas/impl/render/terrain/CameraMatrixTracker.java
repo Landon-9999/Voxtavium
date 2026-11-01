@@ -1,13 +1,17 @@
 package org.taumc.celeritas.impl.render.terrain;
 
 import net.minecraft.client.Minecraft;
+import net.minecraftforge.fml.common.Loader;
 import org.joml.Matrix4f;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 
 public final class CameraMatrixTracker {
+    private static final boolean MOBENDS_LOADED = Loader.isModLoaded("mobends");
     private static final int MODELVIEW_MODE = 5888;
     private static final int PROJECTION_MODE = 5889;
     private static final int MODELVIEW_MATRIX = 2982;
@@ -15,6 +19,7 @@ public final class CameraMatrixTracker {
     private static final Matrix4f MODELVIEW = new Matrix4f();
     private static final Matrix4f PROJECTION = new Matrix4f();
     private static final float[] MATRIX_VALUES = new float[16];
+    private static final FloatBuffer MODELVIEW_READBACK = BufferUtils.createFloatBuffer(16);
     private static int matrixMode = MODELVIEW_MODE;
     private static boolean capturing;
     private static boolean valid;
@@ -40,6 +45,17 @@ public final class CameraMatrixTracker {
     public static void endCapture() {
         valid = capturing && modelViewReady && projectionReady;
         capturing = false;
+    }
+
+    public static void synchronizeModelView() {
+        if (!capturing || !MOBENDS_LOADED) {
+            return;
+        }
+
+        MODELVIEW_READBACK.clear();
+        GL11.glGetFloatv(MODELVIEW_MATRIX, MODELVIEW_READBACK);
+        MODELVIEW.set(MODELVIEW_READBACK);
+        modelViewReady = true;
     }
 
     public static void matrixMode(int mode) {
