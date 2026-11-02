@@ -196,6 +196,16 @@ public class ShaderTransformationDiskCache {
         }
     }
 
+    private static Path fileOrigin(URL location) throws IOException, URISyntaxException {
+        while (location.openConnection() instanceof JarURLConnection jar) {
+            location = jar.getJarFileURL();
+        }
+        if (!"file".equals(location.getProtocol())) {
+            throw new IOException("Unsupported shader implementation origin " + location);
+        }
+        return Path.of(location.toURI());
+    }
+
     static String implementationFingerprint() throws IOException, URISyntaxException {
         var origins = new LinkedHashSet<Path>();
         for (Class<?> type : List.of(ShaderTransformer.class, ShaderParser.class, ChunkVertexType.class)) {
@@ -203,7 +213,7 @@ public class ShaderTransformationDiskCache {
             if (source == null) {
                 throw new IOException("Unknown code origin for " + type.getName());
             }
-            origins.add(Path.of(source.getLocation().toURI()));
+            origins.add(fileOrigin(source.getLocation()));
         }
         String resource = "assets/sodium/shaders/include/chunk_vertex.glsl";
         URL url = ShaderLoader.class.getResource("/" + resource);
@@ -211,9 +221,9 @@ public class ShaderTransformationDiskCache {
             throw new IOException("Missing bundled shader resource " + resource);
         }
         if (url.openConnection() instanceof JarURLConnection jar) {
-            origins.add(Path.of(jar.getJarFileURL().toURI()));
+            origins.add(fileOrigin(jar.getJarFileURL()));
         } else {
-            Path root = Path.of(url.toURI());
+            Path root = fileOrigin(url);
             for (String ignored : resource.split("/")) {
                 root = root.getParent();
             }
