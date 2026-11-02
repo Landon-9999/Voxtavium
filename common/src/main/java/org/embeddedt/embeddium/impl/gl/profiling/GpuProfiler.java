@@ -46,8 +46,7 @@ public final class GpuProfiler {
         BLOCK_ENTITIES,
         SHADOW_ENTITIES,
         SHADOW_BLOCK_ENTITIES,
-        ENTITY_RENDER_STATE_BATCH_RESETS,
-        ENTITY_RENDER_STATE_BATCH_HITS,
+        ENTITY_RENDER_STATE_RESETS,
         SRP_RENDER_CALLS,
         SRP_BATCH_DRAWS,
         SRP_BATCH_FALLBACKS,
@@ -301,8 +300,7 @@ public final class GpuProfiler {
         if (getCount(Counter.SHADOW_COVERAGE_MISMATCHES) != 0) {
             lines.add("Shadow coverage: " + getCount(Counter.SHADOW_COVERAGE_MISMATCHES) + " unmatched batches counted as other");
         }
-        lines.add("Entity state batching: resets " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_RESETS)
-                + ", same-renderer hits " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_HITS));
+        lines.add("Entity state: resets " + getCount(Counter.ENTITY_RENDER_STATE_RESETS));
         lines.add("Entity model batches: " + getCount(Counter.SRP_BATCH_DRAWS) + " GPU batches, "
                 + getCount(Counter.SRP_BATCH_FALLBACKS) + " fallback roots");
         lines.add("Entity shader batches: " + getCount(Counter.SRP_SHADER_BATCH_DRAWS)
