@@ -49,6 +49,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
+import org.taumc.celeritas.impl.compat.trinkets.TrinketsPlayerRenderCompat;
 import org.taumc.celeritas.impl.render.entity.EntityGatherer;
 import org.taumc.celeritas.impl.render.model.SrpModelSupport;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
@@ -715,9 +716,11 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                         GpuProfiler.count(GpuProfiler.Counter.SRP_RENDER_CALLS);
                         GpuProfiler.start(GpuProfiler.Section.SRP);
                     }
+                    boolean previousWorldRender = TrinketsPlayerRenderCompat.beginWorldRender();
                     try {
                         this.renderManager.renderEntityStatic(entity, partialTicks, false);
                     } finally {
+                        TrinketsPlayerRenderCompat.endWorldRender(previousWorldRender);
                         if (profileSrp) GpuProfiler.finish(GpuProfiler.Section.SRP);
                         if (maskShadowPlayerColor) {
                             GlStateManager.colorMask(true, true, true, true);
@@ -749,6 +752,18 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         }
     }
 
+    @Redirect(method = "renderEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/entity/RenderManager;renderEntityStatic(Lnet/minecraft/entity/Entity;FZ)V"))
+    private void celeritas$renderWorldEntity(RenderManager renderManager, Entity entity, float partialTicks,
+                                            boolean hideDebugBox) {
+        boolean previous = TrinketsPlayerRenderCompat.beginWorldRender();
+        try {
+            renderManager.renderEntityStatic(entity, partialTicks, hideDebugBox);
+        } finally {
+            TrinketsPlayerRenderCompat.endWorldRender(previous);
+        }
+    }
+
     @Redirect(method = "renderEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/RenderManager;renderMultipass(Lnet/minecraft/entity/Entity;F)V"))
     private void celeritas$renderMultipassEntityWithShaderBridge(RenderManager renderManager, Entity entity, float partialTicks) {
         VintageIrisRenderingPipeline irisEntityPipeline = this.celeritas$getVintageIrisPipeline();
@@ -762,6 +777,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 : GpuProfiler.Section.ENTITIES;
         GpuProfiler.start(gpuSection);
 
+        boolean previousWorldRender = TrinketsPlayerRenderCompat.beginWorldRender();
         try {
             if (irisEntityRendering) {
                 int shaderEntityId = this.celeritas$getEntityShaderId(entity);
@@ -778,6 +794,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             celeritas$recordEntityDraw(entity, shadowPass);
             renderManager.renderMultipass(entity, partialTicks);
         } finally {
+            TrinketsPlayerRenderCompat.endWorldRender(previousWorldRender);
             if (irisEntityRendering) {
                 CapturedRenderingState.INSTANCE.setCurrentEntity(0);
                 CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);

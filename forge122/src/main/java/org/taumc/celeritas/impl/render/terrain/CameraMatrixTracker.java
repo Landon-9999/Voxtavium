@@ -1,25 +1,22 @@
 package org.taumc.celeritas.impl.render.terrain;
 
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.fml.common.Loader;
 import org.joml.Matrix4f;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
+import org.joml.Matrix4fStack;
 import org.taumc.celeritas.CeleritasVintage;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 
 public final class CameraMatrixTracker {
-    private static final boolean MOBENDS_LOADED = Loader.isModLoaded("mobends");
     private static final int MODELVIEW_MODE = 5888;
     private static final int PROJECTION_MODE = 5889;
     private static final int MODELVIEW_MATRIX = 2982;
     private static final int PROJECTION_MATRIX = 2983;
-    private static final Matrix4f MODELVIEW = new Matrix4f();
-    private static final Matrix4f PROJECTION = new Matrix4f();
+    private static final Matrix4fStack MODELVIEW = new Matrix4fStack(32);
+    private static final Matrix4fStack PROJECTION = new Matrix4fStack(2);
+    private static final Matrix4f MULTIPLIER = new Matrix4f();
     private static final float[] MATRIX_VALUES = new float[16];
-    private static final FloatBuffer MODELVIEW_READBACK = BufferUtils.createFloatBuffer(16);
     private static int matrixMode = MODELVIEW_MODE;
     private static boolean capturing;
     private static boolean valid;
@@ -37,25 +34,14 @@ public final class CameraMatrixTracker {
         matrixMode = MODELVIEW_MODE;
 
         if (capturing) {
-            MODELVIEW.identity();
-            PROJECTION.identity();
+            MODELVIEW.clear();
+            PROJECTION.clear();
         }
     }
 
     public static void endCapture() {
         valid = capturing && modelViewReady && projectionReady;
         capturing = false;
-    }
-
-    public static void synchronizeModelView() {
-        if (!capturing || !MOBENDS_LOADED) {
-            return;
-        }
-
-        MODELVIEW_READBACK.clear();
-        GL11.glGetFloatv(MODELVIEW_MATRIX, MODELVIEW_READBACK);
-        MODELVIEW.set(MODELVIEW_READBACK);
-        modelViewReady = true;
     }
 
     public static void matrixMode(int mode) {
@@ -68,6 +54,49 @@ public final class CameraMatrixTracker {
         Matrix4f matrix = currentMatrix();
         if (matrix != null) {
             matrix.identity();
+            markCurrentReady();
+        }
+    }
+
+    public static void pushMatrix() {
+        Matrix4fStack matrix = currentMatrix();
+        if (matrix == null) {
+            return;
+        }
+        if (matrixMode == MODELVIEW_MODE ? !modelViewReady : !projectionReady) {
+            capturing = false;
+            return;
+        }
+        try {
+            matrix.pushMatrix();
+        } catch (IllegalStateException exception) {
+            capturing = false;
+        }
+    }
+
+    public static void popMatrix() {
+        Matrix4fStack matrix = currentMatrix();
+        if (matrix != null) {
+            try {
+                matrix.popMatrix();
+            } catch (IllegalStateException exception) {
+                capturing = false;
+            }
+        }
+    }
+
+    public static void multMatrix(FloatBuffer values) {
+        Matrix4f matrix = currentMatrix();
+        if (matrix != null) {
+            matrix.mul(MULTIPLIER.set(values));
+            markCurrentReady();
+        }
+    }
+
+    public static void ortho(double left, double right, double bottom, double top, double zNear, double zFar) {
+        Matrix4f matrix = currentMatrix();
+        if (matrix != null) {
+            matrix.ortho((float)left, (float)right, (float)bottom, (float)top, (float)zNear, (float)zFar);
             markCurrentReady();
         }
     }
@@ -96,8 +125,11 @@ public final class CameraMatrixTracker {
 
     public static void rotate(float angle, float x, float y, float z) {
         Matrix4f matrix = currentMatrix();
+        if (matrix == null) {
+            return;
+        }
         float lengthSquared = x * x + y * y + z * z;
-        if (matrix != null && lengthSquared > 0.0F) {
+        if (lengthSquared > 0.0F) {
             float inverseLength = (float)(1.0D / Math.sqrt(lengthSquared));
             matrix.rotate((float)Math.toRadians(angle), x * inverseLength, y * inverseLength, z * inverseLength);
             markCurrentReady();
@@ -152,7 +184,7 @@ public final class CameraMatrixTracker {
         return valid && CeleritasVintage.options().advanced.useCpuCameraMatrices;
     }
 
-    private static Matrix4f currentMatrix() {
+    private static Matrix4fStack currentMatrix() {
         if (!capturing) {
             return null;
         }

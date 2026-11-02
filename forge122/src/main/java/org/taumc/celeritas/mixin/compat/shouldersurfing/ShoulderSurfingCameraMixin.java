@@ -24,22 +24,6 @@ public abstract class ShoulderSurfingCameraMixin {
     @Unique
     private boolean celeritas$transparentPlayerDepthMask;
 
-    @Redirect(method = "offsetCamera", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/GlStateManager;translate(DDD)V", remap = true),
-            remap = false, require = 0)
-    private void celeritas$trackShoulderTranslation(double x, double y, double z) {
-        GlStateManager.translate(x, y, z);
-        CameraMatrixTracker.translate((float)x, (float)y, (float)z);
-    }
-
-    @Redirect(method = "offsetCamera", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/GlStateManager;translate(FFF)V", remap = true),
-            remap = false, require = 0)
-    private void celeritas$trackVanillaTranslation(float x, float y, float z) {
-        GlStateManager.translate(x, y, z);
-        CameraMatrixTracker.translate(x, y, z);
-    }
-
     @Redirect(method = "project2D", at = @At(value = "INVOKE",
             target = "Lorg/lwjgl/opengl/GL11;glGetFloat(ILjava/nio/FloatBuffer;)V"),
             remap = false)

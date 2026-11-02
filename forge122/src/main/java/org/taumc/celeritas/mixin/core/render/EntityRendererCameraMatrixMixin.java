@@ -2,7 +2,6 @@ package org.taumc.celeritas.mixin.core.render;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.EntityRenderer;
-import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraftforge.fml.common.Loader;
@@ -38,13 +37,6 @@ public abstract class EntityRendererCameraMatrixMixin {
         CameraMatrixTracker.endCapture();
     }
 
-    @Inject(method = "orientCamera", at = @At(value = "INVOKE",
-            target = "Lnet/minecraftforge/fml/common/eventhandler/EventBus;post(Lnet/minecraftforge/fml/common/eventhandler/Event;)Z",
-            shift = At.Shift.AFTER, remap = false))
-    private void celeritas$captureCameraEventTransform(float partialTicks, CallbackInfo ci) {
-        CameraMatrixTracker.synchronizeModelView();
-    }
-
     @Inject(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/ActiveRenderInfo;updateRenderInfo(Lnet/minecraft/entity/Entity;Z)V",
             shift = At.Shift.AFTER))
@@ -63,24 +55,6 @@ public abstract class EntityRendererCameraMatrixMixin {
     }
 
     @Redirect(
-            method = "setupCameraTransform(FI)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;matrixMode(I)V")
-    )
-    private void celeritas$trackMatrixMode(int mode) {
-        GlStateManager.matrixMode(mode);
-        CameraMatrixTracker.matrixMode(mode);
-    }
-
-    @Redirect(
-            method = "setupCameraTransform(FI)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;loadIdentity()V")
-    )
-    private void celeritas$trackLoadIdentity() {
-        GlStateManager.loadIdentity();
-        CameraMatrixTracker.loadIdentity();
-    }
-
-    @Redirect(
             method = {
                     "setupCameraTransform(FI)V",
                     "renderHand(FI)V",
@@ -95,50 +69,5 @@ public abstract class EntityRendererCameraMatrixMixin {
                         && shaders.isShaderPackInUse() && !shaders.isRenderingShadowPass());
         Project.gluPerspective(fovY, aspect, zNear, zFar);
         CameraMatrixTracker.perspective(fovY, aspect, zNear, zFar);
-    }
-
-    @Redirect(
-            method = {
-                    "setupCameraTransform(FI)V",
-                    "applyBobbing(F)V",
-                    "orientCamera(F)V"
-            },
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;translate(FFF)V")
-    )
-    private void celeritas$trackTranslation(float x, float y, float z) {
-        GlStateManager.translate(x, y, z);
-        CameraMatrixTracker.translate(x, y, z);
-    }
-
-    @Redirect(
-            method = {
-                    "setupCameraTransform(FI)V",
-                    "hurtCameraEffect(F)V",
-                    "applyBobbing(F)V",
-                    "orientCamera(F)V"
-            },
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;rotate(FFFF)V")
-    )
-    private void celeritas$trackRotation(float angle, float x, float y, float z) {
-        GlStateManager.rotate(angle, x, y, z);
-        CameraMatrixTracker.rotate(angle, x, y, z);
-    }
-
-    @Redirect(
-            method = "setupCameraTransform(FI)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;scale(FFF)V")
-    )
-    private void celeritas$trackScale(float x, float y, float z) {
-        GlStateManager.scale(x, y, z);
-        CameraMatrixTracker.scale(x, y, z);
-    }
-
-    @Redirect(
-            method = "setupCameraTransform(FI)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;scale(DDD)V")
-    )
-    private void celeritas$trackScale(double x, double y, double z) {
-        GlStateManager.scale(x, y, z);
-        CameraMatrixTracker.scale((float)x, (float)y, (float)z);
     }
 }
