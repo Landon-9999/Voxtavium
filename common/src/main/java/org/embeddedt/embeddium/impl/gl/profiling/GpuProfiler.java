@@ -303,20 +303,18 @@ public final class GpuProfiler {
         }
         lines.add("Entity state batching: resets " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_RESETS)
                 + ", same-renderer hits " + getCount(Counter.ENTITY_RENDER_STATE_BATCH_HITS));
-        lines.add("SRP batches: " + formatTime(Section.SRP) + " ms/frame, "
-                + getCount(Counter.SRP_RENDER_CALLS) + " camera renders, "
-                + getCount(Counter.SRP_BATCH_DRAWS) + " GPU batches, "
+        lines.add("Entity model batches: " + getCount(Counter.SRP_BATCH_DRAWS) + " GPU batches, "
                 + getCount(Counter.SRP_BATCH_FALLBACKS) + " fallback roots");
-        lines.add("SRP shader batches: " + getCount(Counter.SRP_SHADER_BATCH_DRAWS)
+        lines.add("Entity shader batches: " + getCount(Counter.SRP_SHADER_BATCH_DRAWS)
                 + ", streamed vertices " + getCount(Counter.SRP_SHADER_BATCH_VERTICES));
-        lines.add("SRP cache: " + getCount(Counter.SRP_CACHE_BUILDS) + " builds, "
+        lines.add("Entity model cache: " + getCount(Counter.SRP_CACHE_BUILDS) + " builds, "
                 + getCount(Counter.SRP_SHARED_MESH_HITS) + " shared meshes, "
                 + getCount(Counter.SRP_POSE_CACHE_HITS) + " unchanged poses");
-        lines.add("SRP bytes/frame: " + getCount(Counter.SRP_GEOMETRY_BYTES) + " geometry, "
+        lines.add("Entity model bytes/frame: " + getCount(Counter.SRP_GEOMETRY_BYTES) + " geometry, "
                 + getCount(Counter.SRP_POSE_BYTES) + " pose parameters");
-        addTopLine(lines, "SRP fallback reasons", Counter.SRP_BATCH_FALLBACKS);
-        addTopLine(lines, "SRP batch models", Counter.SRP_BATCH_DRAWS);
-        lines.add("SRP uploads: " + getCount(Counter.SRP_PERSISTENT_UPLOADS)
+        addTopLine(lines, "Entity fallback reasons", Counter.SRP_BATCH_FALLBACKS);
+        addTopLine(lines, "Entity batch models", Counter.SRP_BATCH_DRAWS);
+        lines.add("Entity pose uploads: " + getCount(Counter.SRP_PERSISTENT_UPLOADS)
                 + " persistent, " + getCount(Counter.SRP_LEGACY_UPLOADS) + " legacy");
         addTopLine(lines, "Top entities", Counter.ENTITIES);
         addTopLine(lines, "Top shadow entities", Counter.SHADOW_ENTITIES);
