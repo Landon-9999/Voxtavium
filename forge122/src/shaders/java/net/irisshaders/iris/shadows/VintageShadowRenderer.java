@@ -109,7 +109,8 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         this.terrainFrustumHolder.getFrustum().prepare(camera.x, camera.y, camera.z);
         Viewport normalViewport = renderer.getLastViewport();
         boolean renderChunksMany = client.renderChunksMany;
-        boolean separatePlayerCulling = CeleritasVintage.options().advanced.useSeparateShaderTerrainCulling;
+        boolean separatePlayerCulling = CeleritasVintage.options().advanced.useSeparateShaderTerrainCulling
+                || CeleritasVintage.options().advanced.useAggressiveShadowCasterCulling;
         int normalVisibleSections = renderer.getVisibleChunkCount();
         int renderListFrame = ++this.renderListFrames;
         ACTIVE = true;

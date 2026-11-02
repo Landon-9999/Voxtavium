@@ -27,8 +27,20 @@ public class ReversedAdvancedShadowCullingFrustum extends AdvancedShadowCullingF
 
 	@Override
 	public boolean supportsOcclusionSearch() {
-		return false;
+		return true;
 	}
+
+    @Override
+    public boolean hasRequiredCoverage() {
+        return true;
+    }
+
+    @Override
+    public boolean isRequiredCoverage(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        return boxCuller != null
+                && !boxCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ)
+                && (distanceCuller == null || !distanceCuller.isCulledSodium(minX, minY, minZ, maxX, maxY, maxZ));
+    }
 
 	@Override
 	public void prepare(double cameraX, double cameraY, double cameraZ) {

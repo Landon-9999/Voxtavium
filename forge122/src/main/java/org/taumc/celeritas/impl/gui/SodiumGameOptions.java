@@ -284,6 +284,7 @@ public class SodiumGameOptions {
         public boolean useSoftShaderTerrainReload = true;
         public boolean useShaderPackZipCache = true;
         public boolean useSeparateShaderTerrainCulling = false;
+        public boolean useAggressiveShadowCasterCulling = false;
         public boolean useShaderBlockEntityPrograms = true;
         public boolean useShaderTickUniforms = true;
         public boolean useShaderEntitySkylight = true;

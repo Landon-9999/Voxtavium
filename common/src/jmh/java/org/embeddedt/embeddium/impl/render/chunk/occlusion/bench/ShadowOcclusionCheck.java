@@ -7,6 +7,8 @@ import org.embeddedt.embeddium.impl.render.chunk.lists.SectionGraph;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.VisibilityEncoding;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
+import org.embeddedt.embeddium.impl.render.viewport.frustum.Frustum;
+import org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowSearchFrustum;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -27,6 +29,9 @@ public final class ShadowOcclusionCheck {
                         check(mode, cameraOptimized, axis, sign);
                         cases += 3;
                     }
+                }
+                for (int sign : new int[]{-1, 1}) {
+                    cases += checkRequiredCoverage(mode, cameraOptimized, sign);
                 }
             }
         }
@@ -141,6 +146,114 @@ public final class ShadowOcclusionCheck {
                     section.delete();
                 }
             }
+        }
+    }
+
+    private static int checkRequiredCoverage(AsyncOcclusionMode mode, boolean cameraOptimized, int sign) {
+        var graph = new SectionGraph(0, 16, mode, true);
+        var camera = new RenderListManager(graph, false, mode, cameraOptimized, null);
+        var shadow = new RenderListManager(graph, true, mode, true, null);
+        int[][] coordinates = {
+                {0, 8, 0},
+                {sign, 8, 0},
+                {2 * sign, 8, 0},
+                {3 * sign, 8, 0},
+                {4 * sign, 8, 0},
+                {3 * sign, 11, 0},
+                {4 * sign, 11, 0},
+                {-sign, 8, 0},
+                {3 * sign, 9, 0},
+                {3 * sign, 10, 0}
+        };
+        var sections = new RenderSection[coordinates.length];
+        int cases = 0;
+        try {
+            for (int i = 0; i < coordinates.length; i++) {
+                int x = coordinates[i][0];
+                int y = coordinates[i][1];
+                int z = coordinates[i][2];
+                var region = BenchPlatform.regionManager().createForChunk(x, y, z);
+                var section = new RenderSection(region, x, y, z);
+                section.setInfo(new BenchSectionData(i == 2 ? VisibilityEncoding.NULL
+                        : VisibilityEncoding.EVERYTHING, x, y, z, true));
+                graph.attachRenderSection(section);
+                sections[i] = section;
+            }
+            int regions = BenchPlatform.regionManager().getRegionIdsLength();
+            var position = new Vector3d(8.5, 136.5, 8.5);
+            var cameraViewport = new Viewport((minX, minY, minZ, maxX, maxY, maxZ) ->
+                    minX <= 0 && maxX >= 0 && minY <= 0 && maxY >= 0 && minZ <= 0 && maxZ >= 0,
+                    position);
+            camera.startGraphUpdate(cameraViewport, regions, 96, true, -1, null, 32);
+            camera.finishPreviousGraphUpdate();
+            for (float requiredMax : new float[]{40, 24, 40}) {
+                var shadowViewport = new Viewport(new RequiredCoverageFrustum(sign, requiredMax), position);
+                for (boolean optimized : new boolean[]{true, false, true}) {
+                    shadow.startShadowGraphUpdate(shadowViewport, regions, 96,
+                            optimized ? new Vector3f(sign, 0, 0) : null, 32);
+                    shadow.finishPreviousGraphUpdate();
+                    expectStatistics(shadow, optimized, !optimized ? coordinates.length : requiredMax == 40 ? 7 : 3);
+                    for (int i = 0; i < coordinates.length; i++) {
+                        int x = coordinates[i][0];
+                        int y = coordinates[i][1];
+                        int z = coordinates[i][2];
+                        boolean expected = !optimized || i < 3 || requiredMax == 40 && (i == 3 || i == 5 || i >= 8);
+                        expectSubmission(shadow, x, y, z, expected);
+                        expectSubmission(camera, x, y, z, i == 0);
+                    }
+                    cases++;
+                }
+            }
+        } finally {
+            camera.destroy();
+            shadow.destroy();
+            graph.destroy();
+            for (var section : sections) {
+                if (section != null) {
+                    section.delete();
+                }
+            }
+        }
+        return cases;
+    }
+
+    private record RequiredCoverageFrustum(int sign, float requiredMax) implements Frustum, ShadowSearchFrustum {
+        @Override
+        public boolean testAab(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+            return true;
+        }
+
+        @Override
+        public boolean supportsOcclusionSearch() {
+            return true;
+        }
+
+        @Override
+        public boolean hasRequiredCoverage() {
+            return true;
+        }
+
+        @Override
+        public boolean isRequiredCoverage(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+            float alongMin = this.sign > 0 ? minX : -maxX;
+            float alongMax = this.sign > 0 ? maxX : -minX;
+            return alongMax >= -4 && alongMin <= this.requiredMax
+                    && maxY >= -8 && minY <= 56 && maxZ >= -8 && minZ <= 8;
+        }
+
+        @Override
+        public float shadowLightX() {
+            return this.sign;
+        }
+
+        @Override
+        public float shadowLightY() {
+            return 0;
+        }
+
+        @Override
+        public float shadowLightZ() {
+            return 0;
         }
     }
 

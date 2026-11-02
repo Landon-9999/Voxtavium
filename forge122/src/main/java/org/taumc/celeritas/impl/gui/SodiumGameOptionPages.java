@@ -706,6 +706,16 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.useSeparateShaderTerrainCulling)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.AGGRESSIVE_SHADOW_CASTER_CULLING)
+                        .setName(ComponentUtil.translatable("celeritas.options.aggressive_shadow_caster_culling.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.aggressive_shadow_caster_culling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.VARIES)
+                        .setBinding((opts, value) -> opts.advanced.useAggressiveShadowCasterCulling = value,
+                                opts -> opts.advanced.useAggressiveShadowCasterCulling)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
                 .build());
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.RESOURCE_PACK_COMPATIBILITY)

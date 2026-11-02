@@ -5,6 +5,7 @@ import org.embeddedt.embeddium.impl.render.chunk.PackedSectionMetadata;
 import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
+import org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowSearchFrustum;
 
 import java.util.Arrays;
 
@@ -94,6 +95,50 @@ final class ShadowOcclusionCuller {
 
         int tail = this.seed(frameStamp);
         this.process(visitor, viewport, searchDistance, towardLight, refinementMask, frameStamp, tail);
+        if (viewport.getFrustum() instanceof ShadowSearchFrustum frustum && frustum.hasRequiredCoverage()) {
+            this.includeRequiredCoverage(visitor, viewport, searchDistance, frustum, frameStamp);
+        }
+    }
+
+    private void includeRequiredCoverage(OcclusionCuller.Visitor visitor, Viewport viewport, float searchDistance,
+                                         ShadowSearchFrustum frustum, long frameStamp) {
+        final long[] visitState = this.lattice.shadowVisitState;
+        final var sections = this.lattice.latticeSection;
+        final CameraTransform transform = viewport.getTransform();
+
+        for (int idx = 0; idx < sections.length; idx++) {
+            var section = sections[idx];
+            if (section == null || visitState[idx] >= frameStamp) {
+                continue;
+            }
+
+            int x = section.getChunkX();
+            int y = section.getChunkY();
+            int z = section.getChunkZ();
+            float cx = ((x << 4) + 8 - transform.intX) - transform.fracX;
+            float cy = ((y << 4) + 8 - transform.intY) - transform.fracY;
+            float cz = ((z << 4) + 8 - transform.intZ) - transform.fracZ;
+            float radius = 9.125f;
+            if (!frustum.isRequiredCoverage(cx - radius, cy - radius, cz - radius,
+                    cx + radius, cy + radius, cz + radius)) {
+                continue;
+            }
+
+            int regionId = this.lattice.regionOfCell[idx];
+            int classification = this.regionCullCache.classify(regionId,
+                    regionOrigin(x, RenderRegion.REGION_WIDTH_SH, RenderRegion.REGION_BLOCK_WIDTH),
+                    regionOrigin(y, RenderRegion.REGION_HEIGHT_SH, RenderRegion.REGION_BLOCK_HEIGHT),
+                    regionOrigin(z, RenderRegion.REGION_LENGTH_SH, RenderRegion.REGION_BLOCK_LENGTH));
+            if (classification == RegionCullCache.OUTSIDE
+                    || (classification != RegionCullCache.FULLY_INSIDE
+                    && !isVisibleInPartialRegion(classification, viewport, transform, x, y, z, searchDistance))) {
+                continue;
+            }
+
+            visitState[idx] = frameStamp | REPORTED_BIT | SectionLattice.ACCEPTED_BIT;
+            visitor.visit(idx, regionId, LocalSectionIndex.pack(x, y, z),
+                    PackedSectionMetadata.toCompactMeta(this.lattice.sectionMeta[idx]), true);
+        }
     }
 
     /**
