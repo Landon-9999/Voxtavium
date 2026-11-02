@@ -40,6 +40,7 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
                 || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityLayerShaderMixin")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityLayerLightmapShaderMixin")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityEyesFogShaderMixin")
+                || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.LayerCustomHeadMixin")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.shaders.MixinParticleItemPickup_Shaders")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.shaders.MixinGlStateManager_BlendOverride");
     }
