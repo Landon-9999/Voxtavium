@@ -10,6 +10,7 @@ import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.client.renderer.GlStateManager;
@@ -20,6 +21,7 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockRenderLayer;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
@@ -28,6 +30,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.cloud.CloudGeometryRenderer;
 import org.taumc.celeritas.impl.render.sky.SmoothSkyRenderer;
 import org.taumc.celeritas.impl.render.sky.ShaderCloudRendering;
+import org.taumc.celeritas.impl.render.sky.custom.CustomSkyRenderer;
 import net.minecraftforge.fml.common.Loader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -63,6 +66,7 @@ public class MixinRenderGlobal_Shaders {
 
     @Inject(method = "renderSky(FI)V", at = @At("HEAD"))
     private void celeritas$beginSkyShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
+        CustomSkyRenderer.beginFrame(Minecraft.getMinecraft().world, partialTicks);
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         this.celeritas$skyShaderBridgeActive = pipeline instanceof VintageIrisRenderingPipeline
                 && ((VintageIrisRenderingPipeline) pipeline).beginVintageSkyRendering();
@@ -183,9 +187,50 @@ public class MixinRenderGlobal_Shaders {
             shift = At.Shift.AFTER))
     private void celeritas$beginTexturedSkyShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
-        if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
-            pipeline.beginVintageSkyTexturedRendering(WorldRenderingPhase.SKY);
+        boolean shaderSky = this.celeritas$skyShaderBridgeActive && pipeline != null;
+        boolean customSky = CustomSkyRenderer.hasLayers();
+        if (shaderSky) {
+            pipeline.beginVintageSkyTexturedRendering(customSky
+                    ? WorldRenderingPhase.CUSTOM_SKY : WorldRenderingPhase.SKY);
         }
+        if (customSky) {
+            try {
+                CustomSkyRenderer.render(false);
+            } finally {
+                if (shaderSky) pipeline.setVintageSkyPhase(WorldRenderingPhase.SKY);
+            }
+        }
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;renderSkyEnd()V", shift = At.Shift.AFTER))
+    private void celeritas$renderCustomEndSky(float partialTicks, int pass, CallbackInfo ci) {
+        if (!CustomSkyRenderer.hasLayers()) return;
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        boolean shaderSky = this.celeritas$skyShaderBridgeActive && pipeline != null;
+        if (shaderSky) pipeline.beginVintageSkyTexturedRendering(WorldRenderingPhase.CUSTOM_SKY);
+        try {
+            CustomSkyRenderer.render(true);
+        } finally {
+            if (shaderSky) pipeline.setVintageSkyPhase(WorldRenderingPhase.SKY);
+        }
+    }
+
+    @Inject(method = "setWorldAndLoadRenderers", at = @At("HEAD"))
+    private void celeritas$clearCustomSky(WorldClient world, CallbackInfo ci) {
+        CustomSkyRenderer.clear();
+    }
+
+    @ModifyExpressionValue(method = "renderSky(FI)V", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;SUN_TEXTURES:Lnet/minecraft/util/ResourceLocation;"))
+    private ResourceLocation celeritas$customSunTexture(ResourceLocation original) {
+        return CustomSkyRenderer.celestialTexture(original, false);
+    }
+
+    @ModifyExpressionValue(method = "renderSky(FI)V", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;MOON_PHASES_TEXTURES:Lnet/minecraft/util/ResourceLocation;"))
+    private ResourceLocation celeritas$customMoonTexture(ResourceLocation original) {
+        return CustomSkyRenderer.celestialTexture(original, true);
     }
 
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
@@ -229,7 +274,7 @@ public class MixinRenderGlobal_Shaders {
     private void celeritas$renderSunFromPackDirective(Tessellator tessellator) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         if (pipeline == null || pipeline.shouldRenderSun()) {
-            tessellator.draw();
+            CustomSkyRenderer.drawCelestial(tessellator, false);
         } else {
             this.celeritas$discardTessellator(tessellator);
         }
@@ -244,7 +289,7 @@ public class MixinRenderGlobal_Shaders {
     private void celeritas$renderMoonFromPackDirective(Tessellator tessellator) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         if (pipeline == null || pipeline.shouldRenderMoon()) {
-            tessellator.draw();
+            CustomSkyRenderer.drawCelestial(tessellator, true);
         } else {
             this.celeritas$discardTessellator(tessellator);
         }

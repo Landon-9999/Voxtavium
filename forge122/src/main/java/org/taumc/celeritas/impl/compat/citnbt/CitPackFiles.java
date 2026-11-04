@@ -15,6 +15,7 @@ public final class CitPackFiles {
     }
 
     public static Set<String> scan(File file, boolean flattened) throws IOException {
+        if (file == null) return Set.of();
         Set<String> result = new TreeSet<>();
         if (file.isDirectory()) {
             Path root = flattened ? file.toPath() : file.toPath().resolve("assets");
