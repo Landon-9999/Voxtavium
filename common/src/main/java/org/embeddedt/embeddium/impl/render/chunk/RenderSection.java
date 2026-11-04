@@ -206,6 +206,19 @@ public class RenderSection extends AbstractSection {
         this.writeMetadata(PackedSectionMetadata.withBuildInFlight(this.packedMetadata, token != null));
     }
 
+    public void onBuildSubmitted(int sequence, @Nullable CancellationToken token, boolean sort) {
+        this.setBuildCancellationToken(token);
+        if (!sort) this.setNeedsDynamicTranslucencySorting(false);
+        this.lastSubmittedFrame = sequence;
+        this.setPendingUpdate(null);
+    }
+
+    public boolean onBuildFinished(int sequence) {
+        if (sequence < this.lastSubmittedFrame) return false;
+        this.setBuildCancellationToken(null);
+        return this.getPendingUpdate() != null;
+    }
+
     public @Nullable ChunkUpdateType getPendingUpdate() {
         return PackedSectionMetadata.getPendingUpdate(this.packedMetadata);
     }
@@ -241,9 +254,5 @@ public class RenderSection extends AbstractSection {
 
     public int getLastSubmittedFrame() {
         return this.lastSubmittedFrame;
-    }
-
-    public void setLastSubmittedFrame(int lastSubmittedFrame) {
-        this.lastSubmittedFrame = lastSubmittedFrame;
     }
 }

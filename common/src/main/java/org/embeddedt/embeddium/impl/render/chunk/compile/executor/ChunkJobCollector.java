@@ -15,6 +15,7 @@ public class ChunkJobCollector {
     private final List<ChunkJob> submitted = new ArrayList<>();
 
     private final int budget;
+    private int immediateResults;
 
     public ChunkJobCollector(int budget, Consumer<ChunkJobResult<? extends ChunkTaskOutput>> collector) {
         this.budget = budget;
@@ -22,9 +23,10 @@ public class ChunkJobCollector {
     }
 
     public void onJobFinished(@Nullable ChunkJobResult<? extends ChunkTaskOutput> result) {
-        this.semaphore.release(1);
-        if (result != null) {
-            this.collector.accept(result);
+        try {
+            if (result != null) this.collector.accept(result);
+        } finally {
+            this.semaphore.release(1);
         }
     }
 
@@ -66,7 +68,12 @@ public class ChunkJobCollector {
         this.submitted.add(job);
     }
 
+    public void addImmediateResult(ChunkJobResult<? extends ChunkTaskOutput> result) {
+        this.immediateResults++;
+        this.collector.accept(result);
+    }
+
     public boolean canOffer() {
-        return (this.budget - this.submitted.size()) > 0;
+        return (this.budget - this.submitted.size() - this.immediateResults) > 0;
     }
 }

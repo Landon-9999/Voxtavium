@@ -11,13 +11,15 @@ public class ChunkJobTyped<TASK extends ChunkBuilderTask<OUTPUT>, OUTPUT>
 {
     private final TASK task;
     private final Consumer<@Nullable ChunkJobResult<OUTPUT>> consumer;
+    private final ChunkBuilder owner;
 
     private volatile boolean cancelled;
     private volatile boolean started;
 
-    ChunkJobTyped(TASK task, Consumer<@Nullable ChunkJobResult<OUTPUT>> consumer) {
+    ChunkJobTyped(TASK task, Consumer<@Nullable ChunkJobResult<OUTPUT>> consumer, ChunkBuilder owner) {
         this.task = task;
         this.consumer = consumer;
+        this.owner = owner;
     }
 
     @Override
@@ -56,6 +58,8 @@ public class ChunkJobTyped<TASK extends ChunkBuilderTask<OUTPUT>, OUTPUT>
             this.consumer.accept(result);
         } catch (Throwable throwable) {
             throw new RuntimeException("Exception while consuming result", throwable);
+        } finally {
+            if (!(result instanceof ChunkJobResult.Success<?>)) this.owner.releaseJob();
         }
     }
 

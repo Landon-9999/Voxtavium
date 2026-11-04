@@ -204,6 +204,7 @@ public class CeleritasWorldRenderer {
         this.renderSectionManager.runAsyncTasks();
 
         profiler.endStartSection("chunk_update");
+        this.renderSectionManager.updateCameraPosition(viewport);
 
         this.renderSectionManager.updateChunks(updateChunksImmediately);
 

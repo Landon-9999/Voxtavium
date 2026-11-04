@@ -41,7 +41,7 @@ import java.lang.reflect.Field;
 public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> {
     private final RenderSection render;
     private final int buildTime;
-    private final Vector3d camera;
+    private final double cameraX, cameraY, cameraZ;
     private final ChunkRenderContext renderContext;
 
     private static final MethodHandle RENDER_PASS_HANDLE;
@@ -67,7 +67,9 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
     public ChunkBuilderMeshingTask(RenderSection render, ChunkRenderContext context, int time, Vector3d camera) {
         this.render = render;
         this.buildTime = time;
-        this.camera = camera;
+        this.cameraX = camera.x;
+        this.cameraY = camera.y;
+        this.cameraZ = camera.z;
         this.renderContext = context;
     }
 
@@ -157,7 +159,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         }
 
 
-        Reference2ReferenceMap<TerrainRenderPass, BuiltSectionMeshParts> meshes = BuiltSectionMeshParts.groupFromBuildBuffers(buffers,(float)camera.x - minX, (float)camera.y - minY, (float)camera.z - minZ);
+        Reference2ReferenceMap<TerrainRenderPass, BuiltSectionMeshParts> meshes = BuiltSectionMeshParts.groupFromBuildBuffers(buffers, (float) this.cameraX - minX, (float) this.cameraY - minY, (float) this.cameraZ - minZ);
 
         if (!meshes.isEmpty()) {
             renderData.hasBlockGeometry = true;

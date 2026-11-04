@@ -1,9 +1,7 @@
 package org.embeddedt.embeddium.impl.render.chunk.lists;
 
 import org.embeddedt.embeddium.impl.render.chunk.ChunkUpdateType;
-import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
 
-import java.util.ArrayDeque;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -12,9 +10,15 @@ import java.util.Map;
  * @param byUpdateType a map from update type to the appropriate list of sections
  * @param hasAdditionalUpdates whether there were additional updates not queued for efficiency reasons
  */
-public record ChunkRebuildLists(Map<ChunkUpdateType, ArrayDeque<RenderSection>> byUpdateType, boolean hasAdditionalUpdates, Map<ChunkUpdateType, Integer> queueOverflowCounts) {
+public record ChunkRebuildLists(Map<ChunkUpdateType, ChunkRebuildQueue> byUpdateType, boolean hasAdditionalUpdates, Map<ChunkUpdateType, Integer> queueOverflowCounts) {
     public int getUpdateCount(ChunkUpdateType type) {
         return byUpdateType.get(type).size() + queueOverflowCounts.getOrDefault(type, 0);
+    }
+
+    public void prioritize(double cameraX, double cameraY, double cameraZ) {
+        for (var type : ChunkUpdateType.VALUES) {
+            this.byUpdateType.get(type).prioritize(cameraX, cameraY, cameraZ);
+        }
     }
 
     public boolean isEmpty() {
@@ -30,10 +34,10 @@ public record ChunkRebuildLists(Map<ChunkUpdateType, ArrayDeque<RenderSection>> 
     }
 
     public static ChunkRebuildLists empty() {
-        Map<ChunkUpdateType, ArrayDeque<RenderSection>> rebuildLists = new EnumMap<>(ChunkUpdateType.class);
+        Map<ChunkUpdateType, ChunkRebuildQueue> rebuildLists = new EnumMap<>(ChunkUpdateType.class);
 
         for (var type : ChunkUpdateType.values()) {
-            rebuildLists.put(type, new ArrayDeque<>());
+            rebuildLists.put(type, new ChunkRebuildQueue());
         }
 
         return new ChunkRebuildLists(rebuildLists, false, new EnumMap<>(ChunkUpdateType.class));

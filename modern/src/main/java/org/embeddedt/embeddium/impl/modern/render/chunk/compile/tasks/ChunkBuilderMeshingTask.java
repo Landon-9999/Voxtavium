@@ -68,14 +68,16 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
     private final ChunkRenderContext renderContext;
 
     private final int buildTime;
-    private final Vector3d camera;
+    private final double cameraX, cameraY, cameraZ;
 
 
     public ChunkBuilderMeshingTask(RenderSection render, ChunkRenderContext renderContext, int time, Vector3d camera) {
         this.render = render;
         this.renderContext = renderContext;
         this.buildTime = time;
-        this.camera = camera;
+        this.cameraX = camera.x;
+        this.cameraY = camera.y;
+        this.cameraZ = camera.z;
     }
 
     @Override
@@ -252,7 +254,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
             throw fillCrashInfo(CrashReport.forThrowable(ex, "Encountered exception while building chunk meshes"), slice, blockPos);
         }
 
-        Reference2ReferenceMap<TerrainRenderPass, BuiltSectionMeshParts> meshes = BuiltSectionMeshParts.groupFromBuildBuffers(buffers,(float)camera.x - minX, (float)camera.y - minY, (float)camera.z - minZ);
+        Reference2ReferenceMap<TerrainRenderPass, BuiltSectionMeshParts> meshes = BuiltSectionMeshParts.groupFromBuildBuffers(buffers, (float) this.cameraX - minX, (float) this.cameraY - minY, (float) this.cameraZ - minZ);
 
         if (!meshes.isEmpty()) {
             renderData.hasBlockGeometry = true;

@@ -164,7 +164,9 @@ public class RenderListManager {
             throw new IllegalStateException("Occlusion work in progress while trying to submit next task");
         }
 
-        var visitor = new VisibleChunkCollector(this.lattice, frame, regionIdsLength, targetQueueSize);
+        var camera = viewport.getTransform();
+        var visitor = new VisibleChunkCollector(this.lattice, frame, regionIdsLength, targetQueueSize,
+                camera.x, camera.y, camera.z);
 
         Supplier<VisibleChunkCollector> occlusionTask = () -> {
             this.pendingVisibilitySnapshot = search.apply(visitor);

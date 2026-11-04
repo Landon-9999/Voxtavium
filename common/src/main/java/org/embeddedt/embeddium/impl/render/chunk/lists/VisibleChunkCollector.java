@@ -6,9 +6,7 @@ import lombok.Getter;
 import org.embeddedt.embeddium.impl.render.chunk.ChunkUpdateType;
 import org.embeddedt.embeddium.impl.render.chunk.PackedSectionMetadata;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
-import java.util.ArrayDeque;
 import java.util.EnumMap;
-import java.util.Queue;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.OcclusionCuller;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.SectionLattice;
 import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
@@ -16,13 +14,16 @@ import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 public class VisibleChunkCollector implements OcclusionCuller.Visitor {
     @Getter(AccessLevel.PACKAGE)
     private final ObjectArrayList<ChunkRenderList> sortedRenderLists;
-    private final EnumMap<ChunkUpdateType, ArrayDeque<RenderSection>> sortedRebuildLists;
+    private final EnumMap<ChunkUpdateType, ChunkRebuildQueue> sortedRebuildLists;
     private final int[] rebuildQueueOverflowCounts;
     private final ChunkRenderList[] renderListsByRegion;
 
     private final int frame;
 
     private final int targetQueueSize;
+    private final double cameraX;
+    private final double cameraY;
+    private final double cameraZ;
 
     private final SectionLattice lattice;
 
@@ -31,7 +32,8 @@ public class VisibleChunkCollector implements OcclusionCuller.Visitor {
     @Getter
     private int visibleSectionCount;
 
-    public VisibleChunkCollector(SectionLattice lattice, int frame, int regionIdsLength, int targetQueueSize) {
+    public VisibleChunkCollector(SectionLattice lattice, int frame, int regionIdsLength, int targetQueueSize,
+                                 double cameraX, double cameraY, double cameraZ) {
         this.lattice = lattice;
         this.frame = frame;
 
@@ -39,10 +41,14 @@ public class VisibleChunkCollector implements OcclusionCuller.Visitor {
         this.sortedRebuildLists = new EnumMap<>(ChunkUpdateType.class);
         this.rebuildQueueOverflowCounts = new int[ChunkUpdateType.VALUES.length];
         this.targetQueueSize = targetQueueSize;
+        this.cameraX = cameraX;
+        this.cameraY = cameraY;
+        this.cameraZ = cameraZ;
         this.renderListsByRegion = new ChunkRenderList[regionIdsLength];
 
         for (var type : ChunkUpdateType.VALUES) {
-            this.sortedRebuildLists.put(type, new ArrayDeque<>());
+            this.sortedRebuildLists.put(type, new ChunkRebuildQueue(cameraX, cameraY, cameraZ,
+                    type == ChunkUpdateType.INITIAL_BUILD));
         }
     }
 
@@ -81,15 +87,17 @@ public class VisibleChunkCollector implements OcclusionCuller.Visitor {
         }
     }
 
-    private void addToRebuildLists(RenderSection section, ChunkUpdateType type) {
-        Queue<RenderSection> queue = this.sortedRebuildLists.get(type);
+    void addToRebuildLists(RenderSection section, ChunkUpdateType type) {
+        ChunkRebuildQueue queue = this.sortedRebuildLists.get(type);
 
-        // Do not limit the queue size for rebuilds
-        if (type != ChunkUpdateType.INITIAL_BUILD || queue.size() < this.targetQueueSize) {
-            queue.add(section);
+        if (type == ChunkUpdateType.INITIAL_BUILD) {
+            if (queue.size() >= this.targetQueueSize) {
+                this.rebuildQueueOverflowCounts[type.ordinal()]++;
+                this.hasAdditionalUpdates = true;
+            }
+            queue.retainNearest(section, this.targetQueueSize);
         } else {
-            this.rebuildQueueOverflowCounts[type.ordinal()]++;
-            this.hasAdditionalUpdates = true;
+            queue.add(section);
         }
     }
 
@@ -107,6 +115,8 @@ public class VisibleChunkCollector implements OcclusionCuller.Visitor {
                 }
             }
         }
-        return new ChunkRebuildLists(this.sortedRebuildLists, this.hasAdditionalUpdates, overflowCounts);
+        var lists = new ChunkRebuildLists(this.sortedRebuildLists, this.hasAdditionalUpdates, overflowCounts);
+        lists.prioritize(this.cameraX, this.cameraY, this.cameraZ);
+        return lists;
     }
 }

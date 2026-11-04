@@ -145,7 +145,9 @@ public class ShadowOcclusionCullerBench {
 
         /** One shadow search through the real {@code VisibleChunkCollector}. */
         public VisibleChunkCollector collectShadow(Viewport shadowViewport, Vector3f light) {
-            var collector = new VisibleChunkCollector(this.lattice, this.frame, this.numRegions, TARGET_QUEUE_SIZE);
+            var camera = shadowViewport.getTransform();
+            var collector = new VisibleChunkCollector(this.lattice, this.frame, this.numRegions, TARGET_QUEUE_SIZE,
+                    camera.x, camera.y, camera.z);
             this.lattice.findShadowVisible(collector, shadowViewport, this.shadowSearchDistance, this.numRegions,
                     light, this.nextFrame());
 

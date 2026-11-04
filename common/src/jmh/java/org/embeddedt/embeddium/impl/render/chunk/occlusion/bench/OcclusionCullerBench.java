@@ -97,7 +97,9 @@ public class OcclusionCullerBench {
 
         /** One frame through the real {@code VisibleChunkCollector}. */
         public VisibleChunkCollector collect(Viewport viewport) {
-            var collector = new VisibleChunkCollector(this.lattice, this.frame, this.numRegions, TARGET_QUEUE_SIZE);
+            var camera = viewport.getTransform();
+            var collector = new VisibleChunkCollector(this.lattice, this.frame, this.numRegions, TARGET_QUEUE_SIZE,
+                    camera.x, camera.y, camera.z);
             this.search(collector, viewport);
 
             return collector;

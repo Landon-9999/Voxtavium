@@ -196,6 +196,7 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
         this.currentViewport = viewport;
 
         this.renderSectionManager.runAsyncTasks();
+        this.renderSectionManager.updateCameraPosition(viewport);
 
         this.renderSectionManager.updateChunks(updateChunksImmediately);
     }
