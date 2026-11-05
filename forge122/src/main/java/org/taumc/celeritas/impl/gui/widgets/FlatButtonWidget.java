@@ -27,6 +27,10 @@ public class FlatButtonWidget extends AbstractWidget {
         return 10;
     }
 
+    protected int getLabelWidth() {
+        return this.getStringWidth(this.label);
+    }
+
     protected boolean isHovered(int mouseX, int mouseY) {
         return this.dim.containsCursor(mouseX, mouseY);
     }
@@ -58,7 +62,7 @@ public class FlatButtonWidget extends AbstractWidget {
             if (this.leftAligned) {
                 textX = this.dim.x() + this.getLeftAlignedTextOffset();
             } else {
-                textX = this.dim.getCenterX() - this.getStringWidth(this.label) / 2;
+                textX = this.dim.getCenterX() - this.getLabelWidth() / 2;
             }
 
             this.drawLabel(drawContext, textX, this.dim.getCenterY() - 4, textColor);

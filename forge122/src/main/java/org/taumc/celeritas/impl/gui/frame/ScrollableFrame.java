@@ -8,6 +8,7 @@ import org.taumc.celeritas.impl.gui.frame.components.ScrollBarComponent;
 import org.taumc.celeritas.impl.util.Dim2i;
 
 public class ScrollableFrame extends AbstractFrame {
+    private static final int SCROLL_BAR_WIDTH = 10;
     protected final Dim2i frameOrigin;
     protected final AbstractFrame frame;
     private boolean canScrollHorizontal;
@@ -15,10 +16,12 @@ public class ScrollableFrame extends AbstractFrame {
     private Dim2i viewPortDimension = null;
     private ScrollBarComponent verticalScrollBar = null;
     private ScrollBarComponent horizontalScrollBar = null;
+    private final int scrollBarGap;
 
-    public ScrollableFrame(Dim2i dim, AbstractFrame frame, boolean renderOutline, AtomicReference<Integer> verticalScrollBarOffset, AtomicReference<Integer> horizontalScrollBarOffset) {
+    public ScrollableFrame(Dim2i dim, AbstractFrame frame, boolean renderOutline, AtomicReference<Integer> verticalScrollBarOffset, AtomicReference<Integer> horizontalScrollBarOffset, int scrollBarGap) {
         super(dim, renderOutline);
         this.frame = frame;
+        this.scrollBarGap = scrollBarGap;
         this.frameOrigin = new Dim2i(frame.dim.x(), frame.dim.y(), 0, 0);
         this.setupFrame(verticalScrollBarOffset, horizontalScrollBarOffset);
         this.buildFrame();
@@ -26,6 +29,38 @@ public class ScrollableFrame extends AbstractFrame {
 
     public static Builder createBuilder() {
         return new Builder();
+    }
+
+    public AbstractFrame getContentFrame() {
+        return this.frame;
+    }
+
+    public Dim2i getViewportDimension() {
+        return this.viewPortDimension == null ? this.dim : this.viewPortDimension;
+    }
+
+    public int getVerticalScrollOffset() {
+        return this.verticalScrollBar == null ? 0 : this.verticalScrollBar.getOffset();
+    }
+
+    public int getHorizontalScrollOffset() {
+        return this.horizontalScrollBar == null ? 0 : this.horizontalScrollBar.getOffset();
+    }
+
+    public void setVerticalScrollOffset(int offset) {
+        if (this.verticalScrollBar != null) this.verticalScrollBar.setOffset(offset);
+    }
+
+    private static Dim2i viewportDimensions(Dim2i dim, boolean horizontal, boolean vertical, int gap) {
+        int reserved = SCROLL_BAR_WIDTH + gap;
+        return new Dim2i(dim.x(), dim.y(), dim.width() - (vertical ? reserved : 0),
+                dim.height() - (horizontal ? reserved : 0));
+    }
+
+    private static Dim2i scrollBarDimensions(Dim2i viewport, boolean horizontal, int gap) {
+        return horizontal
+                ? new Dim2i(viewport.x(), viewport.getLimitY() + gap, viewport.width(), SCROLL_BAR_WIDTH)
+                : new Dim2i(viewport.getLimitX() + gap, viewport.y(), SCROLL_BAR_WIDTH, viewport.height());
     }
 
     public void setupFrame(AtomicReference<Integer> verticalScrollBarOffset, AtomicReference<Integer> horizontalScrollBarOffset) {
@@ -53,23 +88,27 @@ public class ScrollableFrame extends AbstractFrame {
             this.canScrollVertical = true;
         }
 
-        if (this.canScrollHorizontal && this.canScrollVertical) {
-            this.viewPortDimension = new Dim2i(this.dim.x(), this.dim.y(), this.dim.width() - 11, this.dim.height() - 11);
-        } else if (this.canScrollHorizontal) {
-            this.viewPortDimension = new Dim2i(this.dim.x(), this.dim.y(), this.dim.width(), this.dim.height() - 11);
-            this.frame.dim = this.frame.dim.withHeight(this.frame.dim.height() - 11); // FIXME don't mutate
-        } else if (this.canScrollVertical) {
-            this.viewPortDimension = new Dim2i(this.dim.x(), this.dim.y(), this.dim.width() - 11, this.dim.height());
-            this.frame.dim = this.frame.dim.withWidth(this.frame.dim.width() - 11); // FIXME don't mutate
+        if (this.canScrollHorizontal || this.canScrollVertical) {
+            this.viewPortDimension = viewportDimensions(this.dim, this.canScrollHorizontal, this.canScrollVertical, this.scrollBarGap);
+            int reserved = SCROLL_BAR_WIDTH + this.scrollBarGap;
+            if (!this.canScrollVertical) {
+                this.frame.dim = this.frame.dim.withHeight(this.frame.dim.height() - reserved); // FIXME don't mutate
+            } else if (!this.canScrollHorizontal) {
+                this.frame.dim = this.frame.dim.withWidth(this.frame.dim.width() - reserved); // FIXME don't mutate
+            }
         }
 
         if (this.canScrollHorizontal) {
-            this.horizontalScrollBar = new ScrollBarComponent(new Dim2i(this.viewPortDimension.x(), this.viewPortDimension.getLimitY() + 1, this.viewPortDimension.width(), 10), ScrollBarComponent.Mode.HORIZONTAL, this.frame.dim.width(), this.viewPortDimension.width(), horizontalScrollBarOffset::set);
+            this.horizontalScrollBar = new ScrollBarComponent(scrollBarDimensions(this.viewPortDimension, true, this.scrollBarGap), ScrollBarComponent.Mode.HORIZONTAL, this.frame.dim.width(), this.viewPortDimension.width(), horizontalScrollBarOffset::set);
             this.horizontalScrollBar.setOffset(horizontalScrollBarOffset.get());
+        } else {
+            horizontalScrollBarOffset.set(0);
         }
         if (this.canScrollVertical) {
-            this.verticalScrollBar = new ScrollBarComponent(new Dim2i(this.viewPortDimension.getLimitX() + 1, this.viewPortDimension.y(), 10, this.viewPortDimension.height()), ScrollBarComponent.Mode.VERTICAL, this.frame.dim.height(), this.viewPortDimension.height(), verticalScrollBarOffset::set, this.viewPortDimension);
+            this.verticalScrollBar = new ScrollBarComponent(scrollBarDimensions(this.viewPortDimension, false, this.scrollBarGap), ScrollBarComponent.Mode.VERTICAL, this.frame.dim.height(), this.viewPortDimension.height(), verticalScrollBarOffset::set, this.viewPortDimension);
             this.verticalScrollBar.setOffset(verticalScrollBarOffset.get());
+        } else {
+            verticalScrollBarOffset.set(0);
         }
     }
 
@@ -172,6 +211,7 @@ public class ScrollableFrame extends AbstractFrame {
         private AbstractFrame frame = null;
         private AtomicReference<Integer> verticalScrollBarOffset = new AtomicReference(0);
         private AtomicReference<Integer> horizontalScrollBarOffset = new AtomicReference(0);
+        private int scrollBarGap = 1;
 
         public Builder setDimension(Dim2i dim) {
             this.dim = dim;
@@ -193,13 +233,18 @@ public class ScrollableFrame extends AbstractFrame {
             return this;
         }
 
+        public Builder setScrollBarGap(int gap) {
+            this.scrollBarGap = gap;
+            return this;
+        }
+
         public Builder setFrame(AbstractFrame frame) {
             this.frame = frame;
             return this;
         }
 
         public ScrollableFrame build() {
-            return new ScrollableFrame(this.dim, this.frame, this.renderOutline, this.verticalScrollBarOffset, this.horizontalScrollBarOffset);
+            return new ScrollableFrame(this.dim, this.frame, this.renderOutline, this.verticalScrollBarOffset, this.horizontalScrollBarOffset, this.scrollBarGap);
         }
     }
 }

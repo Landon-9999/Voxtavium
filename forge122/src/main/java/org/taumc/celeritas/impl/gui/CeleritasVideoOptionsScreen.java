@@ -3,19 +3,25 @@ package org.taumc.celeritas.impl.gui;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiVideoSettings;
+import net.minecraft.client.gui.GuiConfirmOpenLink;
 import net.minecraft.util.text.ITextComponent;
 import org.lwjgl.input.Keyboard;
 import org.lwjglx.input.Mouse;
+import org.lwjglx.Sys;
+import org.taumc.celeritas.CeleritasVintage;
 import org.embeddedt.embeddium.impl.render.ShaderModBridge;
 import org.taumc.celeritas.api.OptionGUIConstructionEvent;
+import org.taumc.celeritas.api.options.OptionIdentifier;
 import org.taumc.celeritas.api.options.structure.Option;
 import org.taumc.celeritas.api.options.structure.OptionFlag;
 import org.taumc.celeritas.api.options.structure.OptionGroup;
@@ -26,6 +32,7 @@ import org.taumc.celeritas.impl.gui.compat.Element;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.frame.AbstractFrame;
 import org.taumc.celeritas.impl.gui.frame.BasicFrame;
+import org.taumc.celeritas.impl.gui.frame.AddonCatalogFrame;
 import org.taumc.celeritas.impl.gui.frame.OptionPageFrame;
 import org.taumc.celeritas.impl.gui.frame.ScrollableFrame;
 import org.taumc.celeritas.impl.gui.frame.components.SearchTextFieldComponent;
@@ -38,12 +45,16 @@ import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.util.Dim2i;
 
 public class CeleritasVideoOptionsScreen extends GuiScreen {
-    private static final AtomicReference<ITextComponent> tabFrameSelectedTab = new AtomicReference<>(null);
+    private static final AtomicReference<OptionIdentifier<Void>> tabFrameSelectedTab = new AtomicReference<>();
     private final AtomicReference<Integer> tabFrameScrollBarOffset = new AtomicReference<>(0);
     private final AtomicReference<Integer> optionPageScrollBarOffset = new AtomicReference<>(0);
+    private final Map<OptionIdentifier<Void>, Integer> pageScrollOffsets = new HashMap<>();
 
     public final GuiScreen prevScreen;
     private final List<OptionPage> pages = new ArrayList<>();
+    private final List<OptionPage> rootPages = new ArrayList<>();
+    private final List<OptionPage> addonPages;
+    private final List<AddonCatalog.Entry> addonEntries;
     private AbstractFrame frame;
     private FlatButtonWidget applyButton, closeButton, undoButton;
     private FlatButtonWidget shaderBackButton, shaderResetButton;
@@ -59,19 +70,24 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     private double lastMouseX = -1;
     private double lastMouseY = -1;
     private Element capturedElement;
-    private boolean capturedElementUsesOffset;
+    private int capturedOffsetX;
+    private int capturedOffsetY;
 
     public CeleritasVideoOptionsScreen(GuiScreen prev) {
         this.prevScreen = prev;
-        this.pages.add(SodiumGameOptionPages.general());
-        this.pages.add(SodiumGameOptionPages.quality());
-        this.pages.add(SodiumGameOptionPages.extra());
-        this.pages.add(SodiumGameOptionPages.performance());
-        this.pages.add(SodiumGameOptionPages.experimental());
+        this.rootPages.add(SodiumGameOptionPages.display());
+        this.rootPages.add(SodiumGameOptionPages.appearance());
+        this.rootPages.add(SodiumGameOptionPages.performance());
+        this.rootPages.add(SodiumGameOptionPages.advanced());
+        this.pages.addAll(this.rootPages);
+        this.pages.addAll(SodiumGameOptionPages.addonPages());
 
         this.shaderMenu = ShaderModBridge.isShaderModPresent() ? new ShaderOptionsMenu(this, this.optionPageScrollBarOffset) : null;
         if (this.shaderMenu != null) this.pages.add(this.shaderMenu.globals());
         OptionGUIConstructionEvent.BUS.post(new OptionGUIConstructionEvent(this.pages));
+        this.addonPages = this.pages.stream().filter(page -> !this.rootPages.contains(page))
+                .filter(page -> this.shaderMenu == null || page != this.shaderMenu.globals()).toList();
+        this.addonEntries = AddonCatalog.entries(this.addonPages);
 
         this.searchTextModel = new SearchTextFieldModel(this.pages, this);
     }
@@ -115,17 +131,18 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         this.updateControls();
     }
 
-    private static final float ASPECT_RATIO = 5f / 4f;
     private static final int MAXIMUM_WIDTH = 550;
+    private static final int MAXIMUM_HEIGHT = 440;
 
     protected BasicFrame.Builder parentFrameBuilder() {
 
 
-        int newWidth = Math.min(this.width, MAXIMUM_WIDTH);
-        int newHeight = Math.min(this.height, (int) (MAXIMUM_WIDTH / ASPECT_RATIO));
+        int newWidth = Math.max(1, Math.min(this.width - 16, MAXIMUM_WIDTH));
+        int newHeight = Math.max(80, Math.min(this.height - 16, MAXIMUM_HEIGHT));
 
         Dim2i basicFrameDim = new Dim2i((this.width - newWidth) / 2, (this.height - newHeight) / 2, newWidth, newHeight);
-        Dim2i tabFrameDim = new Dim2i(basicFrameDim.x() + basicFrameDim.width() / 20 / 2, basicFrameDim.y() + basicFrameDim.height() / 4 / 2, basicFrameDim.width() - basicFrameDim.width() / 20, basicFrameDim.height() / 4 * 3);
+        Dim2i tabFrameDim = new Dim2i(basicFrameDim.x(), basicFrameDim.y() + MenuHeaderLayout.HEIGHT,
+                basicFrameDim.width(), basicFrameDim.height() - MenuHeaderLayout.HEIGHT - 24);
 
         if (this.shaderMenu != null) {
             this.shaderFolderWidth = Math.max(65, this.fontRenderer.getStringWidth(ShaderOptionsMenu.text("open_folder").getFormattedText()) + 12);
@@ -138,9 +155,9 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         BasicFrame.Builder basicFrameBuilder = this.parentBasicFrameBuilder(basicFrameDim, tabFrameDim);
 
         basicFrameBuilder.addChild(dim -> {
-            Dim2i pane = this.tabFrame.getFrameSection();
             this.searchTextField = new SearchTextFieldComponent(
-                    new Dim2i(pane.x(), pane.y() - 26, pane.width(), 20), this.pages, this.searchTextModel);
+                    MenuHeaderLayout.searchBounds(this.tabFrame.getDimensions(), this.tabFrame.getFrameSection()),
+                    this.pages, this.searchTextModel);
             return this.searchTextField;
         });
 
@@ -167,30 +184,54 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     }
 
     private AbstractFrame createTabFrame(Dim2i tabFrameDim) {
-        // TabFrame will automatically expand its height to fit all tabs, so the scrollable frame can handle it
         return TabFrame.createBuilder()
                 .setDimension(tabFrameDim)
-                .setHeaderHeight(26)
+                .setHeaderHeight(MenuHeaderLayout.HEIGHT)
                 .setSidebarWidth(this.sidebarWidth)
                 .shouldRenderOutline(false)
                 .setTabSectionScrollBarOffset(tabFrameScrollBarOffset)
                 .setTabSectionSelectedTab(tabFrameSelectedTab)
+                .setContentScrollBarOffset(this.optionPageScrollBarOffset)
+                .setPageScrollOffsets(this.pageScrollOffsets)
+                .setLinkHandler(this::openExternalLink)
                 .addTabs(tabs -> {
-                    this.pages.stream().filter(page -> this.shaderMenu == null || page != this.shaderMenu.globals())
-                            .filter(this::canShowPage)
-                            .forEach(page -> tabs.put(page.getId().getModId(), Tab.createBuilder().from(page, searchTextModel.getOptionPredicate(), optionPageScrollBarOffset)));
+                    var filter = this.searchTextModel.getOptionPredicate();
+                    this.rootPages.stream().limit(3).filter(this.pages::contains).filter(this::canShowPage)
+                            .forEach(page -> tabs.put("celeritas", Tab.createBuilder().from(page, filter, this.optionPageScrollBarOffset)));
                     if (this.shaderMenu != null) {
+                        this.shaderMenu.addTabs(tabs, this.searchTextModel.isSearching(), filter);
                         if (this.canShowPage(this.shaderMenu.globals())) {
                             tabs.put(ShaderOptionsMenu.SECTION, Tab.createBuilder().from(this.shaderMenu.globals(),
-                                    searchTextModel.getOptionPredicate(), optionPageScrollBarOffset));
+                                    filter, this.optionPageScrollBarOffset));
                         }
-                        this.shaderMenu.addTabs(tabs, this.searchTextModel.isSearching(), this.searchTextModel.getOptionPredicate());
                     }
-                })
-                .onSetTab(() -> {
-                    optionPageScrollBarOffset.set(0);
+                    if (!this.searchTextModel.isSearching()) {
+                        tabs.put("celeritas_addons", new Tab.Builder<ScrollableFrame>()
+                                .setId(OptionIdentifier.create("celeritas", "addons"))
+                                .setTitle(ComponentUtil.translatable("celeritas.options.pages.addons"))
+                                .setFrameFunction(dim -> ScrollableFrame.createBuilder().setDimension(dim)
+                                        .setFrame(new AddonCatalogFrame(dim, this.addonEntries,
+                                                page -> this.tabFrame.openPage(page), this::openExternalLink))
+                                        .setScrollBarGap(MenuHeaderLayout.PANE_GAP)
+                                        .setVerticalScrollBarOffset(this.optionPageScrollBarOffset).build())
+                                .build());
+                    }
+                    this.addonPages.stream().filter(this::canShowPage).forEach(page ->
+                            tabs.put("celeritas_addons", Tab.createBuilder().from(page, filter, this.optionPageScrollBarOffset)));
+                    this.rootPages.stream().skip(3).filter(this.pages::contains).filter(this::canShowPage)
+                            .forEach(page -> tabs.put("celeritas_advanced",
+                                    Tab.createBuilder().from(page, filter, this.optionPageScrollBarOffset)));
                 })
                 .build();
+    }
+
+    private void openExternalLink(String url) {
+        this.mc.displayGuiScreen(new GuiConfirmOpenLink((confirmed, id) -> {
+            this.mc.displayGuiScreen(this);
+            if (confirmed && !Sys.openURL(url)) {
+                CeleritasVintage.logger().warn("Unable to open menu link: {}", url);
+            }
+        }, url, 0, true));
     }
 
     public int shaderFooterSpace(int paneWidth) {
@@ -348,7 +389,9 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
                 client.refreshResources();
             }
         }
-        if (this.shaderMenu != null) this.shaderMenu.apply(shaderGlobalsChanged);
+        if (this.shaderMenu != null) {
+            this.shaderMenu.apply(shaderGlobalsChanged || flags.contains(OptionFlag.REQUIRES_SHADER_PIPELINE_RELOAD));
+        }
 
     }
 
@@ -369,7 +412,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     }
 
     public static CeleritasVideoOptionsScreen shaders(GuiScreen parent) {
-        tabFrameSelectedTab.set(ShaderOptionsMenu.text("pack_selection"));
+        tabFrameSelectedTab.set(OptionIdentifier.create("celeritas", "shader_pack_selection"));
         return new CeleritasVideoOptionsScreen(parent);
     }
 
@@ -381,14 +424,16 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
             this.searchTextField.setFocused(false);
         }
         this.capturedElement = null;
-        processMouseClick(this.frame, false, mouseX, mouseY, mouseButton);
+        processMouseClick(this.frame, 0, 0, mouseX, mouseY, mouseButton);
     }
 
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int mouseButton) {
         super.mouseReleased(mouseX, mouseY, mouseButton);
-        processMouseRelease(this.frame, false, mouseX, mouseY, mouseButton);
+        if (this.capturedElement != null) {
+            this.capturedElement.mouseReleased(mouseX + this.capturedOffsetX, mouseY + this.capturedOffsetY, mouseButton);
+        }
         this.capturedElement = null;
     }
 
@@ -399,8 +444,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         double dx = lastMouseX >= 0 ? mouseX - lastMouseX : 0;
         double dy = lastMouseY >= 0 ? mouseY - lastMouseY : 0;
         if (this.capturedElement != null) {
-            int localMouseY = this.capturedElementUsesOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
-            this.capturedElement.mouseDragged(mouseX, localMouseY, clickedMouseButton, dx, dy);
+            this.capturedElement.mouseDragged(mouseX + this.capturedOffsetX, mouseY + this.capturedOffsetY,
+                    clickedMouseButton, dx, dy);
         }
 
         lastMouseX = mouseX;
@@ -438,36 +483,30 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
             int mouseY = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
             double scrollDelta = dWheel > 0 ? 1 : -1;
 
-            processMouseScroll(this.frame, false, mouseX, mouseY, scrollDelta);
+            processMouseScroll(this.frame, 0, 0, mouseX, mouseY, scrollDelta);
         }
     }
 
-    private boolean processMouseClick(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
-        int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
+    private boolean processMouseClick(Element element, int offsetX, int offsetY, int mouseX, int mouseY, int mouseButton) {
+        int localMouseX = mouseX + offsetX;
+        int localMouseY = mouseY + offsetY;
         if ((element instanceof TabFrame || element instanceof ScrollableFrame)
-                && !element.isMouseOver(mouseX, localMouseY)) {
-            return false;
-        }
-        if (element.mouseClicked(mouseX, localMouseY, mouseButton)) {
+                && !element.isMouseOver(localMouseX, localMouseY)) return false;
+        if (element.mouseClicked(localMouseX, localMouseY, mouseButton)) {
             this.capturedElement = element;
-            this.capturedElementUsesOffset = applyOffset;
+            this.capturedOffsetX = offsetX;
+            this.capturedOffsetY = offsetY;
             return true;
         }
-        boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
-        for (Element child : new ArrayList<>(element.children())) {
-            if (processMouseClick(child, nextApplyOffset, mouseX, mouseY, mouseButton)) {
-                return true;
-            }
+        if (element instanceof ScrollableFrame scroll) {
+            if (!scroll.getViewportDimension().containsCursor(localMouseX, localMouseY)) return false;
+            offsetX += scroll.getHorizontalScrollOffset();
+            offsetY += scroll.getVerticalScrollOffset();
+        }
+        for (Element child : element.children()) {
+            if (processMouseClick(child, offsetX, offsetY, mouseX, mouseY, mouseButton)) return true;
         }
         return false;
-    }
-
-    private void processMouseRelease(Element element, boolean applyOffset, int mouseX, int mouseY, int mouseButton) {
-        int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
-        element.mouseReleased(mouseX, localMouseY, mouseButton);
-        boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
-        new ArrayList<>(element.children()).forEach(child ->
-                processMouseRelease(child, nextApplyOffset, mouseX, mouseY, mouseButton));
     }
 
     private void processKeyInput(Element element, char typedChar, int keyCode) {
@@ -478,32 +517,21 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         });
     }
 
-    private boolean processMouseScroll(Element element, boolean applyOffset, int mouseX, int mouseY, double scrollDelta) {
-        int localMouseY = applyOffset ? mouseY + optionPageScrollBarOffset.get() : mouseY;
+    private boolean processMouseScroll(Element element, int offsetX, int offsetY, int mouseX, int mouseY, double scrollDelta) {
+        int localMouseX = mouseX + offsetX;
+        int localMouseY = mouseY + offsetY;
         if ((element instanceof TabFrame || element instanceof ScrollableFrame)
-                && !element.isMouseOver(mouseX, localMouseY)) {
-            return false;
+                && !element.isMouseOver(localMouseX, localMouseY)) return false;
+        if (element.mouseScrolled(localMouseX, localMouseY, scrollDelta)) return true;
+        if (element instanceof ScrollableFrame scroll) {
+            if (!scroll.getViewportDimension().containsCursor(localMouseX, localMouseY)) return false;
+            offsetX += scroll.getHorizontalScrollOffset();
+            offsetY += scroll.getVerticalScrollOffset();
         }
-        if (element.mouseScrolled(mouseX, localMouseY, scrollDelta)) {
-            return true;
-        }
-        boolean nextApplyOffset = getNextApplyOffset(element, applyOffset);
         for (Element child : element.children()) {
-            if (processMouseScroll(child, nextApplyOffset, mouseX, mouseY, scrollDelta)) {
-                return true;
-            }
+            if (processMouseScroll(child, offsetX, offsetY, mouseX, mouseY, scrollDelta)) return true;
         }
         return false;
-    }
-
-    private static boolean getNextApplyOffset(Element element, boolean applyOffset) {
-        if (element instanceof TabFrame) {
-            return false;
-        }
-        if (element instanceof OptionPageFrame) {
-            return true;
-        }
-        return applyOffset;
     }
 
     @Override

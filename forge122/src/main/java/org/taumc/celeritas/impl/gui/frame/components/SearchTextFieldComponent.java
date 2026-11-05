@@ -18,12 +18,15 @@ public class SearchTextFieldComponent extends AbstractWidget {
     private final FontRenderer textRenderer;
     private final SearchTextFieldModel model;
     private final FlatButtonWidget clearButton;
+    private final String placeholder;
 
     public SearchTextFieldComponent(Dim2i dim, List<OptionPage> pages, SearchTextFieldModel model) {
         this.textRenderer = Minecraft.getMinecraft().fontRenderer;
         this.dim = dim;
         this.pages = pages;
         this.model = model;
+        this.placeholder = this.textRenderer.trimStringToWidth(
+                ComponentUtil.translatable("celeritas.search_bar_empty").getFormattedText(), Math.max(0, dim.width() - 12));
         // Voxtavium additions: LGPL-3.0-only.
         int clearWidth = Math.min(dim.height(), dim.width());
         this.clearButton = new FlatButtonWidget(
@@ -45,7 +48,7 @@ public class SearchTextFieldComponent extends AbstractWidget {
         this.clearButton.setEnabled(this.isEditable());
         if (this.isVisible()) {
             if (this.model.text.isEmpty()) {
-                this.drawString(context, ComponentUtil.translatable("celeritas.search_bar_empty"), this.dim.x() + 6, this.dim.y() + 6, -5592406);
+                this.drawString(context, this.placeholder, this.dim.x() + 6, this.dim.y() + 6, -5592406);
             }
 
             this.drawRect(context, this.dim.x(), this.dim.y(), this.dim.getLimitX(), this.dim.getLimitY(), this.isFocused() ? -536870912 : -1879048192);

@@ -60,12 +60,14 @@ public final class ShaderOptionsMenu {
     public void addTabs(Multimap<String, Tab<?>> tabs, boolean searching, Predicate<Option<?>> optionFilter) {
         if (!searching) {
             tabs.put(SECTION, new Tab.Builder<ShaderPackSelectionFrame>().setTitle(text("pack_selection"))
+                    .setId(OptionIdentifier.create("celeritas", "shader_pack_selection"))
                     .setFrameFunction(dim -> new ShaderPackSelectionFrame(dim, this)).build());
         } else if (!this.hasPackSettings()
                 || this.settings.searchPage(this).getOptions().stream().noneMatch(optionFilter)) {
             return;
         }
         tabs.put(SECTION, new Tab.Builder<ShaderPackSettingsFrame>().setTitle(text("settings"))
+                .setId(OptionIdentifier.create("celeritas", "shader_pack_settings"))
                 .setAvailable(this::hasPackSettings)
                 .setUnavailableReason(this::packSettingsUnavailableReason)
                 .setFrameFunction(dim -> new ShaderPackSettingsFrame(dim, this, this.settings, searching, optionFilter)).build());

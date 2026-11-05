@@ -3,6 +3,10 @@ package org.taumc.celeritas.impl.gui.frame;
 import com.google.common.collect.UnmodifiableIterator;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -25,8 +29,14 @@ import org.taumc.celeritas.api.options.structure.OptionPage;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.theme.DefaultColors;
 import org.taumc.celeritas.impl.gui.CeleritasVideoOptionsScreen;
+import org.taumc.celeritas.impl.gui.OptionGroupNames;
+import org.taumc.celeritas.impl.gui.MenuIcons;
+import org.taumc.celeritas.impl.gui.MenuHeaderLayout;
+import org.taumc.celeritas.impl.gui.frame.tab.TabHeaderWidget;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.gui.widgets.AbstractWidget;
+import org.taumc.celeritas.impl.gui.widgets.IconButtonWidget;
+import org.taumc.celeritas.impl.gui.widgets.FlatButtonWidget;
 import org.taumc.celeritas.impl.util.Dim2i;
 import org.taumc.celeritas.impl.util.PlatformUtil;
 
@@ -36,6 +46,33 @@ public class OptionPageFrame extends AbstractFrame {
     private ControlElement<?> lastHoveredElement = null;
     private final Consumer<GuiGraphics> tooltipRenderer = this::renderOptionTooltip;
     protected final Predicate<Option<?>> optionFilter;
+    private final ArrayList<GroupAnchor> groupAnchors = new ArrayList<>();
+    private final List<GroupAnchor> groupAnchorView = Collections.unmodifiableList(this.groupAnchors);
+    private final Map<OptionGroup, HeaderText> headerText = new HashMap<>();
+    private boolean headerHelpHovered;
+
+    public record GroupAnchor(OptionGroup group, int offset) {
+    }
+
+    private record HeaderText(ITextComponent title, ITextComponent tooltip, List<String> lines) {
+    }
+
+    public List<GroupAnchor> getGroupAnchors() {
+        return this.groupAnchorView;
+    }
+
+    public static OptionGroup activeGroup(List<GroupAnchor> anchors, int offset, int viewportHeight, int contentHeight) {
+        if (anchors.isEmpty()) return null;
+        if (contentHeight > viewportHeight && offset >= contentHeight - viewportHeight) {
+            return anchors.get(anchors.size() - 1).group();
+        }
+        OptionGroup active = anchors.get(0).group();
+        for (GroupAnchor anchor : anchors) {
+            if (anchor.offset() > offset) break;
+            active = anchor.group();
+        }
+        return active;
+    }
 
     public OptionPageFrame(Dim2i dim, boolean renderOutline, OptionPage page, Predicate<Option<?>> optionFilter) {
         super(dim, renderOutline);
@@ -50,11 +87,59 @@ public class OptionPageFrame extends AbstractFrame {
     }
 
     protected int getGroupHeaderHeight(OptionGroup group) {
-        return 0;
+        if (group.getId().equals(OptionGroup.DEFAULT_ID)) return 0;
+        HeaderText header = this.headerText.get(group);
+        if (header == null) {
+            ITextComponent title = OptionGroupNames.title(group);
+            ITextComponent tooltip = OptionGroupNames.tooltip(group);
+            List<String> lines = this.font.listFormattedStringToWidth(TextFormatting.BOLD + title.getFormattedText(),
+                    MenuHeaderLayout.sectionTextWidth(this.dim.width(), tooltip != null));
+            header = new HeaderText(title, tooltip, lines);
+            this.headerText.put(group, header);
+        }
+        return Math.max(20, header.lines().size() * this.font.FONT_HEIGHT + 10);
     }
 
     protected AbstractWidget createGroupHeader(OptionGroup group, Dim2i dim) {
-        return null;
+        HeaderText text = this.headerText.get(group);
+        IconButtonWidget help = text.tooltip() == null ? null : new IconButtonWidget(
+                MenuHeaderLayout.sectionHelp(dim), MenuIcons.INFO, text.tooltip(), null, true);
+        if (help != null) {
+            FlatButtonWidget.Style style = FlatButtonWidget.Style.defaults();
+            style.bgDefault = 0;
+            help.setStyle(style);
+        }
+        TabHeaderWidget header = new TabHeaderWidget(dim, text.title(), () -> { }) {
+            @Override
+            protected int getLeftAlignedTextOffset() {
+                return MenuHeaderLayout.sectionTextInset();
+            }
+
+            @Override
+            protected void drawLabel(GuiGraphics graphics, int x, int y, int color) {
+                List<String> lines = text.lines();
+                int top = dim.getCenterY() - lines.size() * this.font.FONT_HEIGHT / 2;
+                for (int i = 0; i < lines.size(); i++) {
+                    this.drawString(graphics, lines.get(i), x, top + i * this.font.FONT_HEIGHT, color);
+                }
+            }
+
+            @Override
+            public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+                super.render(graphics, mouseX, mouseY, delta);
+                if (help != null) {
+                    help.render(graphics, mouseX, mouseY, delta);
+                    if (help.getDimensions().containsCursor(mouseX, mouseY)) headerHelpHovered = true;
+                }
+            }
+
+            @Override
+            public boolean mouseClicked(double mouseX, double mouseY, int button) {
+                return false;
+            }
+        };
+        header.setLeftAligned(true);
+        return header;
     }
 
     public void setupFrame() {
@@ -63,19 +148,11 @@ public class OptionPageFrame extends AbstractFrame {
         this.controlElements.clear();
 
         int y = 0;
-        if (!this.page.getGroups().isEmpty()) {
-            OptionGroup lastGroup = this.page.getGroups().get(this.page.getGroups().size() - 1);
-
-            for (OptionGroup group : this.page.getGroups()) {
-                int visibleOptionCount = (int) group.getOptions().stream().filter(optionFilter::test).count();
-                y += visibleOptionCount * 18;
-                if (visibleOptionCount > 0) {
-                    y += this.getGroupHeaderHeight(group);
-                }
-                if (visibleOptionCount > 0 && group != lastGroup) {
-                    y += 4;
-                }
-            }
+        for (OptionGroup group : this.page.getGroups()) {
+            int visibleOptionCount = (int) group.getOptions().stream().filter(optionFilter::test).count();
+            if (visibleOptionCount == 0) continue;
+            if (y > 0) y += 4;
+            y += this.getGroupHeaderHeight(group) + visibleOptionCount * 18;
         }
 
         this.dim = this.dim.withHeight(y);
@@ -88,6 +165,7 @@ public class OptionPageFrame extends AbstractFrame {
         this.children.clear();
         this.drawable.clear();
         this.controlElements.clear();
+        this.groupAnchors.clear();
 
         int y = 0;
         for (OptionGroup group : this.page.getGroups()) {
@@ -98,6 +176,8 @@ public class OptionPageFrame extends AbstractFrame {
                     continue;
                 }
                 if (!needPadding) {
+                    if (y > 0) y += 4;
+                    this.groupAnchors.add(new GroupAnchor(group, y));
                     int headerHeight = this.getGroupHeaderHeight(group);
                     if (headerHeight > 0) {
                         this.children.add(this.createGroupHeader(group,
@@ -115,10 +195,6 @@ public class OptionPageFrame extends AbstractFrame {
                 needPadding = true;
             }
 
-            if (needPadding) {
-                // Add padding beneath each option group
-                y += 4;
-            }
         }
 
         super.buildFrame();
@@ -132,7 +208,13 @@ public class OptionPageFrame extends AbstractFrame {
                         .filter(ControlElement::isFocused)
                         .findFirst()
                         .orElse(null));
+        this.headerHelpHovered = false;
         super.render(drawContext, mouseX, mouseY, delta);
+        if (this.headerHelpHovered) {
+            this.lastTime = 0;
+            this.lastHoveredElement = null;
+            return;
+        }
         if (hoveredElement != null && this.lastHoveredElement == hoveredElement &&
                 ((this.dim.containsCursor(mouseX, mouseY) && hoveredElement.isHovered() && hoveredElement.isMouseOver(mouseX, mouseY))
                         || hoveredElement.isFocused())) {

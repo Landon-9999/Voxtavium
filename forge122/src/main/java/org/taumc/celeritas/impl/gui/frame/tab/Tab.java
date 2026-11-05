@@ -9,6 +9,7 @@ import net.minecraft.util.text.Style;
 import org.taumc.celeritas.api.options.OptionIdentifier;
 import org.taumc.celeritas.api.options.structure.Option;
 import org.taumc.celeritas.api.options.structure.OptionPage;
+import org.taumc.celeritas.impl.gui.MenuHeaderLayout;
 import org.taumc.celeritas.impl.gui.frame.AbstractFrame;
 import org.taumc.celeritas.impl.gui.frame.OptionPageFrame;
 import org.taumc.celeritas.impl.gui.frame.ScrollableFrame;
@@ -17,11 +18,14 @@ import org.taumc.celeritas.impl.util.Dim2i;
 import org.taumc.celeritas.impl.util.PlatformUtil;
 
 public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextComponent title, Supplier<Boolean> onSelectFunction,
-        Supplier<Boolean> available, Supplier<ITextComponent> unavailableReason, Function<Dim2i, T> frameFunction) {
+        Supplier<Boolean> available, Supplier<ITextComponent> unavailableReason, Function<Dim2i, T> frameFunction,
+        OptionPage page) {
     static ITextComponent idComponent(String namespace) {
-        ITextComponent title = namespace.equals("celeritas_shaders")
-                ? ComponentUtil.translatable("celeritas.shaders.section")
-                : ComponentUtil.literal(PlatformUtil.getModName(namespace));
+        ITextComponent title = switch (namespace) {
+            case "celeritas_shaders" -> ComponentUtil.translatable("celeritas.shaders.section");
+            case "celeritas_addons" -> ComponentUtil.translatable("celeritas.options.pages.addons");
+            default -> ComponentUtil.literal(PlatformUtil.getModName(namespace));
+        };
         return title.setStyle((new Style()).setBold(true));
     }
 
@@ -42,6 +46,7 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
         private Supplier<Boolean> onSelectFunction = () -> true;
         private Supplier<Boolean> available = () -> true;
         private Supplier<ITextComponent> unavailableReason = () -> null;
+        private OptionPage page;
 
         public Builder<T> setTitle(ITextComponent title) {
             this.title = title;
@@ -74,12 +79,17 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
         }
 
         public Tab<T> build() {
-            return new Tab<T>(this.id, this.title, this.onSelectFunction, this.available, this.unavailableReason, this.frameFunction);
+            return new Tab<T>(this.id, this.title, this.onSelectFunction, this.available, this.unavailableReason,
+                    this.frameFunction, this.page);
         }
 
         public Tab<ScrollableFrame> from(OptionPage page, Predicate<Option<?>> optionFilter, AtomicReference<Integer> verticalScrollBarOffset) {
-            Function<Dim2i, ScrollableFrame> frameFunction = (dim2i) -> ScrollableFrame.createBuilder().setDimension(dim2i).setFrame(OptionPageFrame.createBuilder().setDimension(new Dim2i(dim2i.x(), dim2i.y(), dim2i.width(), dim2i.height())).setOptionPage(page).setOptionFilter(optionFilter).build()).setVerticalScrollBarOffset(verticalScrollBarOffset).build();
-            return (new Builder<ScrollableFrame>()).setTitle(page.getName()).setId(page.getId()).setFrameFunction(frameFunction).build();
+            Function<Dim2i, ScrollableFrame> frameFunction = (dim2i) -> ScrollableFrame.createBuilder().setDimension(dim2i)
+                    .setFrame(OptionPageFrame.createBuilder().setDimension(new Dim2i(dim2i.x(), dim2i.y(), dim2i.width(), dim2i.height())).setOptionPage(page).setOptionFilter(optionFilter).build())
+                    .setScrollBarGap(MenuHeaderLayout.PANE_GAP).setVerticalScrollBarOffset(verticalScrollBarOffset).build();
+            Builder<ScrollableFrame> builder = new Builder<>();
+            builder.page = page;
+            return builder.setTitle(page.getName()).setId(page.getId()).setFrameFunction(frameFunction).build();
         }
     }
 }

@@ -263,6 +263,7 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         OptionPageFrame optionsFrame = this.searching ? new SearchResultsFrame(viewport, page)
                 : OptionPageFrame.createBuilder().setDimension(viewport).setOptionPage(page).setOptionFilter(this.optionFilter).build();
         this.children.add(ScrollableFrame.createBuilder().setDimension(viewport).setFrame(optionsFrame)
+                .setScrollBarGap(MenuHeaderLayout.PANE_GAP)
                 .setVerticalScrollBarOffset(this.menu.scrollOffset()).build());
         super.buildFrame();
     }
@@ -277,7 +278,7 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
             List<String> lines = headerLines.get(group);
             if (lines == null) {
                 lines = this.font.listFormattedStringToWidth(TextFormatting.BOLD + state.searchRoutes.get(group).title,
-                        Math.max(1, this.dim.width() - 31));
+                        MenuHeaderLayout.sectionTextWidth(this.dim.width(), false));
                 headerLines.put(group, lines);
             }
             return Math.max(20, lines.size() * this.font.FONT_HEIGHT + 10);
@@ -289,9 +290,15 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
             List<String> lines = headerLines.get(group);
             TabHeaderWidget header = new TabHeaderWidget(dim, ComponentUtil.literal(route.title), () -> menu.openSearchRoute(route.screens)) {
                 @Override
+                protected int getLeftAlignedTextOffset() {
+                    return MenuHeaderLayout.sectionTextInset();
+                }
+
+                @Override
                 protected void drawLabel(GuiGraphics graphics, int x, int y, int color) {
+                    int top = dim.getCenterY() - lines.size() * this.font.FONT_HEIGHT / 2;
                     for (int i = 0; i < lines.size(); i++) {
-                        this.drawString(graphics, lines.get(i), x, dim.y() + 5 + i * this.font.FONT_HEIGHT, color);
+                        this.drawString(graphics, lines.get(i), x, top + i * this.font.FONT_HEIGHT, color);
                     }
                 }
             };

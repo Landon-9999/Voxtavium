@@ -134,6 +134,7 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         scrollOffset.set(Math.clamp(scrollOffset.get(), 0, contentHeight - viewport.height()));
         this.children.add(ScrollableFrame.createBuilder().setDimension(viewport)
                 .setFrame(new PackListFrame(viewport.withHeight(contentHeight), viewport.height()))
+                .setScrollBarGap(MenuHeaderLayout.PANE_GAP)
                 .setVerticalScrollBarOffset(scrollOffset).build());
         super.buildFrame();
     }
