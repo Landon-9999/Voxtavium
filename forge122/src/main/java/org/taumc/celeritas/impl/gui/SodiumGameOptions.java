@@ -199,6 +199,7 @@ public class SodiumGameOptions {
 
     private void normalize() {
         this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
+        this.performance.backgroundFpsLimit = Math.clamp(this.performance.backgroundFpsLimit, 0, 120);
         this.quality.fovEffects = Math.clamp(this.quality.fovEffects, 0, 100);
         this.quality.cloudHeightOffset = Math.clamp(this.quality.cloudHeightOffset, -128, 256);
         this.quality.terrainFogDistance = Math.clamp(this.quality.terrainFogDistance, 0, 32);
@@ -227,6 +228,7 @@ public class SodiumGameOptions {
 
     public static class PerformanceSettings {
         public int chunkBuilderThreads = Defaults.CHUNK_BUILDER_THREADS;
+        public int backgroundFpsLimit = 30;
         @SerializedName("always_defer_chunk_updates_v2")
         public boolean alwaysDeferChunkUpdates = true;
         public boolean animateOnlyVisibleTextures = true;
@@ -241,6 +243,10 @@ public class SodiumGameOptions {
         public boolean useTranslucentFaceSorting = true;
         public boolean useRenderPassOptimizations = true;
         public AsyncOcclusionMode asyncOcclusionMode;
+
+        public int applyBackgroundFpsLimit(int currentLimit, boolean focused) {
+            return focused || this.backgroundFpsLimit <= 0 ? currentLimit : Math.min(currentLimit, this.backgroundFpsLimit);
+        }
 
         public PerformanceSettings() {
             this.asyncOcclusionMode = AsyncOcclusionMode.ONLY_SHADOW;

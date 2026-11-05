@@ -117,6 +117,16 @@ public class SodiumGameOptionPages {
                         .setControl(option -> new SliderControl(option, 10, 260, 10, ControlValueFormatter.fpsLimit()))
                         .setBinding((opts, value) -> opts.limitFramerate = value, opts -> opts.limitFramerate)
                         .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setId(StandardOptions.Option.BACKGROUND_FRAMERATE)
+                        .setName(ComponentUtil.translatable("celeritas.options.background_fps_limit.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.background_fps_limit.tooltip"))
+                        .setControl(option -> new SliderControl(option, 0, 120, 10,
+                                value -> value == 0 ? ComponentUtil.translatable("options.off")
+                                        : ComponentUtil.translatable("options.framerate", value)))
+                        .setBinding((opts, value) -> opts.performance.backgroundFpsLimit = value,
+                                opts -> opts.performance.backgroundFpsLimit)
+                        .build())
                 .build());
 
         groups.add(OptionGroup.createBuilder()

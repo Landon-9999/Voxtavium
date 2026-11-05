@@ -1,9 +1,11 @@
 package org.taumc.celeritas.mixin.core;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.GameSettings;
 import org.objectweb.asm.Opcodes;
+import org.lwjglx.opengl.Display;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,6 +42,12 @@ public class MinecraftMixin {
     @Inject(method = "runGameLoop", at = @At("RETURN"))
     private void celeritas$endBenchmarkFrame(CallbackInfo ci) {
         BenchmarkRecorder.onGameLoopEnd();
+    }
+
+    @ModifyReturnValue(method = "getLimitFramerate", at = @At("RETURN"))
+    private int celeritas$limitBackgroundFps(int currentLimit) {
+        if (!Display.isCreated()) return currentLimit;
+        return CeleritasVintage.options().performance.applyBackgroundFpsLimit(currentLimit, Display.isActive());
     }
 
     @Redirect(method = "processKeyBinds", at = @At(value = "FIELD",

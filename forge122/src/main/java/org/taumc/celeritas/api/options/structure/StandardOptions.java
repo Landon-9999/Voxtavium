@@ -45,6 +45,7 @@ public final class StandardOptions {
         public static final ResourceLocation FULLSCREEN = ResourceLocationUtil.make("minecraft", "fullscreen");
         public static final ResourceLocation VSYNC = ResourceLocationUtil.make("minecraft", "vsync");
         public static final ResourceLocation MAX_FRAMERATE = ResourceLocationUtil.make("minecraft", "max_frame_rate");
+        public static final ResourceLocation BACKGROUND_FRAMERATE = ResourceLocationUtil.make("celeritas", "background_frame_rate");
         public static final ResourceLocation VIEW_BOBBING = ResourceLocationUtil.make("minecraft", "view_bobbing");
         public static final ResourceLocation FOV_EFFECTS = ResourceLocationUtil.make("celeritas", "fov_effects");
         public static final ResourceLocation ATTACK_INDICATOR = ResourceLocationUtil.make("minecraft", "attack_indicator");
