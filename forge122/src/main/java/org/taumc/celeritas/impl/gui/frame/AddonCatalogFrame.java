@@ -7,6 +7,7 @@ import org.taumc.celeritas.impl.gui.MenuHeaderLayout;
 import org.taumc.celeritas.impl.gui.MenuIcons;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.widgets.IconButtonWidget;
+import org.taumc.celeritas.impl.gui.widgets.FlatButtonWidget;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.util.Dim2i;
 
@@ -53,7 +54,7 @@ public final class AddonCatalogFrame extends AbstractFrame {
         int y = this.dim.y();
         for (AddonCatalog.Entry entry : this.entries) {
             int actionsWidth = actionWidth(entry, buttonWidth);
-            boolean inline = actionsWidth > 0 && textWidth - actionsWidth - GAP >= 120;
+            boolean inline = textWidth - actionsWidth - GAP >= 120;
             int headingWidth = inline ? textWidth - actionsWidth - GAP : textWidth;
             int top = y;
             int x = this.dim.x() + padding;
@@ -67,7 +68,7 @@ public final class AddonCatalogFrame extends AbstractFrame {
             }
             y += 2;
             y = this.addText(entry.description(), x, y, textWidth, 0xFFAAAAAA);
-            if (actionsWidth > 0 && !inline) {
+            if (!inline) {
                 y += GAP;
                 this.addActions(entry, x + textWidth - actionsWidth, y, buttonWidth);
                 y += ACTION_SIZE;
@@ -81,8 +82,8 @@ public final class AddonCatalogFrame extends AbstractFrame {
     }
 
     private static int actionWidth(AddonCatalog.Entry entry, int buttonWidth) {
-        int count = (entry.page() == null ? 0 : 1) + (entry.curseForgeUrl() == null ? 0 : 1);
-        return count == 0 ? 0 : count * buttonWidth + (count - 1) * GAP;
+        int count = 1 + (entry.page() == null ? 0 : 1) + (entry.curseForgeUrl() == null ? 0 : 1);
+        return count * buttonWidth + (count - 1) * GAP;
     }
 
     private static MenuIcons projectIcon(AddonCatalog.Entry entry) {
@@ -100,7 +101,24 @@ public final class AddonCatalogFrame extends AbstractFrame {
             this.children.add(new IconButtonWidget(new Dim2i(x, y, buttonWidth, ACTION_SIZE), projectIcon(entry),
                     ComponentUtil.translatable("celeritas.options.addons.curseforge"),
                     () -> this.openUrl.accept(entry.curseForgeUrl()), true));
+            x += buttonWidth + GAP;
         }
+        ITextComponent tooltip = ComponentUtil.translatable("celeritas.options.addons.performance_impact",
+                        entry.impact().getLocalizedName())
+                .appendText("\n")
+                .appendSibling(ComponentUtil.translatable("celeritas.options.addons." + entry.id() + ".performance_impact"));
+        IconButtonWidget indicator = new IconButtonWidget(new Dim2i(x, y, buttonWidth, ACTION_SIZE),
+                MenuIcons.SPEED_FAST, tooltip, null, true);
+        FlatButtonWidget.Style style = FlatButtonWidget.Style.defaults();
+        style.bgDefault = 0;
+        style.textDefault = switch (entry.impact()) {
+            case LOW -> 0xFF55FF55;
+            case MEDIUM -> 0xFFFFFF55;
+            case HIGH -> 0xFFFFAA00;
+            case VARIES -> 0xFFFFFFFF;
+        };
+        indicator.setStyle(style);
+        this.children.add(indicator);
     }
 
     private int addText(ITextComponent text, int x, int y, int width, int color) {

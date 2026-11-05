@@ -4,6 +4,7 @@ import net.minecraft.util.text.ITextComponent;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.ModContainer;
 import org.jetbrains.annotations.Nullable;
+import org.taumc.celeritas.api.options.structure.OptionImpact;
 import org.taumc.celeritas.api.options.structure.OptionPage;
 import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.util.ComponentUtil;
@@ -22,7 +23,7 @@ public final class AddonCatalog {
         boolean biomeBlendInstalled = Loader.isModLoaded("betterbiomeblend");
         boolean biomeBlendSupported = BetterBiomeBlendCompat.isLoaded();
         add(entries, "betterbiomeblend", "Betterer Biome Blender", biomeBlendInstalled,
-                biomeBlendSupported, null, CURSEFORGE + "bbb-unforged");
+                biomeBlendSupported, null, CURSEFORGE + "bbb-unforged", OptionImpact.VARIES);
         boolean zumeInstalled = Loader.isModLoaded("zume");
         OptionPage zumePage = null;
         if (zumeInstalled) {
@@ -33,38 +34,38 @@ public final class AddonCatalog {
                 }
             }
         }
-        add(entries, "zume", "Zume", zumeInstalled, zumePage != null, zumePage, CURSEFORGE + "zume");
+        add(entries, "zume", "Zume", zumeInstalled, zumePage != null, zumePage, CURSEFORGE + "zume", OptionImpact.LOW);
         boolean citPresent = classPresent("com.sabrepotato.citnbt.CITNBT");
         add(entries, "citnbt", "CIT for NBT", Loader.isModLoaded("citnbt") || citPresent,
-                citPresent, null, CURSEFORGE + "cit-for-nbt");
+                citPresent, null, CURSEFORGE + "cit-for-nbt", OptionImpact.VARIES);
         boolean distantHorizonsPresent = classPresent("com.seibel.distanthorizons.api.DhApi");
         add(entries, "distanthorizons", "Distant Horizons", Loader.isModLoaded("distanthorizons") || distantHorizonsPresent,
-                distantHorizonsPresent, null, CURSEFORGE + "distant-horizons");
+                distantHorizonsPresent, null, CURSEFORGE + "distant-horizons", OptionImpact.HIGH);
         boolean foliagePresent = classPresent("betterfoliage.compat.OptifineCompatWrapper");
         add(entries, "betterfoliage", "RLFoliage", Loader.isModLoaded("betterfoliage") || foliagePresent,
-                foliagePresent, null, CURSEFORGE + "rlfoliage");
+                foliagePresent, null, CURSEFORGE + "rlfoliage", OptionImpact.HIGH);
         boolean fancierBlockParticlesPresent = classPresent("dev.redstudio.fbp.renderer.CubeBatchRenderer");
         add(entries, "fbp", "Fancier Block Particles", Loader.isModLoaded("fbp") || fancierBlockParticlesPresent,
-                fancierBlockParticlesPresent, null, CURSEFORGE + "fbp");
+                fancierBlockParticlesPresent, null, CURSEFORGE + "fbp", OptionImpact.MEDIUM);
         boolean shoulderSurfingPresent = classPresent("com.teamderpy.shouldersurfing.client.ShoulderInstance");
         add(entries, "shouldersurfing", "Shoulder Surfing Reloaded", Loader.isModLoaded("shouldersurfing") || shoulderSurfingPresent,
-                shoulderSurfingPresent, null, CURSEFORGE + "shoulder-surfing-reloaded");
+                shoulderSurfingPresent, null, CURSEFORGE + "shoulder-surfing-reloaded", OptionImpact.LOW);
         boolean moBendsPresent = classPresent("goblinbob.mobends.core.client.model.ModelPart");
         add(entries, "mobends", "Mo' Bends", Loader.isModLoaded("mobends") || moBendsPresent,
-                moBendsPresent, null, CURSEFORGE + "mo-bends");
+                moBendsPresent, null, CURSEFORGE + "mo-bends", OptionImpact.MEDIUM);
         entries.sort((left, right) -> left.name().getUnformattedComponentText()
                 .compareToIgnoreCase(right.name().getUnformattedComponentText()));
         return List.copyOf(entries);
     }
 
     private static void add(List<Entry> entries, String modId, String fallbackName,
-                            boolean installed, boolean supported, @Nullable OptionPage page, String url) {
+                            boolean installed, boolean supported, @Nullable OptionPage page, String url, OptionImpact impact) {
         String state = integrationState(installed, supported, page != null);
         ModContainer mod = Loader.instance().getIndexedModList().get(modId);
         ITextComponent name = ComponentUtil.literal(mod == null ? fallbackName : mod.getName());
         entries.add(new Entry(modId, name,
                 ComponentUtil.translatable("celeritas.options.addons." + modId + ".description"),
-                status(state), page, url, !installed));
+                status(state), page, url, !installed, impact));
     }
 
     private static String integrationState(boolean installed, boolean supported, boolean hasSettings) {
@@ -82,6 +83,6 @@ public final class AddonCatalog {
     }
 
     public record Entry(String id, ITextComponent name, ITextComponent description, ITextComponent status,
-                        @Nullable OptionPage page, @Nullable String curseForgeUrl, boolean missing) {
+                        @Nullable OptionPage page, @Nullable String curseForgeUrl, boolean missing, OptionImpact impact) {
     }
 }
