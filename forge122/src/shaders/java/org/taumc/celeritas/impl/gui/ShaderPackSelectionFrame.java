@@ -39,10 +39,10 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         PACK_ROW_STYLE.bgDisabled = 0;
     }
 
-    private record Pack(String name, String blockedReason, String warningReason) { }
+    private record Pack(String name, String displayName, String tooltip, String blockedReason, String warningReason) { }
     private final ShaderOptionsMenu menu;
     private final List<Pack> packs = new ArrayList<>();
-    private String hoveredBlockReason;
+    private String hoveredTooltip;
     private int tooltipMouseY;
     private final Consumer<GuiGraphics> tooltipRenderer = this::renderPackTooltip;
 
@@ -80,7 +80,12 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
                                 if (!bypass) blockedReason = ShaderOptionsMenu.text("inspection_failed").getUnformattedText();
                                 IRIS_LOGGER.warn("Could not check shader pack compatibility: {}", path, e);
                             }
-                            this.packs.add(new Pack(path.getFileName().toString(), blockedReason, warningReason));
+                            String name = path.getFileName().toString();
+                            String tooltip = ShaderOptionsMenu.text("filename", name).getUnformattedText();
+                            if (warningReason != null) tooltip += "\n" + TextFormatting.GOLD + warningReason;
+                            else if (blockedReason != null) tooltip += "\n" + TextFormatting.GOLD + blockedReason;
+                            this.packs.add(new Pack(name, ShaderPackNames.displayName(name), tooltip,
+                                    blockedReason, warningReason));
                         });
             }
         } catch (IOException | SecurityException e) {
@@ -108,14 +113,18 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         toggle.setEnabled(canToggle);
         this.children.add(toggle);
         Dim2i nameDim = new Dim2i(this.dim.x() + toggleWidth + 4, this.dim.y(), this.dim.width() - toggleWidth - 4, 18);
-        String name = this.menu.selectedPack() == null ? ShaderOptionsMenu.text("no_pack_selected").getUnformattedText()
-                : this.menu.selectedPack();
+        String selectedName = this.menu.selectedPack();
+        String name = selectedName == null ? ShaderOptionsMenu.text("no_pack_selected").getUnformattedText()
+                : ShaderPackNames.displayName(selectedName);
+        String tooltip = selectedName == null ? null
+                : ShaderOptionsMenu.text("filename", selectedName).getUnformattedText();
         String caption = this.font.trimStringToWidth(name, Math.max(0, nameDim.width() - 20));
         this.children.add(new AbstractWidget() {
             @Override
             public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
                 this.drawRect(graphics, nameDim.x(), nameDim.y(), nameDim.getLimitX(), nameDim.getLimitY(), 0x90000000);
                 this.drawString(graphics, caption, nameDim.x() + 10, nameDim.getCenterY() - 4, 0xFFFFFFFF);
+                if (tooltip != null && nameDim.containsCursor(mouseX, mouseY)) hoveredTooltip = tooltip;
             }
         });
         Dim2i viewport = new Dim2i(this.dim.x(), this.dim.y() + 22, this.dim.width(),
@@ -131,8 +140,8 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
 
     private FlatButtonWidget createPackButton(Dim2i dim, Pack pack) {
         boolean selected = Objects.equals(pack.name, this.menu.selectedPack());
-        String shown = pack.blockedReason == null ? pack.name
-                : ShaderOptionsMenu.text("blocked_pack", pack.name).getUnformattedText();
+        String shown = pack.blockedReason == null ? pack.displayName
+                : ShaderOptionsMenu.text("blocked_pack", pack.displayName).getUnformattedText();
         boolean warned = pack.warningReason != null;
         String trimmed = this.font.trimStringToWidth(selected ? TextFormatting.BOLD + shown : shown,
                 Math.max(0, dim.width() - 20 - (warned ? WarningIcon.SIZE + 4 : 0)));
@@ -153,8 +162,7 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
             public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
                 super.render(graphics, mouseX, mouseY, delta);
                 if (this.isMouseOver(mouseX, mouseY)) {
-                    ShaderPackSelectionFrame.this.hoveredBlockReason = warned ? TextFormatting.GOLD + pack.warningReason
-                            : pack.blockedReason;
+                    ShaderPackSelectionFrame.this.hoveredTooltip = pack.tooltip;
                 }
             }
         };
@@ -211,16 +219,16 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        this.hoveredBlockReason = null;
+        this.hoveredTooltip = null;
         super.render(graphics, mouseX, mouseY, delta);
-        if (this.hoveredBlockReason != null) {
+        if (this.hoveredTooltip != null) {
             this.tooltipMouseY = mouseY;
             graphics.deferTooltip(this.tooltipRenderer);
         }
     }
 
     private void renderPackTooltip(GuiGraphics graphics) {
-        var lines = this.font.listFormattedStringToWidth(this.hoveredBlockReason, this.dim.width() - 12);
+        var lines = this.font.listFormattedStringToWidth(this.hoveredTooltip, Math.max(1, this.dim.width() - 12));
         int top = Math.min(this.tooltipMouseY + 12, this.dim.getLimitY() - lines.size() * 12);
         this.drawRect(graphics, this.dim.x(), top, this.dim.getLimitX(), top + lines.size() * 12, 0xF0000000);
         this.drawBorder(graphics, this.dim.x(), top, this.dim.getLimitX(), top + lines.size() * 12, DefaultColors.ELEMENT_ACTIVATED);

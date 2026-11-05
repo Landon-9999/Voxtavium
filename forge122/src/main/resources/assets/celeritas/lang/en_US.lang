@@ -97,6 +97,7 @@ celeritas.shaders.off=(off)
 celeritas.shaders.enabled_selector=Shaders: Enabled
 celeritas.shaders.disabled_selector=Shaders: Disabled
 celeritas.shaders.no_pack_selected=No pack selected
+celeritas.shaders.filename=File: %s
 celeritas.shaders.on=On
 celeritas.shaders.current=Current: %s
 celeritas.shaders.current_off=Current: Off
