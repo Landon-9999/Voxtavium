@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.world.cloned.CeleritasBlockAccess;
 
@@ -28,7 +29,7 @@ public class BiomeColorHelperMixin {
             return;
         }
 
-        int radius = 3; // TODO make configurable
+        int radius = CeleritasVintage.options().quality.legacyBiomeBlendRadius;
         if (radius == 0) {
             cir.setReturnValue(colorResolver.getColorAtPos(blockAccess.getBiome(pos), pos));
         } else {

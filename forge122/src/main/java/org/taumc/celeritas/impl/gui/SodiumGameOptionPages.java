@@ -332,6 +332,17 @@ public class SodiumGameOptionPages {
                                 .setImpact(OptionImpact.HIGH)
                                 .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                                 .build())
+                .addConditionally(!BetterBiomeBlendCompat.isLoaded(), () ->
+                        OptionImpl.createBuilder(int.class, sodiumOpts)
+                                .setId(StandardOptions.Option.BIOME_BLEND)
+                                .setName(ComponentUtil.translatable("sodium.options.biome_blend.name"))
+                                .setTooltip(ComponentUtil.translatable("sodium.options.biome_blend.tooltip"))
+                                .setControl(option -> new SliderControl(option, 0, 14, 1, ControlValueFormatter.biomeBlend()))
+                                .setBinding((opts, value) -> opts.quality.legacyBiomeBlendRadius = value,
+                                        opts -> opts.quality.legacyBiomeBlendRadius)
+                                .setImpact(OptionImpact.LOW)
+                                .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                                .build())
                 .build());
 
         groups.add(OptionGroup.createBuilder()
