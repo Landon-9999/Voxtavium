@@ -81,9 +81,8 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
                                 IRIS_LOGGER.warn("Could not check shader pack compatibility: {}", path, e);
                             }
                             String name = path.getFileName().toString();
-                            String tooltip = ShaderOptionsMenu.text("filename", name).getUnformattedText();
-                            if (warningReason != null) tooltip += "\n" + TextFormatting.GOLD + warningReason;
-                            else if (blockedReason != null) tooltip += "\n" + TextFormatting.GOLD + blockedReason;
+                            String reason = warningReason != null ? warningReason : blockedReason;
+                            String tooltip = reason == null ? null : TextFormatting.GOLD + reason;
                             this.packs.add(new Pack(name, ShaderPackNames.displayName(name), tooltip,
                                     blockedReason, warningReason));
                         });
@@ -116,15 +115,12 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         String selectedName = this.menu.selectedPack();
         String name = selectedName == null ? ShaderOptionsMenu.text("no_pack_selected").getUnformattedText()
                 : ShaderPackNames.displayName(selectedName);
-        String tooltip = selectedName == null ? null
-                : ShaderOptionsMenu.text("filename", selectedName).getUnformattedText();
         String caption = this.font.trimStringToWidth(name, Math.max(0, nameDim.width() - 20));
         this.children.add(new AbstractWidget() {
             @Override
             public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
                 this.drawRect(graphics, nameDim.x(), nameDim.y(), nameDim.getLimitX(), nameDim.getLimitY(), 0x90000000);
                 this.drawString(graphics, caption, nameDim.x() + 10, nameDim.getCenterY() - 4, 0xFFFFFFFF);
-                if (tooltip != null && nameDim.containsCursor(mouseX, mouseY)) hoveredTooltip = tooltip;
             }
         });
         Dim2i viewport = new Dim2i(this.dim.x(), this.dim.y() + 22, this.dim.width(),
@@ -237,8 +233,6 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
             graphics.drawString(this.font, lines.get(i), this.dim.x() + 4, top + i * 12 + 2, 0xFFFFFF);
         }
     }
-
-
 
     public void refreshPacks() {
         this.menu.clearStatus();
