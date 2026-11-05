@@ -116,11 +116,12 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         String name = selectedName == null ? ShaderOptionsMenu.text("no_pack_selected").getUnformattedText()
                 : ShaderPackNames.displayName(selectedName);
         String caption = this.font.trimStringToWidth(name, Math.max(0, nameDim.width() - 20));
+        int captionX = nameDim.getCenterX() - this.font.getStringWidth(caption) / 2;
         this.children.add(new AbstractWidget() {
             @Override
             public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
                 this.drawRect(graphics, nameDim.x(), nameDim.y(), nameDim.getLimitX(), nameDim.getLimitY(), 0x90000000);
-                this.drawString(graphics, caption, nameDim.x() + 10, nameDim.getCenterY() - 4, 0xFFFFFFFF);
+                this.drawString(graphics, caption, captionX, nameDim.getCenterY() - 4, 0xFFFFFFFF);
             }
         });
         Dim2i viewport = new Dim2i(this.dim.x(), this.dim.y() + 22, this.dim.width(),
