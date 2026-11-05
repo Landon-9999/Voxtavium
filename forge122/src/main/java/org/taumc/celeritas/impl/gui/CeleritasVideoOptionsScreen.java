@@ -126,8 +126,12 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
     @Override
     public void initGui() {
+        boolean firstOpen = this.searchTextField == null;
         this.capturedElement = null;
         this.frame = this.parentFrameBuilder().build();
+        if (firstOpen) {
+            this.searchTextField.setFocused(true);
+        }
         this.updateControls();
     }
 
