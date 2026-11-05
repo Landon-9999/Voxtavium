@@ -206,10 +206,9 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         @Override
         public boolean mouseClicked(double mouseX, double mouseY, int button) {
             if (button != 0 || !this.dim.containsCursor(mouseX, mouseY)) return false;
-            double contentY = mouseY + menu.packScrollOffset().get();
-            int row = (int) ((contentY - this.dim.y()) / PACK_ROW_HEIGHT);
+            int row = (int) ((mouseY - this.dim.y()) / PACK_ROW_HEIGHT);
             if (row >= 0 && row < this.children.size()) {
-                this.children.get(row).mouseClicked(mouseX, contentY, button);
+                this.children.get(row).mouseClicked(mouseX, mouseY, button);
             }
             return true;
         }
