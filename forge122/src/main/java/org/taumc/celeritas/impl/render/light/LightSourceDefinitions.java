@@ -4,7 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.item.Item;
@@ -66,18 +66,18 @@ public final class LightSourceDefinitions {
         }
     }
 
-    static int getItemEmission(Item item, int metadata) {
+    static ItemEmission getItemEmission(Item item, int metadata) {
         ItemDefinition definition = definitions.items.get(item);
         if (definition == null) {
-            return -1;
+            return null;
         }
         if (definition.metadata != null) {
-            int light = definition.metadata.get(metadata);
-            if (light >= 0) {
-                return light;
+            ItemEmission emission = definition.metadata.get(metadata);
+            if (emission != null) {
+                return emission;
             }
         }
-        return definition.light;
+        return definition.emission;
     }
 
     static int getEntityEmission(Entity entity) {
@@ -112,6 +112,9 @@ public final class LightSourceDefinitions {
             int light = integer(entry.get("light"), "items[" + index + "].light", 15);
             int metadata = entry.has("metadata")
                     ? integer(entry.get("metadata"), "items[" + index + "].metadata", Integer.MAX_VALUE) : -1;
+            float radius = entry.has("radius")
+                    ? radius(entry.get("radius"), "items[" + index + "].radius")
+                    : DynamicLightFrame.DEFAULT_LIGHT_RADIUS;
             if (!Item.REGISTRY.containsKey(id)) {
                 CeleritasVintage.logger().warn("Ignoring dynamic-light definition for unregistered item {}", id);
                 index++;
@@ -119,14 +122,14 @@ public final class LightSourceDefinitions {
             }
             Item item = Item.REGISTRY.getObject(id);
             ItemDefinition definition = items.computeIfAbsent(item, ignored -> new ItemDefinition());
+            ItemEmission emission = new ItemEmission(light, radius);
             if (metadata < 0) {
-                definition.light = light;
+                definition.emission = emission;
             } else {
                 if (definition.metadata == null) {
-                    definition.metadata = new Int2IntOpenHashMap(2);
-                    definition.metadata.defaultReturnValue(-1);
+                    definition.metadata = new Int2ObjectOpenHashMap<>(2);
                 }
-                definition.metadata.put(metadata, light);
+                definition.metadata.put(metadata, emission);
             }
             index++;
         }
@@ -177,11 +180,27 @@ public final class LightSourceDefinitions {
         throw new JsonParseException(field + " must be an integer from 0 to " + maximum);
     }
 
+    private static float radius(JsonElement element, String field) {
+        if (element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
+            try {
+                float value = element.getAsFloat();
+                if (Float.isFinite(value) && value > 0.0F) {
+                    return value;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        throw new JsonParseException(field + " must be a finite number greater than 0");
+    }
+
     private record Definitions(Map<Item, ItemDefinition> items, Map<Class<? extends Entity>, Integer> entities) {
     }
 
+    record ItemEmission(int light, float radius) {
+    }
+
     private static final class ItemDefinition {
-        private int light = -1;
-        private Int2IntOpenHashMap metadata;
+        private ItemEmission emission;
+        private Int2ObjectOpenHashMap<ItemEmission> metadata;
     }
 }

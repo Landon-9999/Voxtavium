@@ -39,11 +39,20 @@ vec4 _sample_lightmap(sampler2D lightMap, vec2 uv) {
 
 #ifdef CELERITAS_DYNAMIC_LIGHTS
 uniform int celeritas_DynamicLightCount;
+uniform float celeritas_DynamicLightRangeSquared;
+#if CELERITAS_DYNAMIC_LIGHTS_UBO
+layout(std140) uniform celeritas_DynamicLightData {
+    vec4 celeritas_DynamicLights[CELERITAS_DYNAMIC_LIGHTS];
+    vec4 celeritas_DynamicLightRadii[(CELERITAS_DYNAMIC_LIGHTS + 3) / 4];
+};
+#else
 uniform vec4 celeritas_DynamicLights[CELERITAS_DYNAMIC_LIGHTS];
+uniform vec4 celeritas_DynamicLightRadii[(CELERITAS_DYNAMIC_LIGHTS + 3) / 4];
+#endif
 
 float celeritas_dynamic_block_light(vec3 position, float blockLight) {
     if (celeritas_DynamicLightCount == 0 || blockLight >= 240.0
-            || dot(position, position) > CELERITAS_DYNAMIC_LIGHT_RANGE * CELERITAS_DYNAMIC_LIGHT_RANGE) {
+            || dot(position, position) > celeritas_DynamicLightRangeSquared) {
         return blockLight;
     }
 
@@ -51,8 +60,9 @@ float celeritas_dynamic_block_light(vec3 position, float blockLight) {
         vec4 light = celeritas_DynamicLights[i];
         vec3 delta = position - light.xyz;
         float distanceSquared = dot(delta, delta);
-        if (distanceSquared < CELERITAS_DYNAMIC_LIGHT_RADIUS * CELERITAS_DYNAMIC_LIGHT_RADIUS) {
-            float contribution = light.w * (1.0 - sqrt(distanceSquared) / CELERITAS_DYNAMIC_LIGHT_RADIUS) * 16.0;
+        float radius = celeritas_DynamicLightRadii[i >> 2][i & 3];
+        if (distanceSquared < radius * radius) {
+            float contribution = light.w * (1.0 - sqrt(distanceSquared) / radius) * 16.0;
             blockLight = max(blockLight, contribution);
         }
     }

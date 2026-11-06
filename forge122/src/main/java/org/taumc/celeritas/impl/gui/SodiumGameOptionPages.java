@@ -23,6 +23,7 @@ import org.taumc.celeritas.impl.compat.fastentityrender.FastEntityRenderCompat;
 import org.taumc.celeritas.impl.gui.options.storage.SodiumOptionsStorage;
 import net.minecraft.client.*;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
+import org.taumc.celeritas.impl.render.light.DynamicLightFrame;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 
 import java.util.ArrayList;
@@ -331,6 +332,29 @@ public class SodiumGameOptionPages {
                             opts.quality.dynamicLighting = value;
                             DynamicLighting.clear();
                         }, opts -> opts.quality.dynamicLighting)
+                        .setImpact(OptionImpact.VARIES)
+                        .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setId(StandardOptions.Option.DYNAMIC_LIGHT_LIMIT)
+                        .setName(ComponentUtil.translatable("celeritas.options.dynamic_light_limit.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.dynamic_light_limit.tooltip"))
+                        .setControl(option -> new SliderControl(option, DynamicLightFrame.MIN_LIGHT_LIMIT,
+                                DynamicLightFrame.MAX_LIGHTS, 32, ControlValueFormatter.number()))
+                        .setBinding((opts, value) -> {
+                            opts.quality.dynamicLightLimit = value;
+                            DynamicLighting.clear();
+                        }, opts -> opts.quality.dynamicLightLimit)
+                        .setImpact(OptionImpact.HIGH)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.DYNAMIC_LIGHT_NON_ITEM_SOURCES)
+                        .setName(ComponentUtil.translatable("celeritas.options.dynamic_light_non_item_sources.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.dynamic_light_non_item_sources.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> {
+                            opts.quality.dynamicLightNonItemSources = value;
+                            DynamicLighting.clear();
+                        }, opts -> opts.quality.dynamicLightNonItemSources)
                         .setImpact(OptionImpact.VARIES)
                         .build())
                 .addConditionally(BetterBiomeBlendCompat.isLoaded(), () ->

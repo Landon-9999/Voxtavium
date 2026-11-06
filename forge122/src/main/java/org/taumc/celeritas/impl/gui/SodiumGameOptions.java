@@ -19,6 +19,7 @@ import net.minecraft.util.text.ITextComponent;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.config.ConfigPaths;
+import org.taumc.celeritas.impl.render.light.DynamicLightFrame;
 import org.taumc.celeritas.impl.gui.options.TextProvider;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.util.PlatformUtil;
@@ -206,6 +207,7 @@ public class SodiumGameOptions {
         this.advanced.cpuRenderAheadLimit = AdvancedSettings.clampCpuRenderAheadLimit(this.advanced.cpuRenderAheadLimit);
         this.performance.backgroundFpsLimit = Math.clamp(this.performance.backgroundFpsLimit, 0, 120);
         this.quality.fovEffects = Math.clamp(this.quality.fovEffects, 0, 100);
+        this.quality.dynamicLightLimit = DynamicLightFrame.clampLightLimit(this.quality.dynamicLightLimit);
         this.quality.cloudHeightOffset = Math.clamp(this.quality.cloudHeightOffset, -128, 256);
         this.quality.terrainFogDistance = Math.clamp(this.quality.terrainFogDistance, 0, 32);
         if (this.overlay.fpsMode == null) {
@@ -339,6 +341,8 @@ public class SodiumGameOptions {
         public GraphicsQuality weatherQuality;
         public boolean enableVignette;
         public boolean dynamicLighting = false;
+        public int dynamicLightLimit = DynamicLightFrame.DEFAULT_LIGHT_LIMIT;
+        public boolean dynamicLightNonItemSources = true;
         public boolean useSmoothSky;
         public int cloudHeightOffset = 0;
         public boolean terrainFog = true;

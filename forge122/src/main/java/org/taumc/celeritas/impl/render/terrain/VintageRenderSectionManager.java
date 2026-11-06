@@ -46,6 +46,8 @@ import org.embeddedt.embeddium.impl.common.util.TimeUtil;
 import org.embeddedt.embeddium.impl.util.PositionUtil;
 import org.embeddedt.embeddium.impl.util.position.SectionPos;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20C;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.impl.render.light.DynamicLightShaderComponent;
@@ -589,16 +591,28 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     }
 
     private static class ChunkRenderer extends DefaultChunkRenderer {
+        private final DynamicLightShaderComponent.Factory dynamicLights;
 
         public ChunkRenderer(RenderDevice device, RenderPassConfiguration<?> renderPassConfiguration) {
             super(device, renderPassConfiguration);
+            boolean supportsUniformBuffers = !this.enableLegacyGLPatches;
+            int vertexUniformComponents = supportsUniformBuffers
+                    ? GL11.glGetInteger(GL20C.GL_MAX_VERTEX_UNIFORM_COMPONENTS) : 0;
+            this.dynamicLights = new DynamicLightShaderComponent.Factory(supportsUniformBuffers, vertexUniformComponents);
+            DynamicLighting.setLightCapacity(this.dynamicLights.getLightLimit());
+        }
+
+        @Override
+        public void delete(CommandList commandList) {
+            this.dynamicLights.delete();
+            super.delete(commandList);
         }
 
         @Override
         protected List<ChunkShaderComponent.Factory<?>> getShaderComponents() {
             var components = super.getShaderComponents();
             if (DynamicLighting.isEnabled() && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
-                components.add(DynamicLightShaderComponent.Factory.INSTANCE);
+                components.add(this.dynamicLights);
             }
             return components;
         }
@@ -621,6 +635,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
             try {
                 super.render(matrices, commandList, renderLists, pass, occlusionCamera, camera);
             } finally {
+                this.dynamicLights.restoreState();
                 GpuProfiler.finish(section);
             }
         }
