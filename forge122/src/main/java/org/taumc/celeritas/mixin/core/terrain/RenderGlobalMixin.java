@@ -10,6 +10,7 @@ import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
@@ -51,6 +52,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.compat.trinkets.TrinketsPlayerRenderCompat;
 import org.taumc.celeritas.impl.render.entity.EntityGatherer;
+import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.impl.render.model.SrpModelSupport;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
@@ -141,6 +143,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
     @Inject(method = "setWorldAndLoadRenderers", at = @At("RETURN"))
     private void onWorldChanged(WorldClient world, CallbackInfo ci) {
+        DynamicLighting.clear();
         RenderDevice.enterManagedCode();
 
         try {
@@ -148,6 +151,11 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         } finally {
             RenderDevice.exitManagedCode();
         }
+    }
+
+    @Inject(method = {"onEntityAdded", "onEntityRemoved"}, at = @At("RETURN"))
+    private void celeritas$invalidateDynamicLightSources(Entity entity, CallbackInfo ci) {
+        DynamicLighting.invalidateSources();
     }
 
     @Inject(method = "notifyBlockUpdate", at = @At("HEAD"))
@@ -261,6 +269,10 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
      */
     @Overwrite
     public void setupTerrain(Entity entity, double tick, ICamera camera, int frame, boolean spectator) {
+        if (!ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+            DynamicLighting.prepare(this.world, entity, (float) tick);
+        }
+
         RenderDevice.enterManagedCode();
 
         try {

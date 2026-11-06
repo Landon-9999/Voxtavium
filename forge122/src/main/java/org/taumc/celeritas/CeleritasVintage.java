@@ -18,6 +18,7 @@ import net.minecraftforge.fml.common.Mod.EventHandler;
 import net.minecraftforge.fml.common.event.FMLConstructionEvent;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.embeddedt.embeddium.impl.common.util.MathUtil;
@@ -33,6 +34,8 @@ import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.compat.inspirations.InspirationsCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.gui.hud.FpsOverlay;
+import org.taumc.celeritas.impl.render.light.DynamicLighting;
+import org.taumc.celeritas.impl.render.light.ItemLightDefinitions;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
 @Mod(modid = CeleritasVintage.MODID, useMetadata = true)
@@ -58,6 +61,7 @@ public class CeleritasVintage {
         if (event.getSide().isClient()) {
             BetterBiomeBlendCompat.validateCompatibility();
             InspirationsCompat.install();
+            ItemLightDefinitions.load();
         }
 
         if ((Boolean) Launch.blackboard.get("fml.deobfuscatedEnvironment")) {
@@ -65,6 +69,13 @@ public class CeleritasVintage {
         }
         ClientCommandHandler.instance.registerCommand(new CeleritasCommand());
 
+    }
+
+    @SubscribeEvent
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            DynamicLighting.tick(Minecraft.getMinecraft().world);
+        }
     }
 
     @SubscribeEvent

@@ -63,6 +63,7 @@ public final class StandardOptions {
         public static final ResourceLocation LEAVES = ResourceLocationUtil.make("minecraft", "leaves");
         public static final ResourceLocation PARTICLES = ResourceLocationUtil.make("minecraft", "particles");
         public static final ResourceLocation SMOOTH_LIGHT = ResourceLocationUtil.make("minecraft", "smooth_lighting");
+        public static final ResourceLocation DYNAMIC_LIGHTING = ResourceLocationUtil.make("celeritas", "dynamic_lighting");
         public static final ResourceLocation BIOME_BLEND = ResourceLocationUtil.make("minecraft", "biome_blend");
         public static final ResourceLocation ENTITY_DISTANCE = ResourceLocationUtil.make("minecraft", "entity_distance");
         public static final ResourceLocation ENTITY_SHADOWS = ResourceLocationUtil.make("minecraft", "entity_shadows");

@@ -37,6 +37,7 @@ import org.embeddedt.embeddium.impl.render.chunk.occlusion.GraphDirection;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.GraphDirectionSet;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.SectionVisibilityBuilder;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderInterface;
+import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderComponent;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderTextureSlot;
 import org.embeddedt.embeddium.impl.render.chunk.sprite.GenericSectionSpriteTicker;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
@@ -46,6 +47,8 @@ import org.embeddedt.embeddium.impl.util.PositionUtil;
 import org.embeddedt.embeddium.impl.util.position.SectionPos;
 import org.jetbrains.annotations.Nullable;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.light.DynamicLighting;
+import org.taumc.celeritas.impl.render.light.DynamicLightShaderComponent;
 import org.taumc.celeritas.impl.render.terrain.compile.VintageChunkBuildContext;
 import org.taumc.celeritas.impl.render.terrain.compile.task.ChunkBuilderMeshingTask;
 import org.taumc.celeritas.impl.render.terrain.sprite.SpriteUtil;
@@ -589,6 +592,15 @@ public class VintageRenderSectionManager extends RenderSectionManager {
 
         public ChunkRenderer(RenderDevice device, RenderPassConfiguration<?> renderPassConfiguration) {
             super(device, renderPassConfiguration);
+        }
+
+        @Override
+        protected List<ChunkShaderComponent.Factory<?>> getShaderComponents() {
+            var components = super.getShaderComponents();
+            if (DynamicLighting.isEnabled() && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+                components.add(DynamicLightShaderComponent.Factory.INSTANCE);
+            }
+            return components;
         }
 
         @Override

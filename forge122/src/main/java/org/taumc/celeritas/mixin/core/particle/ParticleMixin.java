@@ -16,10 +16,12 @@ import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.light.DynamicLighting;
+import org.taumc.celeritas.impl.render.particle.DynamicLightParticle;
 import org.taumc.celeritas.impl.render.particle.ParticleLightCache;
 
 @Mixin(Particle.class)
-public abstract class ParticleMixin {
+public abstract class ParticleMixin implements DynamicLightParticle {
     @Unique private static final int[] celeritas$particleQuad = new int[28];
 
     @Shadow protected int particleTextureIndexX;
@@ -47,6 +49,14 @@ public abstract class ParticleMixin {
     @Overwrite
     public int getBrightnessForRender(float partialTick) {
         return ParticleLightCache.getBrightness(this.world, this.posX, this.posY, this.posZ);
+    }
+
+    @Override
+    public int celeritas$getDynamicLight(float partialTicks) {
+        return DynamicLighting.getCombinedLight(this.world,
+                this.prevPosX + (this.posX - this.prevPosX) * partialTicks,
+                this.prevPosY + (this.posY - this.prevPosY) * partialTicks,
+                this.prevPosZ + (this.posZ - this.prevPosZ) * partialTicks, 0);
     }
 
     /**

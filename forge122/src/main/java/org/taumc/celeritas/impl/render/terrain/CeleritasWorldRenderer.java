@@ -29,6 +29,7 @@ import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 
 import java.util.*;
@@ -240,6 +241,8 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         }
 
         int packedLight = tileEntity.getWorld().getCombinedLight(pos, 0);
+        packedLight = DynamicLighting.getCombinedLight(tileEntity.getWorld(),
+                pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, packedLight);
         OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,
                 (float) (packedLight & 0xFFFF),
                 (float) (packedLight >> 16));

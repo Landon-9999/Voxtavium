@@ -33,9 +33,33 @@ uniform vec3 u_RegionOffset;
 #ifndef CELERITAS_NO_LIGHTMAP
 uniform sampler2D u_LightTex; // The light map texture sampler
 
-vec4 _sample_lightmap(sampler2D lightMap, ivec2 uv) {
+vec4 _sample_lightmap(sampler2D lightMap, vec2 uv) {
     return texture(lightMap, clamp(uv / 256.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0)));
 }
+
+#ifdef CELERITAS_DYNAMIC_LIGHTS
+uniform int celeritas_DynamicLightCount;
+uniform vec4 celeritas_DynamicLights[CELERITAS_DYNAMIC_LIGHTS];
+
+float celeritas_dynamic_block_light(vec3 position, float blockLight) {
+    if (celeritas_DynamicLightCount == 0 || blockLight >= 240.0
+            || dot(position, position) > CELERITAS_DYNAMIC_LIGHT_RANGE * CELERITAS_DYNAMIC_LIGHT_RANGE) {
+        return blockLight;
+    }
+
+    for (int i = 0; i < celeritas_DynamicLightCount; i++) {
+        vec4 light = celeritas_DynamicLights[i];
+        vec3 delta = position - light.xyz;
+        float distanceSquared = dot(delta, delta);
+        if (distanceSquared < CELERITAS_DYNAMIC_LIGHT_RADIUS * CELERITAS_DYNAMIC_LIGHT_RADIUS) {
+            float contribution = light.w * (1.0 - sqrt(distanceSquared) / CELERITAS_DYNAMIC_LIGHT_RADIUS) * 16.0;
+            blockLight = max(blockLight, contribution);
+        }
+    }
+
+    return blockLight;
+}
+#endif
 #endif
 
 #if defined(USE_FOG) && defined(CHUNK_FADE_IN_DURATION_MS) && CHUNK_FADE_IN_DURATION_MS > 0
@@ -67,7 +91,11 @@ void main() {
 #ifdef CELERITAS_NO_LIGHTMAP
     v_Color = _vert_color;
 #else
-    vec4 lightColor = _sample_lightmap(u_LightTex, _vert_tex_light_coord);
+    vec2 lightCoord = vec2(_vert_tex_light_coord);
+#ifdef CELERITAS_DYNAMIC_LIGHTS
+    lightCoord.x = celeritas_dynamic_block_light(position, lightCoord.x);
+#endif
+    vec4 lightColor = _sample_lightmap(u_LightTex, lightCoord);
     v_Color = _vert_color * lightColor;
     v_RdhFactor.rgb *= lightColor.rgb;
 #endif

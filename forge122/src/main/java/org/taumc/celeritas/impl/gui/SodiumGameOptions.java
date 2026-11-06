@@ -84,6 +84,14 @@ public class SodiumGameOptions {
 
     /** Voxtavium-authored grouped config migration (LGPL-3.0-only). */
     private static void migrateGroupedSettings(JsonObject json) {
+        JsonObject quality = getSettingsSection(json, "quality");
+        if (quality != null) {
+            JsonElement terrainLighting = quality.remove("dynamic_terrain_lighting");
+            if (!quality.has("dynamic_lighting") && terrainLighting != null) {
+                quality.add("dynamic_lighting", terrainLighting);
+            }
+        }
+
         JsonObject performance = getSettingsSection(json, "performance");
         if (performance != null) {
             collapseEnabledGroup(performance, "use_item_performance",
@@ -333,6 +341,7 @@ public class SodiumGameOptions {
         public int legacyBiomeBlendRadius = 0;
         public GraphicsQuality weatherQuality;
         public boolean enableVignette;
+        public boolean dynamicLighting = false;
         public boolean useSmoothSky;
         public int cloudHeightOffset = 0;
         public boolean terrainFog = true;

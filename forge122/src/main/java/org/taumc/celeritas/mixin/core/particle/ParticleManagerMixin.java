@@ -4,8 +4,10 @@
 package org.taumc.celeritas.mixin.core.particle;
 
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleItemPickup;
 import net.minecraft.client.particle.ParticleManager;
 import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.AxisAlignedBB;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
@@ -16,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.particle.DynamicLightParticle;
 import org.taumc.celeritas.impl.render.particle.ParticleLightCache;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
@@ -57,8 +60,21 @@ public class ParticleManagerMixin {
                 || particle instanceof org.taumc.celeritas.impl.compat.fbp.VanillaPlacementHandoff.RetainedPlacement placement
                 && placement.celeritas$hasVanillaHandoff()
                 || celeritas$isVisible(viewport, particle)) {
-            particle.renderParticle(buffer, entity, partialTicks, rotationX, rotationXZ,
-                    rotationZ, rotationYZ, rotationXY);
+            int dynamicLight = particle instanceof ParticleItemPickup
+                    ? 0 : ((DynamicLightParticle) particle).celeritas$getDynamicLight(partialTicks);
+            int previousLight = ParticleLightCache.beginParticle(dynamicLight);
+            float previousX = dynamicLight != 0 ? OpenGlHelper.lastBrightnessX : 0.0F;
+            float previousY = dynamicLight != 0 ? OpenGlHelper.lastBrightnessY : 0.0F;
+            try {
+                particle.renderParticle(buffer, entity, partialTicks, rotationX, rotationXZ,
+                        rotationZ, rotationYZ, rotationXY);
+            } finally {
+                ParticleLightCache.endParticle(previousLight);
+                if (dynamicLight != 0
+                        && (OpenGlHelper.lastBrightnessX != previousX || OpenGlHelper.lastBrightnessY != previousY)) {
+                    OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, previousX, previousY);
+                }
+            }
         }
     }
 

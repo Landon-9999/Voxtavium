@@ -22,6 +22,7 @@ import org.taumc.celeritas.impl.compat.betterbiomeblend.BetterBiomeBlendCompat;
 import org.taumc.celeritas.impl.compat.fastentityrender.FastEntityRenderCompat;
 import org.taumc.celeritas.impl.gui.options.storage.SodiumOptionsStorage;
 import net.minecraft.client.*;
+import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 
 import java.util.ArrayList;
@@ -320,6 +321,17 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> opts.ambientOcclusion = value.getId(), opts -> SmoothLighting.byId(opts.ambientOcclusion))
                         .setImpact(OptionImpact.LOW)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.DYNAMIC_LIGHTING)
+                        .setName(ComponentUtil.translatable("celeritas.options.dynamic_lighting.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.dynamic_lighting.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> {
+                            opts.quality.dynamicLighting = value;
+                            DynamicLighting.clear();
+                        }, opts -> opts.quality.dynamicLighting)
+                        .setImpact(OptionImpact.VARIES)
                         .build())
                 .addConditionally(BetterBiomeBlendCompat.isLoaded(), () ->
                         OptionImpl.createBuilder(int.class, betterBiomeBlendOpts)
