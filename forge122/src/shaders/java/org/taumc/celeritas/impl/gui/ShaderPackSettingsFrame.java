@@ -256,7 +256,7 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
                 Option<?> option = this.state.option(element, this.menu);
                 if (option != null) group.add(option);
             }
-            page = new OptionPage(OptionIdentifier.create("celeritas", "shader_pack_settings", Void.class),
+            page = new OptionPage(OptionIdentifier.create("celeritas", "shader_pack_settings"),
                     ShaderOptionsMenu.text("settings"), ImmutableList.of(group.build()));
         }
         Dim2i viewport = this.dim.withHeight(this.dim.height() - this.menu.footerSpace(this.dim.width()));
