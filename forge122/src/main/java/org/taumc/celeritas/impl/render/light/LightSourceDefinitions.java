@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityList;
 import net.minecraft.item.Item;
 import net.minecraft.util.ResourceLocation;
 import org.taumc.celeritas.CeleritasVintage;
@@ -20,12 +22,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
-public final class ItemLightDefinitions {
+public final class LightSourceDefinitions {
     private static final String DEFAULT_RESOURCE = "/assets/celeritas/dynamic_lights.json";
-    private static Map<Item, Definition> definitions = Map.of();
+    private static final Pattern REGISTRY_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+    private static Definitions definitions = new Definitions(Map.of(), Map.of());
 
-    private ItemLightDefinitions() {
+    private LightSourceDefinitions() {
     }
 
     public static void load() {
@@ -33,7 +37,7 @@ public final class ItemLightDefinitions {
     }
 
     static void load(Path path) {
-        Map<Item, Definition> defaults;
+        Definitions defaults;
         try (InputStream stream = openDefaults();
              Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             defaults = read(reader);
@@ -62,8 +66,8 @@ public final class ItemLightDefinitions {
         }
     }
 
-    static int getEmission(Item item, int metadata) {
-        Definition definition = definitions.get(item);
+    static int getItemEmission(Item item, int metadata) {
+        ItemDefinition definition = definitions.items.get(item);
         if (definition == null) {
             return -1;
         }
@@ -76,44 +80,45 @@ public final class ItemLightDefinitions {
         return definition.light;
     }
 
+    static int getEntityEmission(Entity entity) {
+        Integer light = definitions.entities.get(entity.getClass());
+        return light == null ? -1 : light;
+    }
+
     private static InputStream openDefaults() throws IOException {
-        InputStream stream = ItemLightDefinitions.class.getResourceAsStream(DEFAULT_RESOURCE);
+        InputStream stream = LightSourceDefinitions.class.getResourceAsStream(DEFAULT_RESOURCE);
         if (stream == null) {
             throw new IOException("Missing " + DEFAULT_RESOURCE);
         }
         return stream;
     }
 
-    private static Map<Item, Definition> read(Reader reader) {
+    private static Definitions read(Reader reader) {
         JsonElement root = new JsonParser().parse(reader);
         if (!root.isJsonObject() || !root.getAsJsonObject().has("items")
                 || !root.getAsJsonObject().get("items").isJsonArray()) {
             throw new JsonParseException("Expected an object containing an items array");
         }
 
-        Map<Item, Definition> result = new IdentityHashMap<>();
+        JsonObject object = root.getAsJsonObject();
+        Map<Item, ItemDefinition> items = new IdentityHashMap<>();
         int index = 0;
         for (JsonElement element : root.getAsJsonObject().getAsJsonArray("items")) {
             if (!element.isJsonObject()) {
                 throw new JsonParseException("items[" + index + "] must be an object");
             }
             JsonObject entry = element.getAsJsonObject();
-            JsonElement name = entry.get("item");
-            if (name == null || !name.isJsonPrimitive() || !name.getAsJsonPrimitive().isString()
-                    || !name.getAsString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
-                throw new JsonParseException("items[" + index + "].item must be a namespaced item ID");
-            }
+            ResourceLocation id = identifier(entry.get("item"), "items[" + index + "].item");
             int light = integer(entry.get("light"), "items[" + index + "].light", 15);
             int metadata = entry.has("metadata")
                     ? integer(entry.get("metadata"), "items[" + index + "].metadata", Integer.MAX_VALUE) : -1;
-            ResourceLocation id = new ResourceLocation(name.getAsString());
             if (!Item.REGISTRY.containsKey(id)) {
                 CeleritasVintage.logger().warn("Ignoring dynamic-light definition for unregistered item {}", id);
                 index++;
                 continue;
             }
             Item item = Item.REGISTRY.getObject(id);
-            Definition definition = result.computeIfAbsent(item, ignored -> new Definition());
+            ItemDefinition definition = items.computeIfAbsent(item, ignored -> new ItemDefinition());
             if (metadata < 0) {
                 definition.light = light;
             } else {
@@ -125,7 +130,37 @@ public final class ItemLightDefinitions {
             }
             index++;
         }
-        return result;
+        Map<Class<? extends Entity>, Integer> entities = new IdentityHashMap<>();
+        if (object.has("entities")) {
+            if (!object.get("entities").isJsonArray()) {
+                throw new JsonParseException("entities must be an array");
+            }
+            index = 0;
+            for (JsonElement element : object.getAsJsonArray("entities")) {
+                if (!element.isJsonObject()) {
+                    throw new JsonParseException("entities[" + index + "] must be an object");
+                }
+                JsonObject entry = element.getAsJsonObject();
+                ResourceLocation id = identifier(entry.get("entity"), "entities[" + index + "].entity");
+                int light = integer(entry.get("light"), "entities[" + index + "].light", 15);
+                Class<? extends Entity> type = EntityList.getClass(id);
+                if (type == null) {
+                    CeleritasVintage.logger().warn("Ignoring dynamic-light definition for unregistered entity {}", id);
+                } else {
+                    entities.put(type, light);
+                }
+                index++;
+            }
+        }
+        return new Definitions(items, entities);
+    }
+
+    private static ResourceLocation identifier(JsonElement element, String field) {
+        if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()
+                || !REGISTRY_ID.matcher(element.getAsString()).matches()) {
+            throw new JsonParseException(field + " must be a namespaced registry ID");
+        }
+        return new ResourceLocation(element.getAsString());
     }
 
     private static int integer(JsonElement element, String field, int maximum) {
@@ -142,7 +177,10 @@ public final class ItemLightDefinitions {
         throw new JsonParseException(field + " must be an integer from 0 to " + maximum);
     }
 
-    private static final class Definition {
+    private record Definitions(Map<Item, ItemDefinition> items, Map<Class<? extends Entity>, Integer> entities) {
+    }
+
+    private static final class ItemDefinition {
         private int light = -1;
         private Int2IntOpenHashMap metadata;
     }

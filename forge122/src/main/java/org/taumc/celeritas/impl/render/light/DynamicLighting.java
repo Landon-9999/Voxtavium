@@ -6,8 +6,16 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.item.EntityMinecartTNT;
+import net.minecraft.entity.item.EntityTNTPrimed;
+import net.minecraft.entity.item.EntityXPOrb;
+import net.minecraft.entity.monster.EntityBlaze;
+import net.minecraft.entity.monster.EntityCreeper;
+import net.minecraft.entity.monster.EntityMagmaCube;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.projectile.EntityFireball;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
+import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -15,8 +23,12 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.mixin.core.render.FireballLightAccessor;
 
 public final class DynamicLighting {
+    private static final EntityEquipmentSlot[] ARMOR_SLOTS = {
+            EntityEquipmentSlot.HEAD, EntityEquipmentSlot.CHEST, EntityEquipmentSlot.LEGS, EntityEquipmentSlot.FEET
+    };
     private static final DynamicLightFrame FRAME = new DynamicLightFrame();
     private static final ArrayList<Entity> CANDIDATES = new ArrayList<>();
     private static WorldClient candidateWorld;
@@ -118,7 +130,7 @@ public final class DynamicLighting {
             if (!isSourcePresent(world, entity)) {
                 continue;
             }
-            int luminance = getEmission(entity);
+            int luminance = getEmission(entity, partialTicks);
             if (luminance <= 0) {
                 continue;
             }
@@ -141,7 +153,10 @@ public final class DynamicLighting {
         CANDIDATES.clear();
         for (int i = 0; i < world.loadedEntityList.size(); i++) {
             Entity entity = world.loadedEntityList.get(i);
-            if (entity instanceof EntityLivingBase || entity instanceof EntityItem || entity.isBurning()) {
+            if (entity instanceof EntityLivingBase || entity instanceof EntityItem
+                    || entity instanceof EntityFireball || entity instanceof EntityTNTPrimed
+                    || entity instanceof EntityMinecartTNT || entity instanceof EntityXPOrb
+                    || LightSourceDefinitions.getEntityEmission(entity) >= 0 || entity.isBurning()) {
                 CANDIDATES.add(entity);
             }
         }
@@ -155,18 +170,52 @@ public final class DynamicLighting {
                 && world.getEntityByID(entity.getEntityId()) == entity;
     }
 
-    private static int getEmission(Entity entity) {
+    private static int getEmission(Entity entity, float partialTicks) {
         if (entity.isBurning()) {
             return 15;
         }
+        int light = LightSourceDefinitions.getEntityEmission(entity);
+        if (light < 0) {
+            light = getIntrinsicEmission(entity, partialTicks);
+        }
+        if (light == 15) {
+            return light;
+        }
         if (entity instanceof EntityLivingBase living) {
-            return Math.max(getItemEmission(living.getHeldItemMainhand()),
-                    getItemEmission(living.getHeldItemOffhand()));
+            light = Math.max(light, Math.max(getItemEmission(living.getHeldItemMainhand()),
+                    getItemEmission(living.getHeldItemOffhand())));
+            for (EntityEquipmentSlot slot : ARMOR_SLOTS) {
+                if (light == 15) {
+                    break;
+                }
+                light = Math.max(light, getItemEmission(living.getItemStackFromSlot(slot)));
+            }
+        } else if (entity instanceof EntityItem item) {
+            light = Math.max(light, getItemEmission(item.getItem()));
         }
-        if (entity instanceof EntityItem item) {
-            return getItemEmission(item.getItem());
+        return light;
+    }
+
+    private static int getIntrinsicEmission(Entity entity, float partialTicks) {
+        if (entity instanceof EntityFireball) {
+            return ((FireballLightAccessor) entity).celeritas$isFireballFiery() ? 15 : 0;
         }
-        return 0;
+        if (entity instanceof EntityBlaze) {
+            return 10;
+        }
+        if (entity instanceof EntityMagmaCube) {
+            return 13;
+        }
+        if (entity instanceof EntityCreeper creeper) {
+            return creeper.getCreeperFlashIntensity(partialTicks) > 0.0F ? 15 : 0;
+        }
+        if (entity instanceof EntityTNTPrimed tnt) {
+            return tnt.getFuse() > 0 ? 15 : 0;
+        }
+        if (entity instanceof EntityMinecartTNT cart) {
+            return cart.getFuseTicks() > 0 ? 15 : 0;
+        }
+        return entity instanceof EntityXPOrb ? 8 : 0;
     }
 
     private static int getItemEmission(ItemStack stack) {
@@ -174,7 +223,7 @@ public final class DynamicLighting {
             return 0;
         }
         Item item = stack.getItem();
-        int definedLight = ItemLightDefinitions.getEmission(item, stack.getMetadata());
+        int definedLight = LightSourceDefinitions.getItemEmission(item, stack.getMetadata());
         if (definedLight >= 0) {
             return definedLight;
         }

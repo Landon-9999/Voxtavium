@@ -12,5 +12,11 @@
       "item": "minecraft:blaze_rod",
       "light": 10
     }
+  ],
+  "entities": [
+    {
+      "entity": "minecraft:xp_orb",
+      "light": 8
+    }
   ]
 }

@@ -35,7 +35,7 @@ import org.taumc.celeritas.impl.compat.inspirations.InspirationsCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.gui.hud.FpsOverlay;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
-import org.taumc.celeritas.impl.render.light.ItemLightDefinitions;
+import org.taumc.celeritas.impl.render.light.LightSourceDefinitions;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
 @Mod(modid = CeleritasVintage.MODID, useMetadata = true)
@@ -61,7 +61,7 @@ public class CeleritasVintage {
         if (event.getSide().isClient()) {
             BetterBiomeBlendCompat.validateCompatibility();
             InspirationsCompat.install();
-            ItemLightDefinitions.load();
+            LightSourceDefinitions.load();
         }
 
         if ((Boolean) Launch.blackboard.get("fml.deobfuscatedEnvironment")) {
