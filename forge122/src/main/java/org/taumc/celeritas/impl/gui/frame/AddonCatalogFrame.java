@@ -110,7 +110,6 @@ public final class AddonCatalogFrame extends AbstractFrame {
         IconButtonWidget indicator = new IconButtonWidget(new Dim2i(x, y, buttonWidth, ACTION_SIZE),
                 MenuIcons.SPEED_FAST, tooltip, null, true);
         FlatButtonWidget.Style style = FlatButtonWidget.Style.defaults();
-        style.bgDefault = 0;
         style.textDefault = switch (entry.impact()) {
             case LOW -> 0xFF55FF55;
             case MEDIUM -> 0xFFFFFF55;
