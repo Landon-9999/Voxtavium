@@ -282,8 +282,8 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 
 			FileDialogUtil.fileSelectDialog(
 					FileDialogUtil.DialogType.OPEN, "Import Shader Settings from File",
-					IrisCommon.getShaderpacksDirectory().resolve(IrisCommon.getCurrentPackName() + ".txt"),
-					"Shader Pack Settings (.txt)", "*.txt")
+					IrisCommon.getShaderPackConfigPath(IrisCommon.getCurrentPackName()),
+					"Shader Pack Settings (.properties, .txt)", "*.properties", "*.txt")
 				.whenComplete((path, err) -> {
 					if (err != null) {
 						IRIS_LOGGER.error("Error selecting shader settings from file", err);
@@ -318,8 +318,8 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 
 			FileDialogUtil.fileSelectDialog(
 					FileDialogUtil.DialogType.SAVE, "Export Shader Settings to File",
-					IrisCommon.getShaderpacksDirectory().resolve(IrisCommon.getCurrentPackName() + ".txt"),
-					"Shader Pack Settings (.txt)", "*.txt")
+					IrisCommon.getShaderPackConfigPath(IrisCommon.getCurrentPackName()),
+					"Shader Pack Settings (.properties)", "*.properties")
 				.whenComplete((path, err) -> {
 					if (err != null) {
 						IRIS_LOGGER.error("Error selecting file to export shader settings", err);
@@ -332,9 +332,9 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 
 						// Dirty way of getting the currently applied settings as a Properties, directly
 						// opens and copies out of the saved settings file if it is present
-						Path sourceTxtPath = IrisCommon.getShaderpacksDirectory().resolve(IrisCommon.getCurrentPackName() + ".txt");
-						if (Files.exists(sourceTxtPath)) {
-							try (InputStream in = Files.newInputStream(sourceTxtPath)) {
+						Path sourcePath = IrisCommon.getShaderPackConfigPath(IrisCommon.getCurrentPackName());
+						if (Files.exists(sourcePath)) {
+							try (InputStream in = Files.newInputStream(sourcePath)) {
 								toSave.load(in);
 							} catch (IOException ignored) {
 							}

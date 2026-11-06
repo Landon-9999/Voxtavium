@@ -18,9 +18,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.text.ITextComponent;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
 import org.taumc.celeritas.CeleritasVintage;
-import org.taumc.celeritas.impl.config.ConfigMigrator;
+import org.taumc.celeritas.impl.config.ConfigPaths;
 import org.taumc.celeritas.impl.gui.options.TextProvider;
 import org.taumc.celeritas.impl.util.ComponentUtil;
+import org.taumc.celeritas.impl.util.PlatformUtil;
 
 public class SodiumGameOptions {
     public final QualitySettings quality = new QualitySettings();
@@ -33,16 +34,16 @@ public class SodiumGameOptions {
 
     public static SodiumGameOptions defaults() {
         SodiumGameOptions options = new SodiumGameOptions();
-        options.configPath = getConfigPath("celeritas-options.json");
+        options.configPath = ConfigPaths.resolve(PlatformUtil.getConfigDir().toPath(), ConfigPaths.OPTIONS_FILE);
         return options;
     }
 
     public static SodiumGameOptions load() {
-        return load("celeritas-options.json");
+        return load(ConfigPaths.OPTIONS_FILE);
     }
 
     public static SodiumGameOptions load(String name) {
-        Path path = getConfigPath(name);
+        Path path = ConfigPaths.resolve(PlatformUtil.getConfigDir().toPath(), name);
         boolean resaveConfig = true;
         SodiumGameOptions config;
         if (Files.exists(path)) {
@@ -163,10 +164,6 @@ public class SodiumGameOptions {
     private static boolean legacyEnabled(JsonObject settings, String key, boolean defaultValue) {
         JsonElement value = settings.get(key);
         return value == null || value.isJsonNull() ? defaultValue : GSON.fromJson(value, boolean.class);
-    }
-
-    private static Path getConfigPath(String name) {
-        return ConfigMigrator.handleConfigMigration(name);
     }
 
     /** @deprecated */

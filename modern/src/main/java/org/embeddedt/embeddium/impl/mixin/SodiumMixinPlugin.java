@@ -6,14 +6,15 @@ import org.apache.logging.log4j.Logger;
 import org.embeddedt.embeddium.impl.asm.AnnotationProcessingEngine;
 import org.embeddedt.embeddium.impl.asm.ClientLevelLambdaRemover;
 import org.embeddedt.embeddium.impl.loader.common.EarlyLoaderServices;
-import org.embeddedt.embeddium.impl.util.PlatformUtil;
 import org.objectweb.asm.tree.ClassNode;
+import org.taumc.celeritas.impl.config.ConfigPaths;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 import java.util.List;
 import java.util.Set;
 
+import static org.embeddedt.embeddium.compat.mc.PlatformUtilService.PLATFORM_UTIL;
 import static org.embeddedt.embeddium.api.EmbeddiumConstants.MODNAME;
 
 @SuppressWarnings("unused")
@@ -31,7 +32,8 @@ public class SodiumMixinPlugin implements IMixinConfigPlugin {
         if (!hasLoaded) {
             hasLoaded = true;
             try {
-                config = MixinConfig.load(PlatformUtil.getConfigDir().resolve("embeddium-mixins.properties").toFile());
+                config = MixinConfig.load(
+                        ConfigPaths.resolve(PLATFORM_UTIL.getConfigDir(), ConfigPaths.MIXINS_FILE).toFile());
             } catch (Exception e) {
                 throw new RuntimeException("Could not load configuration file for " + MODNAME, e);
             }

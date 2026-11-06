@@ -10,6 +10,7 @@ import com.gtnewhorizons.retrofuturabootstrap.api.RfbClassTransformer;
 import com.gtnewhorizons.retrofuturabootstrap.api.RfbPlugin;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
+import org.taumc.celeritas.impl.config.ConfigPaths;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -31,14 +32,17 @@ public final class DisplayListTrackingPlugin implements RfbPlugin, RfbClassTrans
 
     private static boolean enabled() {
         if (Main.initialGameDir == null) return false;
-        Path path = Main.initialGameDir.toPath().resolve("config/celeritas-options.json");
-        if (!Files.exists(path)) return true;
-        try (Reader reader = Files.newBufferedReader(path)) {
-            JsonObject root = new JsonParser().parse(reader).getAsJsonObject();
-            JsonObject advanced = root.getAsJsonObject("advanced");
-            if (advanced == null) return true;
-            String key = "use_srp_display_list_tracking";
-            return !advanced.has(key) || advanced.get(key).getAsBoolean();
+        try {
+            Path path = ConfigPaths.resolve(Main.initialGameDir.toPath().resolve("config"),
+                    ConfigPaths.OPTIONS_FILE);
+            if (!Files.exists(path)) return true;
+            try (Reader reader = Files.newBufferedReader(path)) {
+                JsonObject root = new JsonParser().parse(reader).getAsJsonObject();
+                JsonObject advanced = root.getAsJsonObject("advanced");
+                if (advanced == null) return true;
+                String key = "use_srp_display_list_tracking";
+                return !advanced.has(key) || advanced.get(key).getAsBoolean();
+            }
         } catch (IOException | RuntimeException exception) {
             return false;
         }

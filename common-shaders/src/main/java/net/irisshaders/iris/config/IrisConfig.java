@@ -183,6 +183,7 @@ public class IrisConfig {
         properties.setProperty("enableTextureMaterialFallback", enableTextureMaterialFallback ? "true" : "false");
 		properties.setProperty("maxShadowRenderDistance", String.valueOf(IrisVideoSettings.shadowDistance));
 		properties.setProperty("colorSpace", IrisVideoSettings.colorSpace.name());
+		Files.createDirectories(propertiesPath.getParent());
 		// NB: This uses ISO-8859-1 with unicode escapes as the encoding
 		try (OutputStream os = Files.newOutputStream(propertiesPath)) {
 			properties.store(os, COMMENT);

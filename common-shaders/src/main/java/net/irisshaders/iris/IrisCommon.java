@@ -15,6 +15,7 @@ import net.irisshaders.iris.shaderpack.option.values.MutableOptionValues;
 import net.irisshaders.iris.shaderpack.option.values.OptionValues;
 import org.jetbrains.annotations.NotNull;
 import org.taumc.celeritas.CeleritasShaderVersionService;
+import org.taumc.celeritas.impl.config.ConfigPaths;
 import org.taumc.celeritas.impl.shaderpack.ShaderPackZipCache;
 
 
@@ -118,7 +119,7 @@ public class IrisCommon {
             IRIS_LOGGER.warn("", e);
         }
 
-        irisConfig = new IrisConfig(PLATFORM_UTIL.getConfigDir().resolve(IrisConstants.MODID + "-shaders.properties"));
+        irisConfig = new IrisConfig(ConfigPaths.resolve(PLATFORM_UTIL.getConfigDir(), ConfigPaths.SHADERS_FILE));
 
         try {
             IrisCommon.getIrisConfig().initialize();
@@ -151,6 +152,10 @@ public class IrisCommon {
         }
 
         return shaderpacksDirectory;
+    }
+
+    public static Path getShaderPackConfigPath(String name) {
+        return ConfigPaths.resolve(PLATFORM_UTIL.getConfigDir(), "shaderpacks/" + name + ".properties");
     }
 
     public static boolean isValidShaderpack(Path pack) {
@@ -324,14 +329,10 @@ public class IrisCommon {
     static void tryUpdateConfigPropertiesFile(Path path, Properties properties) {
         try {
             if (properties.isEmpty()) {
-                // Delete the file or don't create it if there are no changed configs
-                if (Files.exists(path)) {
-                    Files.delete(path);
-                }
-
+                Files.deleteIfExists(path);
                 return;
             }
-
+            Files.createDirectories(path.getParent());
             try (OutputStream out = Files.newOutputStream(path)) {
                 properties.store(out, null);
             }
@@ -351,7 +352,7 @@ public class IrisCommon {
         }
 
         if (!getIrisConfig().areShadersEnabled()) {
-            IRIS_LOGGER.info("Shaders are disabled because enableShaders is set to false in iris.properties");
+            IRIS_LOGGER.info("Shaders are disabled because enableShaders is set to false in config/voxtavium/shaders.properties");
 
             setShadersDisabled();
 
@@ -392,11 +393,11 @@ public class IrisCommon {
 			return false;
 		}
 		Path shaderPackRoot;
-		Path shaderPackConfigTxt;
+		Path shaderPackConfig;
 
 		try {
 			shaderPackRoot = getShaderpacksDirectory().resolve(name);
-			shaderPackConfigTxt = getShaderpacksDirectory().resolve(name + ".txt");
+			shaderPackConfig = getShaderPackConfigPath(name);
 		} catch (InvalidPathException e) {
 			IRIS_LOGGER.error("Failed to load the shaderpack \"{}\" because it contains invalid characters in its path", name);
 
@@ -454,7 +455,7 @@ public class IrisCommon {
 			return false;
 		}
 
-		Map<String, String> changedConfigs = tryReadConfigProperties(shaderPackConfigTxt)
+		Map<String, String> changedConfigs = tryReadConfigProperties(shaderPackConfig)
 			.map(properties -> (Map<String, String>) (Object) properties)
 			.orElse(new HashMap<>());
 
@@ -476,7 +477,7 @@ public class IrisCommon {
 			optionValues.getOptionSet().getBooleanOptions().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(optionValues.getBooleanValueOrDefault(k))));
 			optionValues.getOptionSet().getStringOptions().forEach((k, v) -> configsToSave.setProperty(k, optionValues.getStringValueOrDefault(k)));
 
-			tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
+			tryUpdateConfigPropertiesFile(shaderPackConfig, configsToSave);
 		} catch (Exception e) {
 			IRIS_LOGGER.error("Failed to load the shaderpack \"{}\"!", name);
 			IRIS_LOGGER.error("", e);

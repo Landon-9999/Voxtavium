@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minecraft.item.Item;
 import net.minecraft.util.ResourceLocation;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.config.ConfigPaths;
 import org.taumc.celeritas.impl.util.PlatformUtil;
 
 import java.io.IOException;
@@ -28,7 +29,7 @@ public final class ItemLightDefinitions {
     }
 
     public static void load() {
-        load(PlatformUtil.getConfigDir().toPath().resolve("voxtavium-dynamic-lights.json"));
+        load(ConfigPaths.resolve(PlatformUtil.getConfigDir().toPath(), ConfigPaths.DYNAMIC_LIGHTS_FILE));
     }
 
     static void load(Path path) {

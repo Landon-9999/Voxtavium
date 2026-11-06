@@ -11,6 +11,7 @@ import org.taumc.celeritas.api.options.structure.OptionStorage;
 import org.embeddedt.embeddium.impl.gui.framework.TextComponent;
 import org.embeddedt.embeddium.impl.gui.options.TextProvider;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
+import org.taumc.celeritas.impl.config.ConfigPaths;
 
 import java.io.FileReader;
 import java.io.IOException;
@@ -24,8 +25,6 @@ import java.util.List;
 public class SodiumGameOptions implements OptionStorage<SodiumGameOptions> {
     private static final Logger LOGGER = LogManager.getLogger();
 
-    private static final String DEFAULT_FILE_NAME = "embeddium-options.json";
-
     public final QualitySettings quality = new QualitySettings();
     public final AdvancedSettings advanced = new AdvancedSettings();
     public final PerformanceSettings performance = new PerformanceSettings();
@@ -37,7 +36,7 @@ public class SodiumGameOptions implements OptionStorage<SodiumGameOptions> {
 
     public static SodiumGameOptions defaults() {
         var options = new SodiumGameOptions();
-        options.configPath = getConfigPath(DEFAULT_FILE_NAME);
+        options.configPath = ConfigPaths.resolve(Paths.get("config"), ConfigPaths.OPTIONS_FILE);
 
         return options;
     }
@@ -139,11 +138,11 @@ public class SodiumGameOptions implements OptionStorage<SodiumGameOptions> {
             .create();
 
     public static SodiumGameOptions load() {
-        return load(DEFAULT_FILE_NAME);
+        return load(ConfigPaths.OPTIONS_FILE);
     }
 
     public static SodiumGameOptions load(String name) {
-        Path path = getConfigPath(name);
+        Path path = ConfigPaths.resolve(Paths.get("config"), name);
         SodiumGameOptions config;
         boolean resaveConfig = true;
 
@@ -174,10 +173,6 @@ public class SodiumGameOptions implements OptionStorage<SodiumGameOptions> {
         }
 
         return config;
-    }
-
-    private static Path getConfigPath(String name) {
-        return Paths.get("config", name);
     }
 
     @Deprecated
