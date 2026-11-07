@@ -182,7 +182,7 @@ public class SodiumTerrainPipeline {
         }
 
         transforms.forEach((pass, pending) -> {
-            Map<ShaderType, String> transformed = PendingTransforms.await(pending.transformed());
+            Map<ShaderType, String> transformed = PendingPrograms.await(pending.transformed());
             var passInfo = passInfoMap.get(pass);
             for (var type : ShaderType.values()) {
                 passInfo.sources.put(type, Optional.ofNullable(transformed.get(type)));

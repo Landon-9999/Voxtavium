@@ -20,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL43C;
 
 import java.util.*;
+import java.util.function.Function;
 
 public class IrisChunkProgramOverrides {
     private static final List<ShaderType> RELEVANT_SHADER_TYPES = List.of(ShaderType.VERTEX, ShaderType.GEOM, ShaderType.TESS_CTRL, ShaderType.TESS_EVALUATE, ShaderType.FRAGMENT);
@@ -28,7 +29,9 @@ public class IrisChunkProgramOverrides {
 	private boolean shadersCreated = false;
 	private int versionCounterForSodiumShaderReload = -1;
 
-	private GlShader createShader(ShaderType type, IrisTerrainPass pass, SodiumTerrainPipeline pipeline) {
+	private record SubmittedProgram(GlProgram.Deferred program, Function<ShaderBindingContext, IrisChunkShaderInterface> factory) {}
+
+	private GlShader.Deferred createShader(ShaderType type, IrisTerrainPass pass, SodiumTerrainPipeline pipeline) {
 		Optional<String> irisVertexShader;
 
         if (pass == IrisTerrainPass.SHADOW_CUTOUT && type != ShaderType.FRAGMENT) {
@@ -49,7 +52,7 @@ public class IrisChunkProgramOverrides {
 			return null;
 		}
 
-		return new GlShader(type, "iris:" +
+		return GlShader.compileDeferred(type, "iris:" +
 			"sodium-terrain-" + pass.toString().toLowerCase(Locale.ROOT) + "." + type.fileExtension, source);
 	}
 
@@ -62,48 +65,73 @@ public class IrisChunkProgramOverrides {
 	}
 
 	@Nullable
-	private GlProgram<IrisChunkShaderInterface> createShader(IrisTerrainPass pass, SodiumTerrainPipeline pipeline, RenderPassConfiguration configuration) {
-        Map<ShaderType, GlShader> createdShaders = new EnumMap<>(ShaderType.class);
-
-        for (var type : RELEVANT_SHADER_TYPES) {
-            var shader = createShader(type, pass, pipeline);
-            if (shader != null) {
-                createdShaders.put(type, shader);
-            }
-        }
-
-		BlendModeOverride blendOverride = getBlendOverride(pass, pipeline);
-		List<BufferBlendOverride> bufferOverrides = getBufferBlendOverride(pass, pipeline);
-		float alpha = getAlphaReference(pass, pipeline);
-
-		if (createdShaders.get(ShaderType.VERTEX) == null || createdShaders.get(ShaderType.FRAGMENT) == null) {
-            createdShaders.values().forEach(GlShader::delete);
-
-			// TODO: Partial shader programs?
-			return null;
-		}
+	private SubmittedProgram submitProgram(IrisTerrainPass pass, SodiumTerrainPipeline pipeline, RenderPassConfiguration configuration) {
+        Map<ShaderType, GlShader.Deferred> createdShaders = new EnumMap<>(ShaderType.class);
 
 		try {
-			GlProgram.Builder builder = GlProgram.builder("sodium:chunk_shader_for_"
-				+ pass.getName());
+			for (var type : RELEVANT_SHADER_TYPES) {
+				var shader = createShader(type, pass, pipeline);
+				if (shader != null) {
+					createdShaders.put(type, shader);
+				}
+			}
 
-            createdShaders.values().forEach(builder::attachShader);
+			BlendModeOverride blendOverride = getBlendOverride(pass, pipeline);
+			List<BufferBlendOverride> bufferOverrides = getBufferBlendOverride(pass, pipeline);
+			float alpha = getAlphaReference(pass, pipeline);
 
-            int i = 0;
-            var vertexType = configuration.getVertexTypeForPass(pass.toTerrainPass(configuration));
-            for (var attr : vertexType.getVertexFormat().getAttributes()) {
-                builder.bindAttribute(attr.getName(), i++);
-            }
-			return builder
-				.link((shader) -> {
-					int handle = ((GlObject) shader).handle();
-					ShaderBindingContext contextExt = shader;
-					GLDebug.nameObject(GL43C.GL_PROGRAM, handle, "sodium-terrain-" + pass.toString().toLowerCase(Locale.ROOT));
-					return new IrisChunkShaderInterface(handle, contextExt, pipeline, new ChunkShaderOptions(List.of(ChunkFogMode.SMOOTH), pass.toTerrainPass(configuration)),
-						createdShaders.get(ShaderType.TESS_CTRL) != null || createdShaders.get(ShaderType.TESS_EVALUATE) != null, pass == IrisTerrainPass.SHADOW || pass == IrisTerrainPass.SHADOW_CUTOUT, blendOverride, bufferOverrides, alpha, pipeline.getCustomUniforms());
-				});
-		} finally {
-            createdShaders.values().forEach(GlShader::delete);
+			if (createdShaders.get(ShaderType.VERTEX) == null || createdShaders.get(ShaderType.FRAGMENT) == null) {
+				createdShaders.values().forEach(GlShader.Deferred::delete);
+				return null;
+			}
+
+			boolean hasTessellation = createdShaders.get(ShaderType.TESS_CTRL) != null || createdShaders.get(ShaderType.TESS_EVALUATE) != null;
+			Function<ShaderBindingContext, IrisChunkShaderInterface> factory = shader -> {
+				int handle = ((GlObject) shader).handle();
+				ShaderBindingContext contextExt = shader;
+				GLDebug.nameObject(GL43C.GL_PROGRAM, handle, "sodium-terrain-" + pass.toString().toLowerCase(Locale.ROOT));
+				return new IrisChunkShaderInterface(handle, contextExt, pipeline, new ChunkShaderOptions(List.of(ChunkFogMode.SMOOTH), pass.toTerrainPass(configuration)),
+					hasTessellation, pass == IrisTerrainPass.SHADOW || pass == IrisTerrainPass.SHADOW_CUTOUT, blendOverride, bufferOverrides, alpha, pipeline.getCustomUniforms());
+			};
+
+			GlProgram.Builder builder = GlProgram.builder("sodium:chunk_shader_for_" + pass.getName());
+			try {
+				createdShaders.values().forEach(builder::attachShader);
+
+				int i = 0;
+				var vertexType = configuration.getVertexTypeForPass(pass.toTerrainPass(configuration));
+				for (var attr : vertexType.getVertexFormat().getAttributes()) {
+					builder.bindAttribute(attr.getName(), i++);
+				}
+
+				GlProgram.Deferred program = builder.linkDeferred();
+				try {
+					return new SubmittedProgram(program, factory);
+				} catch (RuntimeException | Error failure) {
+					try {
+						program.delete();
+					} catch (RuntimeException | Error cleanupFailure) {
+						failure.addSuppressed(cleanupFailure);
+					}
+					throw failure;
+				}
+			} catch (RuntimeException | Error failure) {
+				try {
+					builder.delete();
+				} catch (RuntimeException | Error cleanupFailure) {
+					failure.addSuppressed(cleanupFailure);
+				}
+				throw failure;
+			}
+		} catch (RuntimeException | Error failure) {
+			for (var shader : createdShaders.values()) {
+				try {
+					shader.delete();
+				} catch (RuntimeException | Error cleanupFailure) {
+					failure.addSuppressed(cleanupFailure);
+				}
+			}
+			throw failure;
 		}
 	}
 
@@ -112,23 +140,46 @@ public class IrisChunkProgramOverrides {
 	}
 
 	public void createShaders(SodiumTerrainPipeline pipeline, RenderPassConfiguration configuration) {
-		if (pipeline != null) {
-			pipeline.patchShaders(configuration);
-			for (IrisTerrainPass pass : IrisTerrainPass.values()) {
-				if (pass.isShadow() && !pipeline.hasShadowPass()) {
-					this.programs.put(pass, null);
-					continue;
-				}
+		if (pipeline == null) {
+			deleteShaders();
+			shadersCreated = true;
+			return;
+		}
 
-				this.programs.put(pass, createShader(pass, pipeline, configuration));
+		pipeline.patchShaders(configuration);
+		EnumMap<IrisTerrainPass, SubmittedProgram> submitted = new EnumMap<>(IrisTerrainPass.class);
+		try {
+			for (IrisTerrainPass pass : IrisTerrainPass.values()) {
+				SubmittedProgram program = pass.isShadow() && !pipeline.hasShadowPass() ? null : submitProgram(pass, pipeline, configuration);
+				submitted.put(pass, program);
 			}
-		} else {
-			for (GlProgram<?> program : this.programs.values()) {
+
+			for (IrisTerrainPass pass : IrisTerrainPass.values()) {
+				SubmittedProgram program = submitted.remove(pass);
+				this.programs.put(pass, program == null ? null : program.program().finish(program.factory()));
+			}
+		} catch (RuntimeException | Error failure) {
+			for (var program : submitted.values()) {
 				if (program != null) {
-					program.delete();
+					try {
+						program.program().delete();
+					} catch (RuntimeException | Error cleanupFailure) {
+						failure.addSuppressed(cleanupFailure);
+					}
+				}
+			}
+			for (var program : this.programs.values()) {
+				if (program != null) {
+					try {
+						program.delete();
+					} catch (RuntimeException | Error cleanupFailure) {
+						failure.addSuppressed(cleanupFailure);
+					}
 				}
 			}
 			this.programs.clear();
+			shadersCreated = false;
+			throw failure;
 		}
 
 		shadersCreated = true;
