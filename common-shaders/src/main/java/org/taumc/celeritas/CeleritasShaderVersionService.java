@@ -78,5 +78,9 @@ public interface CeleritasShaderVersionService {
 
     void reload();
 
+    default void reloadAfterToggle() {
+        reload();
+    }
+
     Object getDHCompatInstance(IrisRenderingPipeline pipeline, boolean renderDHShadow) throws ClassNotFoundException, NoSuchMethodException, InvocationTargetException, InstantiationException, IllegalAccessException;
 }

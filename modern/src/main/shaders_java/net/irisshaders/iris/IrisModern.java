@@ -242,8 +242,21 @@ public class IrisModern implements CeleritasShaderVersionService {
 
     @Override
     public void reload() {
+        reload(false);
+    }
+
+    @Override
+    public void reloadAfterToggle() {
+        reload(true);
+    }
+
+    private void reload(boolean reusePack) {
         try {
-            Iris.reload();
+            if (reusePack) {
+                Iris.reloadAfterToggle();
+            } else {
+                Iris.reload();
+            }
         } catch (IOException e) {
             IRIS_LOGGER.error("Error while reloading Shaders for " + IrisConstants.MODNAME + "!", e);
 

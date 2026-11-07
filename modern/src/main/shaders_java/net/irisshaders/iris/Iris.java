@@ -124,7 +124,7 @@ public class Iris {
 		IrisCommon.getIrisConfig().setShadersEnabled(enabled);
 		IrisCommon.getIrisConfig().save();
 
-		reload();
+		reloadAfterToggle();
 		if (minecraft.player != null) {
 			minecraft.player.displayClientMessage(enabled ? Component.translatable("iris.shaders.toggled", IrisCommon.currentPackName) : Component.translatable("iris.shaders.disabled"), false);
 		}
@@ -178,14 +178,15 @@ public class Iris {
 	}
 
     public static void reload() throws IOException {
-		// allows shaderpacks to be changed at runtime
-		IrisCommon.getIrisConfig().initialize();
+        reload(false);
+    }
 
-		// Destroy all allocated resources
-		IrisCommon.destroyEverything();
+    public static void reloadAfterToggle() throws IOException {
+        reload(true);
+    }
 
-		// Load the new shaderpack
-		IrisCommon.loadShaderpack();
+    private static void reload(boolean reusePack) throws IOException {
+		IrisCommon.reloadShaderpack(reusePack);
 
 		// Very important - we need to re-create the pipeline straight away.
 		// https://github.com/IrisShaders/Iris/issues/1330

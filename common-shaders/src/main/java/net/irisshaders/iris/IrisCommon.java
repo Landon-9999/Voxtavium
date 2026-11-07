@@ -1,10 +1,12 @@
 package net.irisshaders.iris;
 
 import com.google.common.base.Throwables;
+import com.google.common.collect.ImmutableList;
 import lombok.Getter;
 import net.irisshaders.iris.config.IrisConfig;
 import net.irisshaders.iris.gl.shader.StandardMacros;
 import net.irisshaders.iris.helpers.OptionalBoolean;
+import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.pipeline.PipelineManager;
 import net.irisshaders.iris.shaderpack.DimensionId;
 import net.irisshaders.iris.shaderpack.ShaderPack;
@@ -16,6 +18,7 @@ import net.irisshaders.iris.shaderpack.option.values.OptionValues;
 import org.jetbrains.annotations.NotNull;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.taumc.celeritas.impl.config.ConfigPaths;
+import org.taumc.celeritas.impl.shaderpack.ShaderPackFingerprint;
 import org.taumc.celeritas.impl.shaderpack.ShaderPackZipCache;
 
 
@@ -24,6 +27,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.*;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -43,6 +47,8 @@ public class IrisCommon {
     private static final ShaderPackZipCache shaderPackZipCache = new ShaderPackZipCache();
     @Getter private static IrisConfig irisConfig;
     private static ShaderPack currentPack;
+    private static ShaderPackFingerprint currentPackFingerprint;
+    private static ReusablePack reusablePack;
     private static boolean initialized;
     private static boolean renderSystemInit = false;
     public static NamespacedId lastDimension = null;
@@ -379,6 +385,7 @@ public class IrisCommon {
 
     static void setShadersDisabled() {
 		currentPack = null;
+		currentPackFingerprint = null;
 		fallback = false;
 		currentPackName = "(off)";
 
@@ -387,6 +394,8 @@ public class IrisCommon {
 
     @SuppressWarnings("unchecked")
 	private static boolean loadExternalShaderpack(String name) {
+		ReusablePack reusable = reusablePack;
+		reusablePack = null;
 		Optional<String> blockReason = org.taumc.celeritas.CeleritasShaderVersionService.INSTANCE.getShaderPackNameBlockReason(name);
 		if (blockReason.isPresent()) {
 			IRIS_LOGGER.error("Shader pack blocked: {}: {}", name, blockReason.get());
@@ -467,8 +476,21 @@ public class IrisCommon {
 		}
         clearResetShaderPackOptions();
 
+		ImmutableList<StringPair> environmentDefines = StandardMacros.createStandardEnvironmentDefines();
+		List<String> fileStamps = ShaderPackFingerprint.stampPackFiles(shaderPackRoot, shaderPackPath);
+
+		if (reusable != null && fileStamps != null
+				&& reusable.fingerprint().equals(new ShaderPackFingerprint(name, changedConfigs, environmentDefines, fileStamps))) {
+			currentPack = reusable.pack();
+			currentPackFingerprint = reusable.fingerprint();
+			fallback = false;
+			currentPackName = name;
+			IRIS_LOGGER.info("Using shaderpack: " + name + " (unchanged since shaders were turned off)");
+			return true;
+		}
+
 		try {
-			currentPack = new ShaderPack(shaderPackPath, changedConfigs, StandardMacros.createStandardEnvironmentDefines());
+			currentPack = new ShaderPack(shaderPackPath, changedConfigs, environmentDefines);
 
 			OptionValues optionValues = currentPack.getShaderPackOptions().getOptionValues();
 
@@ -478,6 +500,9 @@ public class IrisCommon {
 			optionValues.getOptionSet().getStringOptions().forEach((k, v) -> configsToSave.setProperty(k, optionValues.getStringValueOrDefault(k)));
 
 			tryUpdateConfigPropertiesFile(shaderPackConfig, configsToSave);
+			currentPackFingerprint = fileStamps != null
+					? new ShaderPackFingerprint(name, (Map<String, String>) (Object) configsToSave, environmentDefines, fileStamps)
+					: null;
 		} catch (Exception e) {
 			IRIS_LOGGER.error("Failed to load the shaderpack \"{}\"!", name);
 			IRIS_LOGGER.error("", e);
@@ -494,11 +519,26 @@ public class IrisCommon {
 		return true;
 	}
 
+    private record ReusablePack(ShaderPack pack, ShaderPackFingerprint fingerprint) {}
+
+    public static void reloadShaderpack(boolean reusePack) throws IOException {
+        getIrisConfig().initialize();
+        ReusablePack previous = reusePack ? reusablePack : null;
+        if (reusePack && currentPack != null && currentPackFingerprint != null) {
+            previous = new ReusablePack(currentPack, currentPackFingerprint);
+        }
+        destroyEverything();
+        reusablePack = previous;
+        loadShaderpack();
+    }
+
     /**
      * Destroys and deallocates all created OpenGL resources. Useful as part of a reload.
      */
     static void destroyEverything() {
         currentPack = null;
+        currentPackFingerprint = null;
+        reusablePack = null;
 
         CeleritasShaderVersionService.INSTANCE.destroyEverything();
 

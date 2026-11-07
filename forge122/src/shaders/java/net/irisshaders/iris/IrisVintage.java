@@ -317,11 +317,18 @@ public class IrisVintage implements CeleritasShaderVersionService {
 
     @Override
     public void reload() {
+        reload(false);
+    }
+
+    @Override
+    public void reloadAfterToggle() {
+        reload(true);
+    }
+
+    private void reload(boolean reusePack) {
         BenchmarkRecorder.markRendererReload();
         try {
-            IrisCommon.getIrisConfig().initialize();
-            IrisCommon.destroyEverything();
-            IrisCommon.loadShaderpack();
+            IrisCommon.reloadShaderpack(reusePack);
 
             if (MinecraftVersionShimService.MINECRAFT_SHIM.isLevelLoaded()) {
                 IrisCommon.getPipelineManager().preparePipeline(getCurrentDimension());

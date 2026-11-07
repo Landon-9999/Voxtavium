@@ -39,7 +39,7 @@ public class IrisApiV0ImplVintage implements CeleritasShadersApi {
                 IRIS_LOGGER.error("Error saving shader configuration file!", e);
             }
 
-            CeleritasShaderVersionService.INSTANCE.reload();
+            CeleritasShaderVersionService.INSTANCE.reloadAfterToggle();
         }
     };
 

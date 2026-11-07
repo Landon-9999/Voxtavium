@@ -192,7 +192,15 @@ public final class ShaderOptionsMenu {
             this.showStatus("save_failed");
             return;
         }
-        CeleritasShaderVersionService.INSTANCE.reload();
+        boolean toggleOnly = !globalsChanged && oldEnabled != this.shadersEnabled
+                && Objects.equals(oldPack, this.selectedPack)
+                && IrisCommon.getShaderPackOptionQueue().isEmpty()
+                && !IrisCommon.shouldResetShaderPackOptionsOnNextReload();
+        if (toggleOnly) {
+            CeleritasShaderVersionService.INSTANCE.reloadAfterToggle();
+        } else {
+            CeleritasShaderVersionService.INSTANCE.reload();
+        }
         if (!this.shadersEnabled) {
             if (Minecraft.getMinecraft().world != null) IrisVintage.resetVanillaGlState();
             else IrisVintage.resetMenuGlState();
