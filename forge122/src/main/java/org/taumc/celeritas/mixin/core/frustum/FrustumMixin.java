@@ -4,6 +4,10 @@ import net.minecraft.client.renderer.culling.ClippingHelper;
 import net.minecraft.client.renderer.culling.Frustum;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.render.viewport.ViewportProvider;
+import org.joml.FrustumIntersection;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.*;
 import org.taumc.celeritas.impl.render.frustum.IClippingHelper;
 import org.taumc.celeritas.impl.render.frustum.JomlFrustumAdapter;
@@ -28,8 +32,13 @@ public class FrustumMixin implements ViewportProvider {
 
     @Override
     public Viewport sodium$createViewport() {
-        var frustum = ((IClippingHelper)clippingHelper).celeritas$getJomlFrustum();
-        return new Viewport(new JomlFrustumAdapter(frustum, this.x, this.y, this.z),
-                new org.joml.Vector3d(this.x, this.y, this.z).add(CameraHelper.getThirdPersonOffset()));
+        Vector3f eyeOffset = CameraHelper.getThirdPersonOffset();
+        Matrix4f viewProjection = new Matrix4f().set(clippingHelper.projectionMatrix)
+                .mul(new Matrix4f().set(clippingHelper.modelviewMatrix))
+                .translate(eyeOffset);
+        FrustumIntersection terrainFrustum = new FrustumIntersection(viewProjection, true);
+        FrustumIntersection particleFrustum = ((IClippingHelper)clippingHelper).celeritas$getJomlFrustum();
+        return new Viewport(new JomlFrustumAdapter(terrainFrustum, particleFrustum, this.x, this.y, this.z),
+                new Vector3d(this.x, this.y, this.z).add(eyeOffset));
     }
 }
