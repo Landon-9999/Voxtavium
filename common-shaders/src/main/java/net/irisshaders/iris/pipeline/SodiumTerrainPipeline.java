@@ -28,6 +28,7 @@ import net.irisshaders.iris.uniforms.builtin.BuiltinReplacementUniforms;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.IntFunction;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
@@ -126,8 +127,12 @@ public class SodiumTerrainPipeline {
 		return Optional.empty();
 	}
 
+    private record PendingPass(String name, CompletableFuture<Map<ShaderType, String>> transformed) {}
+
 	public void patchShaders(RenderPassConfiguration<?> configuration) {
 		ShaderAttributeInputs inputs = new ShaderAttributeInputs(true, true, false, true, true);
+        var textureMap = parent.getTextureMap();
+        Map<IrisTerrainPass, PendingPass> transforms = new EnumMap<>(IrisTerrainPass.class);
 
         for (var pass : IrisTerrainPass.values()) {
             var passInfo = passInfoMap.get(pass);
@@ -161,16 +166,11 @@ public class SodiumTerrainPipeline {
 
                 passInfo.alphaTest = sources.getDirectives().getAlphaTestOverride().or(() -> Optional.of(defaultPassAlpha));
 
-                Map<ShaderType, String> transformed = TransformPatcherBridge.patchSodium(
-                        sources.getName(),
-                        sources.getSourcesMap(),
-                        passInfo.alphaTest.orElseThrow(), inputs, parent.getTextureMap(), pass.toTerrainPass(configuration));
-
-                for (var type : ShaderType.values()) {
-                    passInfo.sources.put(type, Optional.ofNullable(transformed.get(type)));
-                }
-
-                ShaderPrinter.printProgram(sources.getName() + "_sodium_" + pass.getName()).addSources(transformed).print();
+                AlphaTest alphaTest = passInfo.alphaTest.orElseThrow();
+                var terrainPass = pass.toTerrainPass(configuration);
+                transforms.put(pass, new PendingPass(sources.getName(), CompletableFuture.supplyAsync(
+                        () -> TransformPatcherBridge.patchSodium(sources.getName(), sources.getSourcesMap(),
+                                alphaTest, inputs, textureMap, terrainPass), TransformPatcherBridge.EXECUTOR)));
 
             }, () -> {
                 passInfo.blendModeOverride = null;
@@ -180,6 +180,15 @@ public class SodiumTerrainPipeline {
                 }
             });
         }
+
+        transforms.forEach((pass, pending) -> {
+            Map<ShaderType, String> transformed = PendingTransforms.await(pending.transformed());
+            var passInfo = passInfoMap.get(pass);
+            for (var type : ShaderType.values()) {
+                passInfo.sources.put(type, Optional.ofNullable(transformed.get(type)));
+            }
+            ShaderPrinter.printProgram(pending.name() + "_sodium_" + pass.getName()).addSources(transformed).print();
+        });
 	}
 
 	public ProgramUniforms.Builder initUniforms(int programId) {

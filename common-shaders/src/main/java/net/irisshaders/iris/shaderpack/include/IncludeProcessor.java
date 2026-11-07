@@ -3,18 +3,17 @@ package net.irisshaders.iris.shaderpack.include;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
-// TODO: Write tests for this code
 public class IncludeProcessor {
 	private final IncludeGraph graph;
 	private final Map<AbsolutePackPath, ImmutableList<String>> cache;
 
 	public IncludeProcessor(IncludeGraph graph) {
 		this.graph = graph;
-		this.cache = new HashMap<>();
+		this.cache = new ConcurrentHashMap<>();
 	}
 
 	// TODO: Actual error handling
@@ -24,7 +23,9 @@ public class IncludeProcessor {
 
 		if (lines == null) {
 			lines = process(path);
-			cache.put(path, lines);
+			if (lines != null) {
+				cache.put(path, lines);
+			}
 		}
 
 		return lines;

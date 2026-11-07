@@ -12,6 +12,7 @@ import net.irisshaders.iris.features.FeatureFlags;
 import net.irisshaders.iris.gl.texture.TextureDefinition;
 import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.pathways.colorspace.ColorSpace;
+import net.irisshaders.iris.pipeline.foss_transform.TransformPatcherBridge;
 import net.irisshaders.iris.shaderpack.include.AbsolutePackPath;
 import net.irisshaders.iris.shaderpack.include.IncludeGraph;
 import net.irisshaders.iris.shaderpack.include.IncludeProcessor;
@@ -33,7 +34,6 @@ import net.irisshaders.iris.shaderpack.texture.CustomTextureData;
 import net.irisshaders.iris.shaderpack.texture.TextureFilteringData;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
-import org.jetbrains.annotations.Nullable;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
@@ -56,7 +56,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
@@ -77,7 +81,7 @@ public class ShaderPack {
 	private final String profileInfo;
 	private final List<ImageInformation> irisCustomImages;
 	private final Set<FeatureFlags> activeFeatures;
-	private final Function<AbsolutePackPath, String> sourceProvider;
+	private final ProgramSourceProvider sourceProvider;
 	private final ShaderProperties shaderProperties;
 	private final List<String> dimensionIds;
 	private Map<NamespacedId, String> dimensionMap;
@@ -249,17 +253,16 @@ public class ShaderPack {
 
 		// Set up our source provider for creating ProgramSets
 		Iterable<StringPair> finalEnvironmentDefines1 = environmentDefines;
-		this.sourceProvider = (path) -> {
+		Predicate<AbsolutePackPath> isDisabled = (path) -> {
 			String pathString = path.getPathString();
 			// Removes the first "/" in the path if present, and the file
 			// extension in order to represent the path as its program name
 			String programString = pathString.substring(pathString.indexOf("/") == 0 ? 1 : 0, pathString.lastIndexOf("."));
 
-			// Return an empty program source if the program is disabled by the current profile
-			if (disabledPrograms.contains(programString)) {
-				return null;
-			}
+			return disabledPrograms.contains(programString);
+		};
 
+		Function<AbsolutePackPath, String> preprocess = (path) -> {
 			ImmutableList<String> lines = includeProcessor.getIncludedFile(path);
 
 			if (lines == null) {
@@ -285,7 +288,9 @@ public class ShaderPack {
 			return source;
 		};
 
-		this.base = new ProgramSet(AbsolutePackPath.fromAbsolutePath("/" + dimensionMap.getOrDefault(new NamespacedId("*", "*"), "")), sourceProvider, shaderProperties, this);
+		this.sourceProvider = new ProgramSourceProvider(graph, potentialFileNames, isDisabled, preprocess, TransformPatcherBridge.EXECUTOR);
+
+		this.base = createProgramSet(AbsolutePackPath.fromAbsolutePath("/" + dimensionMap.getOrDefault(new NamespacedId("*", "*"), "")));
 
 		this.overrides = new HashMap<>();
 
@@ -383,14 +388,77 @@ public class ShaderPack {
 		return overrides;
 	}
 
-	@Nullable
-	private static ProgramSet loadOverrides(boolean has, AbsolutePackPath path, Function<AbsolutePackPath, String> sourceProvider,
-											ShaderProperties shaderProperties, ShaderPack pack) {
-		if (has) {
-			return new ProgramSet(path, sourceProvider, shaderProperties, pack);
+	private ProgramSet createProgramSet(AbsolutePackPath directory) {
+		try {
+			sourceProvider.prefetch(directory);
+			return new ProgramSet(directory, sourceProvider, shaderProperties, this);
+		} finally {
+			sourceProvider.clear();
+		}
+	}
+
+	static final class ProgramSourceProvider implements Function<AbsolutePackPath, String> {
+		private final List<AbsolutePackPath> programFiles;
+		private final Predicate<AbsolutePackPath> isDisabled;
+		private final Function<AbsolutePackPath, String> preprocess;
+		private final Executor executor;
+		private final Map<AbsolutePackPath, CompletableFuture<String>> prefetchedSources = new HashMap<>();
+
+		ProgramSourceProvider(IncludeGraph graph, List<String> potentialFileNames, Predicate<AbsolutePackPath> isDisabled,
+							  Function<AbsolutePackPath, String> preprocess, Executor executor) {
+			Set<String> potentialStarts = Set.copyOf(potentialFileNames);
+			this.programFiles = graph.getNodes().keySet().stream()
+				.filter(path -> {
+					String pathString = path.getPathString();
+					return potentialStarts.contains(pathString.substring(pathString.lastIndexOf('/') + 1));
+				})
+				.toList();
+			this.isDisabled = isDisabled;
+			this.preprocess = preprocess;
+			this.executor = executor;
 		}
 
-		return null;
+		void prefetch(AbsolutePackPath directory) {
+			String directoryString = directory.getPathString();
+			String prefix = directoryString.endsWith("/") ? directoryString : directoryString + "/";
+
+			for (AbsolutePackPath path : programFiles) {
+				String pathString = path.getPathString();
+
+				if (pathString.startsWith(prefix) && pathString.indexOf('/', prefix.length()) < 0 && !isDisabled.test(path)) {
+					prefetchedSources.computeIfAbsent(path, p -> CompletableFuture.supplyAsync(() -> preprocess.apply(p), executor));
+				}
+			}
+		}
+
+		@Override
+		public String apply(AbsolutePackPath path) {
+			if (isDisabled.test(path)) {
+				return null;
+			}
+
+			CompletableFuture<String> prefetched = prefetchedSources.remove(path);
+
+			if (prefetched == null) {
+				return preprocess.apply(path);
+			}
+
+			try {
+				return prefetched.join();
+			} catch (CompletionException e) {
+				if (e.getCause() instanceof RuntimeException cause) {
+					throw cause;
+				}
+				if (e.getCause() instanceof Error cause) {
+					throw cause;
+				}
+				throw e;
+			}
+		}
+
+		void clear() {
+			prefetchedSources.clear();
+		}
 	}
 
 	// TODO: Copy-paste from IdMap, find a way to deduplicate this
@@ -531,7 +599,7 @@ public class ShaderPack {
 			if (dimensionMap.containsKey(dimension)) {
 				String name = dimensionMap.get(dimension);
 				if (dimensionIds.contains(name)) {
-					return new ProgramSet(AbsolutePackPath.fromAbsolutePath("/" + name), sourceProvider, shaderProperties, this);
+					return createProgramSet(AbsolutePackPath.fromAbsolutePath("/" + name));
 				} else {
 					IRIS_LOGGER.error("Attempted to load dimension folder " + name + " for dimension " + dimension + ", but it does not exist!");
 					return ProgramSetInterface.Empty.INSTANCE;

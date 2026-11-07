@@ -24,12 +24,32 @@ import org.taumc.glsl.grammar.GLSLLexer;
 
 import java.util.Map;
 import java.util.EnumMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public class TransformPatcherBridge {
+    public static final Executor EXECUTOR = createExecutor();
+
+    private static Executor createExecutor() {
+        int threads = Runtime.getRuntime().availableProcessors();
+        AtomicInteger threadCounter = new AtomicInteger();
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(), runnable -> {
+                    Thread thread = new Thread(runnable, "Iris Shader Transform #" + threadCounter.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
+    }
+
     private static final Pattern GLSL_VERSION = Pattern.compile("(?m)^\\s*#version\\s+(\\d+)[^\\r\\n]*");
     private static final Pattern FLAT_VARYING = Pattern.compile("\\bflat\\s+varying\\b");
 

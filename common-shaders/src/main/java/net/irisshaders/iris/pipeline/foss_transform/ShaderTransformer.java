@@ -57,10 +57,10 @@ public class ShaderTransformer {
                 // Clear this, we don't want whatever random type was last transformed being considered for the key
                 parameters.type = null;
                 synchronized (shaderTransformationCache) {
-                    if(shaderTransformationCache.size() >= CACHE_SIZE) {
+                    shaderTransformationCache.putAndMoveToFirst(key, result);
+                    if(shaderTransformationCache.size() > CACHE_SIZE) {
                         shaderTransformationCache.removeLast();
                     }
-                    shaderTransformationCache.putAndMoveToFirst(key, result);
                 }
             }
 
@@ -89,10 +89,10 @@ public class ShaderTransformer {
                 // Clear this, we don't want whatever random type was last transformed being considered for the key
                 parameters.type = null;
                 synchronized (shaderTransformationCache) {
-                    if(shaderTransformationCache.size() >= CACHE_SIZE) {
+                    shaderTransformationCache.putAndMoveToFirst(key, result);
+                    if(shaderTransformationCache.size() > CACHE_SIZE) {
                         shaderTransformationCache.removeLast();
                     }
-                    shaderTransformationCache.putAndMoveToFirst(key, result);
                 }
             }
 

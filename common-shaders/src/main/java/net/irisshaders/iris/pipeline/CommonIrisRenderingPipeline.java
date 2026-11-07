@@ -31,7 +31,6 @@ import net.irisshaders.iris.pathways.CenterDepthSampler;
 import net.irisshaders.iris.pathways.colorspace.ColorSpace;
 import net.irisshaders.iris.pathways.colorspace.ColorSpaceConverter;
 import net.irisshaders.iris.pathways.colorspace.ColorSpaceFragmentConverter;
-import net.irisshaders.iris.pipeline.foss_transform.TransformPatcherBridge;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.pipeline.programs.ShaderMap;
 import net.irisshaders.iris.pipeline.transform.ShaderPrinter;
@@ -746,6 +745,22 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         this.resolver = new ProgramFallbackResolver(programSet);
         this.pack = programSet.getPack();
 
+        PendingTransforms transforms = new PendingTransforms(customTextureMap);
+        transforms.submitComputes(programSet.getShadowCompute(), TextureStage.GBUFFERS_AND_SHADOW);
+        transforms.submit(programSet.getBegin(), TextureStage.BEGIN);
+        transforms.submitComputes(programSet.getBeginCompute(), TextureStage.BEGIN);
+        transforms.submit(programSet.getPrepare(), TextureStage.PREPARE);
+        transforms.submitComputes(programSet.getPrepareCompute(), TextureStage.PREPARE);
+        transforms.submit(programSet.getDeferred(), TextureStage.DEFERRED);
+        transforms.submitComputes(programSet.getDeferredCompute(), TextureStage.DEFERRED);
+        transforms.submit(programSet.getComposite(), TextureStage.COMPOSITE_AND_FINAL);
+        transforms.submitComputes(programSet.getCompositeCompute(), TextureStage.COMPOSITE_AND_FINAL);
+        transforms.submit(programSet.getCompositeFinal(), TextureStage.COMPOSITE_AND_FINAL);
+        transforms.submitComputes(programSet.getFinalCompute(), TextureStage.COMPOSITE_AND_FINAL);
+        transforms.submit(programSet.getShadowComposite(), TextureStage.SHADOWCOMP);
+        transforms.submitComputes(programSet.getShadowCompCompute(), TextureStage.SHADOWCOMP);
+        transforms.submitComputes(programSet.getSetup(), TextureStage.SETUP);
+
         int internalFormat = TextureInfoCache.INSTANCE.getInfo(mainFBDepthTextureId).getInternalFormat();
         DepthBufferFormat depthBufferFormat = DepthBufferFormat.fromGlEnumOrDefault(internalFormat);
 
@@ -858,7 +873,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             return shadowRenderTargets;
         };
 
-        this.shadowComputes = createShadowComputes(programSet.getShadowCompute(), programSet);
+        this.shadowComputes = createShadowComputes(programSet.getShadowCompute(), transforms);
 
         this.beginRenderer = new CompositeRenderer(
                 this,
@@ -877,7 +892,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 customTextureManager.getIrisCustomTextures(),
                 customImages,
                 programSet.getPackDirectives().getExplicitFlips("begin_pre"),
-                customUniforms);
+                customUniforms, transforms);
 
         flippedBeforeShadow = flipper.snapshot();
 
@@ -898,7 +913,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 customTextureManager.getIrisCustomTextures(),
                 customImages,
                 programSet.getPackDirectives().getExplicitFlips("prepare_pre"),
-                customUniforms);
+                customUniforms, transforms);
 
         flippedAfterPrepare = flipper.snapshot();
 
@@ -919,7 +934,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 customTextureManager.getIrisCustomTextures(),
                 customImages,
                 programSet.getPackDirectives().getExplicitFlips("deferred_pre"),
-                customUniforms);
+                customUniforms, transforms);
 
         flippedAfterTranslucent = flipper.snapshot();
 
@@ -940,7 +955,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 customTextureManager.getIrisCustomTextures(),
                 customImages,
                 programSet.getPackDirectives().getExplicitFlips("composite_pre"),
-                customUniforms);
+                customUniforms, transforms);
 
         this.finalPassRenderer = new FinalPassRenderer(
                 this,
@@ -956,7 +971,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 customTextureManager.getIrisCustomTextures(),
                 customImages,
                 this.compositeRenderer.getFlippedAtLeastOnceFinal(),
-                customUniforms);
+                customUniforms, transforms);
 
         Supplier<ImmutableSet<Integer>> flipped = () -> isBeforeTranslucent ? flippedAfterPrepare : flippedAfterTranslucent;
 
@@ -1107,7 +1122,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                     customImages,
                     programSet.getPackDirectives().getExplicitFlips("shadowcomp_pre"),
                     customTextureManager.getIrisCustomTextures(),
-                    customUniforms);
+                    customUniforms, transforms);
 
             if (programSet.getPackDirectives().getShadowDirectives().isShadowEnabled().orElse(true)) {
                 this.shadowRenderer = createShadowRenderer(
@@ -1156,7 +1171,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                                 .map(source -> source.getDirectives().getDrawBuffers()).orElse(new int[] { 0, 1 })) : null,
                 customUniforms);
 
-        this.setup = createSetupComputes(programSet.getSetup(), programSet, TextureStage.SETUP);
+        this.setup = createSetupComputes(programSet.getSetup(), transforms, TextureStage.SETUP);
 
         // first optimization pass
         this.customUniforms.optimise();
@@ -1391,7 +1406,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         return currentSpecularTexture;
     }
 
-    protected ComputeProgram[] createSetupComputes(ComputeSource[] compute, ProgramSet programSet, TextureStage stage) {
+    protected ComputeProgram[] createSetupComputes(ComputeSource[] compute, PendingTransforms transforms, TextureStage stage) {
         ComputeProgram[] programs = new ComputeProgram[compute.length];
         for (int i = 0; i < programs.length; i++) {
             ComputeSource source = compute[i];
@@ -1401,7 +1416,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 ProgramBuilder builder;
 
                 try {
-                    String transformed = TransformPatcherBridge.patchCompute(source.getName(), source.getSource().orElse(null), stage, getTextureMap());
+                    String transformed = transforms.takeCompute(source, stage);
 
                     ShaderPrinter.printProgram(source.getName()).addSource(ShaderType.COMPUTE, transformed).print();
 
@@ -1457,7 +1472,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         return whitePixel;
     }
 
-    private ComputeProgram[] createShadowComputes(ComputeSource[] compute, ProgramSet programSet) {
+    private ComputeProgram[] createShadowComputes(ComputeSource[] compute, PendingTransforms transforms) {
         ComputeProgram[] programs = new ComputeProgram[compute.length];
         for (int i = 0; i < programs.length; i++) {
             ComputeSource source = compute[i];
@@ -1467,11 +1482,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 ProgramBuilder builder;
 
                 try {
-                    String transformed = TransformPatcherBridge.patchCompute(
-                            source.getName(),
-                            source.getSource().orElse(null),
-                            TextureStage.GBUFFERS_AND_SHADOW,
-                            getTextureMap());
+                    String transformed = transforms.takeCompute(source, TextureStage.GBUFFERS_AND_SHADOW);
 
                     ShaderPrinter.printProgram(source.getName()).addSource(ShaderType.COMPUTE, transformed).print();
 
