@@ -19,13 +19,11 @@ import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkMeshFormats;
 import org.embeddedt.embeddium.impl.render.shader.ShaderLoader;
 import org.taumc.glsl.ShaderParser;
 import org.taumc.celeritas.impl.shaders.ShaderSourceTransformer;
-import org.taumc.glsl.StorageCollector;
 import org.taumc.glsl.Transformer;
 import org.taumc.glsl.grammar.GLSLLexer;
 import org.taumc.glsl.grammar.GLSLParser;
 import org.taumc.glsl.shadowed.org.antlr.v4.runtime.CommonToken;
 import org.taumc.glsl.shadowed.org.antlr.v4.runtime.tree.ParseTree;
-import org.taumc.glsl.shadowed.org.antlr.v4.runtime.tree.ParseTreeWalker;
 import org.taumc.glsl.shadowed.org.antlr.v4.runtime.tree.TerminalNode;
 
 import java.util.*;
@@ -110,9 +108,6 @@ public class ShaderTransformer {
         versionedReservedWords.put(400, List.of("sample"));
     }
 
-    private static final String GLSL_TRIVIA = "(?:\\s|/\\*(?s:.*?)\\*/|//[^\\r\\n]*(?:\\r\\n|[\\r\\n]|$))*";
-    private static final Pattern texturePattern = Pattern.compile(
-            "/\\*(?s:.*?)\\*/|//[^\\r\\n]*|\\btexture" + GLSL_TRIVIA + "\\(|(\\btexture\\b)");
     private static final Pattern sampler2DPattern = Pattern.compile("\\bsampler2D\\s+([A-Za-z_]\\w*)\\b");
     private static final Pattern dynamicTextureLodOffset2DPattern = Pattern.compile(
             "\\btextureLodOffset\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,\\s*([A-Za-z_]\\w*)\\s*,\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[fF]?)\\s*,\\s*([A-Za-z_]\\w*)\\s*\\)");
@@ -161,16 +156,103 @@ public class ShaderTransformer {
     }
 
     static String replaceTexture(String input) {
-        var matcher = texturePattern.matcher(input);
+        return renameWord(input, "texture", true);
+    }
 
-        StringBuilder builder = new StringBuilder();
-        while (matcher.find()) {
-            String texMatch = matcher.group(1);
-            matcher.appendReplacement(builder, texMatch != null ? matcher.group(0).replaceFirst(Pattern.quote(texMatch), "iris_renamed_texture") : matcher.group(0));
+    public static String renameReservedWords(String input, int version) {
+        input = replaceTexture(input);
+
+        for (var entry : versionedReservedWords.entrySet()) {
+            if (version < entry.getKey()) {
+                for (String word : entry.getValue()) {
+                    input = renameWord(input, word, false);
+                }
+            }
         }
-        matcher.appendTail(builder);
 
-        return builder.toString();
+        return input;
+    }
+
+    private static String renameWord(String input, String word, boolean skipCalls) {
+        int index = input.indexOf(word);
+        if (index < 0) {
+            return input;
+        }
+
+        StringBuilder builder = null;
+        int copiedUpTo = 0;
+        int slash = skipCalls ? input.indexOf('/') : -1;
+
+        while (index >= 0) {
+            if (slash >= 0 && slash < index) {
+                int commentEnd = commentEnd(input, slash);
+                if (index < commentEnd) {
+                    index = input.indexOf(word, commentEnd);
+                }
+                slash = input.indexOf('/', commentEnd);
+                continue;
+            }
+
+            int end = index + word.length();
+            if ((index == 0 || !isWordChar(input.charAt(index - 1)))
+                    && (end == input.length() || !isWordChar(input.charAt(end)))
+                    && !(skipCalls && isFollowedByParenthesis(input, end))) {
+                if (builder == null) {
+                    builder = new StringBuilder(input.length() + 64);
+                }
+                builder.append(input, copiedUpTo, index).append("iris_renamed_").append(word);
+                copiedUpTo = end;
+            }
+
+            index = input.indexOf(word, end);
+        }
+
+        return builder == null ? input : builder.append(input, copiedUpTo, input.length()).toString();
+    }
+
+    private static boolean isWordChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    private static boolean isFollowedByParenthesis(String input, int index) {
+        while (index < input.length()) {
+            char c = input.charAt(index);
+            if (c == '(') {
+                return true;
+            } else if (c == '/') {
+                int end = commentEnd(input, index);
+                if (end == index + 1) {
+                    return false;
+                }
+                index = end;
+                continue;
+            } else if (c != ' ' && c != '\t' && c != '\n' && c != '\u000B' && c != '\f' && c != '\r') {
+                return false;
+            }
+            index++;
+        }
+        return false;
+    }
+
+    private static int commentEnd(String input, int index) {
+        if (index + 1 < input.length()) {
+            char next = input.charAt(index + 1);
+            if (next == '*') {
+                int end = input.indexOf("*/", index + 2);
+                if (end >= 0) {
+                    return end + 2;
+                }
+            } else if (next == '/') {
+                for (int end = index + 2; end < input.length(); end++) {
+                    char c = input.charAt(end);
+                    if (c == '\n' || c == '\r') {
+                        return end;
+                    }
+                }
+                return input.length();
+            }
+        }
+        return index + 1;
     }
 
     private static <P extends Parameters> Map<ShaderType, String> transformInternal(String name, Map<ShaderType, String> inputs, Patch patchType, P parameters) {
@@ -212,16 +294,7 @@ public class ShaderTransformer {
             // but aren't necessarily invalid for GLSL versions prior to 400. This simple
             // renames the matching strings and prefixes them with iris_renamed_
 
-            input = replaceTexture(input);
-
-            for (int version : versionedReservedWords.keySet()) {
-                if (versionInt < version) {
-                    for (String reservedWord : versionedReservedWords.get(version)) {
-                        String newName = "iris_renamed_" + reservedWord;
-                        input = input.replaceAll("\\b" + reservedWord + "\\b", newName);
-                    }
-                }
-            }
+            input = renameReservedWords(input, versionInt);
 
             var parsedShader = ShaderParser.parseShader(input);
             var translationUnit = parsedShader.full();
@@ -492,12 +565,7 @@ public class ShaderTransformer {
 
 
     public static void upgradeStorageQualifiers(Transformer root, Parameters parameters) {
-        List<TerminalNode> tokens = new ArrayList<>();
-        root.mutateTree(tree -> {
-            ParseTreeWalker.DEFAULT.walk(new StorageCollector(tokens), tree);
-        });
-
-        for (TerminalNode node : tokens) {
+        for (TerminalNode node : root.collectStorage()) {
             if (!(node.getSymbol() instanceof CommonToken token)) {
                 return;
             }
