@@ -29,10 +29,25 @@ public class RenderRegionManager {
     private final StagingBuffer stagingBuffer;
 
     private final RenderPassConfiguration<?> renderPassConfiguration;
+    private final int vertexAlignment;
 
     public RenderRegionManager(CommandList commandList, RenderPassConfiguration<?> renderPassConfiguration) {
         this.stagingBuffer = createStagingBuffer(commandList);
         this.renderPassConfiguration = renderPassConfiguration;
+        this.vertexAlignment = renderPassConfiguration.getAllKnownRenderPasses()
+                .mapToInt(pass -> pass.primitiveType().getVerticesPerPrimitive())
+                .reduce(1, RenderRegionManager::leastCommonMultiple);
+    }
+
+    private static int leastCommonMultiple(int a, int b) {
+        int divisor = a;
+        int remainder = b;
+        while (remainder != 0) {
+            int nextRemainder = divisor % remainder;
+            divisor = remainder;
+            remainder = nextRemainder;
+        }
+        return a / divisor * b;
     }
 
     public void update() {
@@ -157,7 +172,7 @@ public class RenderRegionManager {
             boolean bufferChanged = false;
 
             for (var entry : uploadsByFormat.entrySet()) {
-                var resources = region.createResources(entry.getKey(), commandList);
+                var resources = region.createResources(entry.getKey(), vertexAlignment, commandList);
                 var uploads = entry.getValue();
                 var geometryArena = resources.getGeometryArena();
 

@@ -1,5 +1,6 @@
 package org.embeddedt.embeddium.impl.gl.arena;
 
+import org.embeddedt.embeddium.impl.common.util.MathUtil;
 import org.embeddedt.embeddium.impl.gl.arena.staging.StagingBuffer;
 import org.embeddedt.embeddium.impl.gl.buffer.GlBuffer;
 import org.embeddedt.embeddium.impl.gl.buffer.GlBufferUsage;
@@ -34,18 +35,20 @@ public class GlBufferArena {
     private int used;
 
     private final int stride;
+    private final int alignment;
 
-    public GlBufferArena(CommandList commands, int initialCapacity, int stride, StagingBuffer stagingBuffer) {
+    public GlBufferArena(CommandList commands, int initialCapacity, int stride, int alignment, StagingBuffer stagingBuffer) {
         if (initialCapacity <= 0) {
             throw new IllegalArgumentException("Initial capacity must be positive");
         }
 
-        this.capacity = initialCapacity;
-        this.resizeIncrement = initialCapacity / RESIZE_FACTOR;
+        this.capacity = MathUtil.roundToward(initialCapacity, alignment);
+        this.resizeIncrement = this.capacity / RESIZE_FACTOR;
 
         this.stride = stride;
+        this.alignment = alignment;
 
-        this.head = new GlBufferSegment(this, 0, initialCapacity);
+        this.head = new GlBufferSegment(this, 0, this.capacity);
         this.head.setFree(true);
 
         this.arenaBuffer = commands.createMutableBuffer();
@@ -55,6 +58,8 @@ public class GlBufferArena {
     }
 
     private void resize(CommandList commandList, int newCapacity) {
+        newCapacity = MathUtil.roundToward(newCapacity, this.alignment);
+
         if (this.used > newCapacity) {
             throw new UnsupportedOperationException("New capacity must be larger than used size");
         }
@@ -291,9 +296,9 @@ public class GlBufferArena {
         // If we weren't able to upload some buffers, they will have been left behind in the queue
         if (!queue.isEmpty()) {
             // Calculate the amount of memory needed for the remaining uploads
-            int remainingElements = (int)(queue.stream()
-                    .mapToLong(upload -> upload.getDataBuffer().getLength())
-                    .sum() / this.stride);
+            int remainingElements = (int) queue.stream()
+                    .mapToLong(upload -> this.getAllocationSize(upload.getLength()))
+                    .sum();
 
             // Ask the arena to grow to accommodate the remaining uploads
             // This will force a re-allocation and compaction, which will leave us a continuous free segment
@@ -317,11 +322,15 @@ public class GlBufferArena {
         this.stagingBuffer.flush(commandList);
     }
 
+    private int getAllocationSize(int byteLength) {
+        return MathUtil.roundToward(byteLength / this.stride, this.alignment);
+    }
+
     private boolean tryUpload(CommandList commandList, PendingUpload upload) {
         ByteBuffer data = upload.getDataBuffer()
                 .getDirectBuffer();
 
-        int elementCount = data.remaining() / this.stride;
+        int elementCount = this.getAllocationSize(data.remaining());
 
         GlBufferSegment dst = this.alloc(elementCount);
 

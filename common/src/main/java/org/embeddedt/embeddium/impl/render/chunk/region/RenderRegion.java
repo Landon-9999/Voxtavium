@@ -255,10 +255,10 @@ public class RenderRegion {
         return null;
     }
 
-    public DeviceResources createResources(GlVertexFormat format, CommandList commandList) {
+    public DeviceResources createResources(GlVertexFormat format, int vertexAlignment, CommandList commandList) {
         var resources = getResources(format);
         if (resources == null) {
-            resources = new DeviceResources(commandList, this.stagingBuffer, format.getStride());
+            resources = new DeviceResources(commandList, this.stagingBuffer, format.getStride(), vertexAlignment);
 
             var newList = new ArrayList<>(this.allDeviceResources);
             newList.add(resources);
@@ -297,8 +297,8 @@ public class RenderRegion {
         private GlTessellation tessellation;
         private GlTessellation indexedTessellation;
 
-        public DeviceResources(CommandList commandList, StagingBuffer stagingBuffer, int stride) {
-            this.geometryArena = new GlBufferArena(commandList, REGION_SIZE * 756, stride, stagingBuffer);
+        public DeviceResources(CommandList commandList, StagingBuffer stagingBuffer, int stride, int vertexAlignment) {
+            this.geometryArena = new GlBufferArena(commandList, REGION_SIZE * 756, stride, vertexAlignment, stagingBuffer);
             this.stagingBuffer = stagingBuffer;
             this.stride = stride;
         }
@@ -373,7 +373,7 @@ public class RenderRegion {
 
         public GlBufferArena getOrCreateIndexArena(CommandList commandList) {
             if (this.indexArena == null) {
-                this.indexArena = new GlBufferArena(commandList, (REGION_SIZE * 126) / 4 * 6, 4, this.stagingBuffer);
+                this.indexArena = new GlBufferArena(commandList, (REGION_SIZE * 126) / 4 * 6, 4, 1, this.stagingBuffer);
             }
             return this.indexArena;
         }
