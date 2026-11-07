@@ -591,6 +591,8 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     }
 
     private static class ChunkRenderer extends DefaultChunkRenderer {
+        private static final Object SHADOW_VIEW = new Object();
+
         private final DynamicLightShaderComponent.Factory dynamicLights;
 
         public ChunkRenderer(RenderDevice device, RenderPassConfiguration<?> renderPassConfiguration) {
@@ -644,6 +646,11 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         public boolean useBlockFaceCulling(){
             return CeleritasVintage.options().performance.useBlockFaceCulling
                     && !ShadowRenderingState.areShadowsCurrentlyBeingRendered();
+        }
+
+        @Override
+        protected Object getRenderView() {
+            return ShadowRenderingState.areShadowsCurrentlyBeingRendered() ? SHADOW_VIEW : DEFAULT_VIEW;
         }
 
         @Override

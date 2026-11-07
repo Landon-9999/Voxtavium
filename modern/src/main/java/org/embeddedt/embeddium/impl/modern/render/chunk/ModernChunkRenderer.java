@@ -8,6 +8,8 @@ import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderInterface;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderTextureSlot;
 
 public class ModernChunkRenderer extends DefaultChunkRenderer {
+    private static final Object SHADOW_VIEW = new Object();
+
     public ModernChunkRenderer(RenderDevice device, RenderPassConfiguration<?> renderPassConfiguration) {
         super(device, renderPassConfiguration);
     }
@@ -25,7 +27,12 @@ public class ModernChunkRenderer extends DefaultChunkRenderer {
 
     @Override
     protected boolean useBlockFaceCulling() {
-        return Celeritas.options().performance.useBlockFaceCulling /*? if shaders {*/ && !net.irisshaders.iris.shadows.ShadowRenderingState.areShadowsCurrentlyBeingRendered() /*?}*/;
+        return Celeritas.options().performance.useBlockFaceCulling && this.getRenderView() == DEFAULT_VIEW;
+    }
+
+    @Override
+    protected Object getRenderView() {
+        return /*? if shaders {*/ net.irisshaders.iris.shadows.ShadowRenderingState.areShadowsCurrentlyBeingRendered() ? SHADOW_VIEW : /*?}*/ DEFAULT_VIEW;
     }
 
     @Override

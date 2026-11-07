@@ -20,6 +20,8 @@ import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import java.util.Iterator;
 
 public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
+    protected static final Object DEFAULT_VIEW = new Object();
+
     private final Reference2ReferenceMap<ChunkPrimitiveType, SharedQuadIndexBuffer> sharedIndexBuffers;
 
     private TerrainRenderPass currentRenderPass;
@@ -37,6 +39,10 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
 
     protected boolean useOptimizedTerrainBatching() {
         return true;
+    }
+
+    protected Object getRenderView() {
+        return DEFAULT_VIEW;
     }
 
     protected final SharedQuadIndexBuffer getSharedIndexBuffer(ChunkPrimitiveType type, CommandList commandList) {
@@ -94,7 +100,7 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
 
             useBlockFaceCulling = useBlockFaceCulling && !renderPass.isSorted();
             boolean mergeAdjacentFacings = this.useOptimizedTerrainBatching();
-            var cacheParams = new SectionRenderDataStorage.BatchCacheParams(useBlockFaceCulling, mergeAdjacentFacings);
+            var cacheParams = new SectionRenderDataStorage.BatchCacheParams(useBlockFaceCulling, mergeAdjacentFacings, this.getRenderView());
 
             int numRebuilds = 0;
 
