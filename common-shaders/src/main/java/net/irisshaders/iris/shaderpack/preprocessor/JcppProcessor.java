@@ -25,11 +25,7 @@ public class JcppProcessor {
 		//
 		// TODO: This allows #version to not appear as the first non-comment non-whitespace thing in the file.
 		//       That's not the behavior we want. If you're reading this, don't rely on this behavior.
-		source = source.replace("#version", GlslCollectingListener.VERSION_MARKER);
-		source = source.replace("#extension", GlslCollectingListener.EXTENSION_MARKER);
-
-		// Remove null characters. Some packs, such as Chocapic High Performance, have random null characters that trip up JCPP.
-		source = source.replace("\u0000", "");
+		source = hideDirectivesAndNulls(source);
 
 		GlslCollectingListener listener = new GlslCollectingListener();
 
@@ -68,5 +64,44 @@ public class JcppProcessor {
 		source = listener.collectLines() + builder;
 
 		return source;
+	}
+
+	private static String hideDirectivesAndNulls(String source) {
+		StringBuilder builder = null;
+		int copiedUpTo = 0;
+		int hash = source.indexOf('#');
+		int nul = source.indexOf('\u0000');
+
+		while (hash >= 0 || nul >= 0) {
+			if (nul >= 0 && (hash < 0 || nul < hash)) {
+				if (builder == null) {
+					builder = new StringBuilder(source.length() + 256);
+				}
+				builder.append(source, copiedUpTo, nul);
+				copiedUpTo = nul + 1;
+				nul = source.indexOf('\u0000', copiedUpTo);
+			} else {
+				String marker;
+				int directiveLength;
+				if (source.startsWith("#version", hash)) {
+					marker = GlslCollectingListener.VERSION_MARKER;
+					directiveLength = "#version".length();
+				} else if (source.startsWith("#extension", hash)) {
+					marker = GlslCollectingListener.EXTENSION_MARKER;
+					directiveLength = "#extension".length();
+				} else {
+					hash = source.indexOf('#', hash + 1);
+					continue;
+				}
+				if (builder == null) {
+					builder = new StringBuilder(source.length() + 256);
+				}
+				builder.append(source, copiedUpTo, hash).append(marker);
+				copiedUpTo = hash + directiveLength;
+				hash = source.indexOf('#', copiedUpTo);
+			}
+		}
+
+		return builder == null ? source : builder.append(source, copiedUpTo, source.length()).toString();
 	}
 }
