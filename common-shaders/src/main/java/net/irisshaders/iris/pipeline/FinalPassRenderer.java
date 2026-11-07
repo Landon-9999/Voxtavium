@@ -1,6 +1,5 @@
 package net.irisshaders.iris.pipeline;
 
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -10,9 +9,7 @@ import static com.mitchej123.glsm.RenderSystemService.RENDER_SYSTEM;
 import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINECRAFT_SHIM;
 
 import com.google.common.base.Preconditions;
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
-import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.irisshaders.iris.features.FeatureFlags;
 import net.irisshaders.iris.gl.IrisRenderSystem;
@@ -32,7 +29,6 @@ import net.irisshaders.iris.shaderpack.FilledIndirectPointer;
 import net.irisshaders.iris.shaderpack.programs.ComputeSource;
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
-import net.irisshaders.iris.shaderpack.properties.PackRenderTargetDirectives;
 import net.irisshaders.iris.shaderpack.properties.ProgramDirectives;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 import net.irisshaders.iris.shadows.ShadowRenderTargets;
@@ -44,7 +40,6 @@ import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import org.embeddedt.embeddium.impl.gl.debug.GLDebug;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.*;
-import org.lwjgl.system.MemoryUtil;
 
 public class FinalPassRenderer {
 	private final RenderTargets renderTargets;
@@ -53,7 +48,6 @@ public class FinalPassRenderer {
 	private final Pass finalPass;
 	@Nullable
 	private final Program fallbackFinalProgram;
-	private final ImmutableList<SwapPass> swapPasses;
 	private final GlFramebuffer baseline;
 	private final GlFramebuffer colorHolder;
 	private final Object2ObjectMap<String, TextureAccess> irisCustomTextures;
@@ -84,10 +78,6 @@ public class FinalPassRenderer {
 		this.irisCustomTextures = irisCustomTextures;
 		this.customImages = customImages;
 
-		final PackRenderTargetDirectives renderTargetDirectives = pack.getPackDirectives().getRenderTargetDirectives();
-		final Map<Integer, PackRenderTargetDirectives.RenderTargetSettings> renderTargetSettings =
-			renderTargetDirectives.getRenderTargetSettings();
-
 		this.noiseTexture = noiseTexture;
 		this.renderTargets = renderTargets;
 		this.customUniforms = customUniforms;
@@ -103,8 +93,6 @@ public class FinalPassRenderer {
 			return pass;
 		}).orElse(null);
 
-		IntList buffersToBeCleared = pack.getPackDirectives().getRenderTargetDirectives().getBuffersToBeCleared();
-
 		// The name of this method might seem a bit odd here, but we want a framebuffer with color attachments that line
 		// up with whatever was written last (since we're reading from these framebuffers) instead of trying to create
 		// a framebuffer with color attachments different from what was written last (as we do with normal composite
@@ -118,32 +106,7 @@ public class FinalPassRenderer {
 			? org.taumc.celeritas.CeleritasShaderVersionService.INSTANCE.createFallbackFinalProgram(() -> baseline.getColorAttachment(0))
 			: null;
 
-		// TODO: We don't actually fully swap the content, we merely copy it from alt to main
-		// This works for the most part, but it's not perfect. A better approach would be creating secondary
-		// framebuffers for every other frame, but that would be a lot more complex...
-		ImmutableList.Builder<SwapPass> swapPasses = ImmutableList.builder();
-
-		flippedBuffers.forEach((i) -> {
-			int target = i;
-
-			if (buffersToBeCleared.contains(target)) {
-				return;
-			}
-
-			SwapPass swap = new SwapPass();
-			RenderTarget target1 = renderTargets.getOrCreate(target);
-			swap.target = target;
-			swap.width = target1.getWidth();
-			swap.height = target1.getHeight();
-			swap.from = renderTargets.createColorFramebuffer(ImmutableSet.of(), new int[]{target});
-			swap.to = renderTargets.createColorFramebuffer(ImmutableSet.of(target), new int[]{target});
-			swap.sourceTexture = target1.getAltTexture();
-			swap.targetTexture = target1.getMainTexture();
-
-			swapPasses.add(swap);
-		});
-
-		this.swapPasses = swapPasses.build();
+		renderTargets.enableParity(flippedBuffers);
 
 		GL_STATE_MANAGER.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, 0);
 	}
@@ -178,13 +141,7 @@ public class FinalPassRenderer {
 		if (target == null) return;
 		// Resets the sampling mode of the given render target and then unbinds it to prevent accidental sampling of it
 		// elsewhere.
-		int filter = GL20C.GL_LINEAR;
-		if (target.getInternalFormat().getPixelFormat().isInteger()) {
-			filter = GL20C.GL_NEAREST;
-		}
-
-		IrisRenderSystem.texParameteri(target.getMainTexture(), GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, filter);
-		IrisRenderSystem.texParameteri(target.getAltTexture(), GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, filter);
+		target.resetSamplingMode();
 
 		RENDER_SYSTEM.bindTexture(0);
 	}
@@ -225,15 +182,19 @@ public class FinalPassRenderer {
 
 			FullScreenQuadRenderer.INSTANCE.begin();
 
+			boolean ranCompute = false;
 			for (ComputeProgram computeProgram : finalPass.computes) {
 				if (computeProgram != null) {
+					ranCompute = true;
 					computeProgram.use();
 					this.customUniforms.push(computeProgram);
 					computeProgram.dispatch(baseWidth, baseHeight);
 				}
 			}
 
-			IrisRenderSystem.memoryBarrier(GL43C.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43C.GL_TEXTURE_FETCH_BARRIER_BIT | GL43C.GL_SHADER_STORAGE_BARRIER_BIT);
+			if (ranCompute) {
+				IrisRenderSystem.memoryBarrier(GL43C.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43C.GL_TEXTURE_FETCH_BARRIER_BIT | GL43C.GL_SHADER_STORAGE_BARRIER_BIT);
+			}
 
 			if (!finalPass.mipmappedBuffers.isEmpty()) {
 				RENDER_SYSTEM.glActiveTexture(GL15C.GL_TEXTURE0);
@@ -285,20 +246,6 @@ public class FinalPassRenderer {
 			resetRenderTarget(renderTargets.get(i));
 		}
 
-		for (SwapPass swapPass : swapPasses) {
-			if (GL.getCapabilities().glCopyImageSubData != MemoryUtil.NULL) {
-				GL43C.glCopyImageSubData(
-					swapPass.sourceTexture, GL43C.GL_TEXTURE_2D, 0, 0, 0, 0,
-					swapPass.targetTexture, GL43C.GL_TEXTURE_2D, 0, 0, 0, 0,
-					swapPass.width, swapPass.height, 1);
-			} else {
-				IrisRenderSystem.blitFramebuffer(swapPass.from.getId(), swapPass.to.getId(),
-					0, 0, swapPass.width, swapPass.height,
-					0, 0, swapPass.width, swapPass.height,
-					GL30C.GL_COLOR_BUFFER_BIT, GL20C.GL_NEAREST);
-			}
-			IrisRenderSystem.memoryBarrier(GL43C.GL_TEXTURE_UPDATE_BARRIER_BIT | GL43C.GL_TEXTURE_FETCH_BARRIER_BIT);
-		}
 
 		// Make sure to reset the viewport to how it was before... Otherwise weird issues could occur.
 		// Also bind the "main" framebuffer if it isn't already bound.
@@ -320,19 +267,6 @@ public class FinalPassRenderer {
 		RENDER_SYSTEM.depthMask(true);
 	}
 
-	public void recalculateSwapPassSize() {
-		for (SwapPass swapPass : swapPasses) {
-			RenderTarget target = renderTargets.get(swapPass.target);
-			renderTargets.destroyFramebuffer(swapPass.from);
-			renderTargets.destroyFramebuffer(swapPass.to);
-			swapPass.from = renderTargets.createColorFramebuffer(ImmutableSet.of(), new int[]{swapPass.target});
-			swapPass.to = renderTargets.createColorFramebuffer(ImmutableSet.of(swapPass.target), new int[]{swapPass.target});
-			swapPass.width = target.getWidth();
-			swapPass.height = target.getHeight();
-			swapPass.sourceTexture = target.getAltTexture();
-			swapPass.targetTexture = target.getMainTexture();
-		}
-	}
 
 	// TODO: Don't just copy this from DeferredWorldRenderingPipeline
 	private Program createProgram(ProgramSource source, ImmutableSet<Integer> flipped, ImmutableSet<Integer> flippedAtLeastOnceSnapshot,
@@ -466,13 +400,4 @@ public class FinalPassRenderer {
 		}
 	}
 
-	private static final class SwapPass {
-		public int target;
-		public int width;
-		public int height;
-		GlFramebuffer from;
-		GlFramebuffer to;
-		int sourceTexture;
-		int targetTexture;
-	}
 }

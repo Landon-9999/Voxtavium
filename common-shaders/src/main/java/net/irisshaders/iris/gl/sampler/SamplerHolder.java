@@ -12,6 +12,10 @@ public interface SamplerHolder {
 
 	boolean isShadowSampler(String name);
 
+	default boolean hasCustomTextureOverride(String... names) {
+		return false;
+	}
+
 	/**
 	 * Like addDynamicSampler, but also ensures that any unrecognized / unbound samplers sample from this
 	 * sampler.

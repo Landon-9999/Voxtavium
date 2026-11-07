@@ -239,8 +239,10 @@ public class IrisSamplers {
 			"gdepthtex", "depthtex0");
 		samplers.addDynamicSampler(renderTargets.getDepthTextureNoTranslucents()::getTextureId,
 			"depthtex1");
-		samplers.addDynamicSampler(renderTargets.getDepthTextureNoHand()::getTextureId,
-			"depthtex2");
+		if (samplers.addDynamicSampler(renderTargets.getDepthTextureNoHand()::getTextureId, "depthtex2")
+			&& !samplers.hasCustomTextureOverride("depthtex2")) {
+			renderTargets.setPreHandDepthUsed();
+		}
 	}
 
 	public static void addCustomTextures(SamplerHolder samplers, Object2ObjectMap<String, TextureAccess> irisCustomTextures) {

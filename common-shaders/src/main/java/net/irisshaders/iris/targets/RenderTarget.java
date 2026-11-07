@@ -1,6 +1,7 @@
 package net.irisshaders.iris.targets;
 
 import java.nio.ByteBuffer;
+import java.util.function.BooleanSupplier;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 
@@ -21,10 +22,12 @@ public class RenderTarget {
 	private final PixelFormat format;
 	private final PixelType type;
 	private final int mainTexture;
-	private final int altTexture;
+	private final String name;
+	private int altTexture;
 	private int width;
 	private int height;
 	private boolean isValid;
+	private BooleanSupplier oddParity;
 
 	public RenderTarget(Builder builder) {
 		this.isValid = true;
@@ -32,27 +35,36 @@ public class RenderTarget {
 		this.internalFormat = builder.internalFormat;
 		this.format = builder.format;
 		this.type = builder.type;
+		this.name = builder.name;
 
 		this.width = builder.width;
 		this.height = builder.height;
 
-		int[] textures = new int[2];
-		GL_STATE_MANAGER.glGenTextures(textures);
+		this.mainTexture = GL_STATE_MANAGER.glGenTextures();
 
-		this.mainTexture = textures[0];
-		this.altTexture = textures[1];
-
-		boolean isPixelFormatInteger = builder.internalFormat.getPixelFormat().isInteger();
-		setupTexture(mainTexture, builder.width, builder.height, !isPixelFormatInteger);
-		setupTexture(altTexture, builder.width, builder.height, !isPixelFormatInteger);
+		setupTexture(mainTexture, builder.width, builder.height, allowsLinear());
 
 		if (builder.name != null) {
 			GLDebug.nameObject(GL43C.GL_TEXTURE, mainTexture, builder.name + " main");
-			GLDebug.nameObject(GL43C.GL_TEXTURE, mainTexture, builder.name + " alt");
 		}
 
 		// Clean up after ourselves
 		// This is strictly defensive to ensure that other buggy code doesn't tamper with our textures
+		GL_STATE_MANAGER.bindTexture(0);
+	}
+
+	private boolean allowsLinear() {
+		return !internalFormat.getPixelFormat().isInteger();
+	}
+
+	private void allocateAltTexture() {
+		this.altTexture = GL_STATE_MANAGER.glGenTextures();
+		setupTexture(altTexture, width, height, allowsLinear());
+
+		if (name != null) {
+			GLDebug.nameObject(GL43C.GL_TEXTURE, altTexture, name + " alt");
+		}
+
 		GL_STATE_MANAGER.bindTexture(0);
 	}
 
@@ -86,7 +98,9 @@ public class RenderTarget {
 
 		resizeTexture(mainTexture, width, height);
 
-		resizeTexture(altTexture, width, height);
+		if (altTexture != 0) {
+			resizeTexture(altTexture, width, height);
+		}
 	}
 
 	public InternalTextureFormat getInternalFormat() {
@@ -94,15 +108,50 @@ public class RenderTarget {
 	}
 
 	public int getMainTexture() {
-		requireValid();
-
-		return mainTexture;
+		return getTextureForParity(true, isOddParity());
 	}
 
 	public int getAltTexture() {
+		return getTextureForParity(false, isOddParity());
+	}
+
+	private boolean isOddParity() {
+		return oddParity != null && oddParity.getAsBoolean();
+	}
+
+	public boolean isParityEnabled() {
+		return oddParity != null;
+	}
+
+	public int getTextureForParity(boolean main, boolean odd) {
 		requireValid();
 
+		boolean rolesSwapped = isParityEnabled() && odd;
+		if (main != rolesSwapped) {
+			return mainTexture;
+		}
+
+		if (altTexture == 0) {
+			allocateAltTexture();
+		}
+
 		return altTexture;
+	}
+
+	void enableParity(BooleanSupplier oddParity) {
+		this.oddParity = oddParity;
+		if (altTexture == 0) {
+			allocateAltTexture();
+		}
+	}
+
+	public void resetSamplingMode() {
+		requireValid();
+		int filter = allowsLinear() ? GL20C.GL_LINEAR : GL20C.GL_NEAREST;
+		IrisRenderSystem.texParameteri(mainTexture, GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, filter);
+		if (altTexture != 0) {
+			IrisRenderSystem.texParameteri(altTexture, GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, filter);
+		}
 	}
 
 	public int getWidth() {
@@ -117,7 +166,10 @@ public class RenderTarget {
 		requireValid();
 		isValid = false;
 
-		GL_STATE_MANAGER.glDeleteTextures(new int[]{mainTexture, altTexture});
+		GL_STATE_MANAGER.glDeleteTextures(mainTexture);
+		if (altTexture != 0) {
+			GL_STATE_MANAGER.glDeleteTextures(altTexture);
+		}
 	}
 
 	private void requireValid() {

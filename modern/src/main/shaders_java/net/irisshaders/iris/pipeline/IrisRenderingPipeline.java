@@ -497,8 +497,6 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 				shadowUsesImages = shader2.hasActiveImages();
 			}
 
-			this.shadowClearPasses = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, false, shadowDirectives);
-			this.shadowClearPassesFull = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, true, shadowDirectives);
 			this.shadowCompositeRenderer = new ShadowCompositeRenderer(this, programSet.getPackDirectives(), programSet.getShadowComposite(), programSet.getShadowCompCompute(), this.shadowRenderTargets, this.shaderStorageBufferHolder, customTextureManager.getNoiseTexture(), updateNotifier,
 				customTextureManager.getCustomTextureIdMap(TextureStage.SHADOWCOMP), customImages, programSet.getPackDirectives().getExplicitFlips("shadowcomp_pre"), customTextureManager.getIrisCustomTextures(), customUniforms, pendingPrograms);
 
@@ -508,6 +506,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			} else {
 				shadowRenderer = null;
 			}
+			this.shadowClearPasses = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, false, shadowDirectives);
+			this.shadowClearPassesFull = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, true, shadowDirectives);
 
             defaultFBShadow = shadowRenderTargets.createFramebufferWritingToMain(new int[] {0});
 		} else {
@@ -532,10 +532,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		this.customUniforms.optimise();
 		boolean hasRun = false;
 
-		this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true,
-			programSet.getPackDirectives().getRenderTargetDirectives());
-		this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false,
-			programSet.getPackDirectives().getRenderTargetDirectives());
+		renderTargets.declareAltUsed(flipper.everFlipped());
+		rebuildClearPasses();
 
 		for (ComputeProgram program : setup) {
 			if (program != null) {
@@ -929,9 +927,17 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		}
 	}
 
+	private void rebuildClearPasses() {
+		this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true,
+			packDirectives.getRenderTargetDirectives());
+		this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false,
+			packDirectives.getRenderTargetDirectives());
+	}
+
 	@Override
 	public void beginLevelRendering() {
 		isRenderingWorld = true;
+		renderTargets.advanceParity();
 
         if (blockIdsNeedPopulation) {
             WorldRenderingSettings.INSTANCE.setBlockStateIds(
@@ -1016,7 +1022,6 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			prepareRenderer.recalculateSizes();
 			deferredRenderer.recalculateSizes();
 			compositeRenderer.recalculateSizes();
-			finalPassRenderer.recalculateSwapPassSize();
 			if (shaderStorageBufferHolder != null) {
 				shaderStorageBufferHolder.hasResizedScreen(main.width, main.height);
 			}
@@ -1026,10 +1031,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			this.clearPassesFull.forEach(clearPass -> renderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
 			this.clearPasses.forEach(clearPass -> renderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
 
-			this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true,
-				packDirectives.getRenderTargetDirectives());
-			this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false,
-				packDirectives.getRenderTargetDirectives());
+			rebuildClearPasses();
 		}
 
 		if (changed || IrisVideoSettings.colorSpace != currentColorSpace) {

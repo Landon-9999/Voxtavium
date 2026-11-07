@@ -14,7 +14,8 @@ public class GlFramebuffer extends GlObject {
 	private final Int2IntMap attachments;
 	private final int maxDrawBuffers;
 	private final int maxColorAttachments;
-	private boolean hasDepthAttachment;
+	private int depthAttachment;
+	private int stencilAttachment;
 
 	public GlFramebuffer() {
 		this.setHandle(IrisRenderSystem.createFramebuffer());
@@ -22,7 +23,6 @@ public class GlFramebuffer extends GlObject {
 		this.attachments = new Int2IntArrayMap();
 		this.maxDrawBuffers = GL_STATE_MANAGER.glGetInteger(GL30C.GL_MAX_DRAW_BUFFERS);
 		this.maxColorAttachments = GL_STATE_MANAGER.glGetInteger(GL30C.GL_MAX_COLOR_ATTACHMENTS);
-		this.hasDepthAttachment = false;
 	}
 
 	public void addDepthAttachment(int texture) {
@@ -33,16 +33,17 @@ public class GlFramebuffer extends GlObject {
 
 		if (depthBufferFormat.isCombinedStencil()) {
 			IrisRenderSystem.framebufferTexture2D(fb, GL30C.GL_FRAMEBUFFER, GL30C.GL_DEPTH_STENCIL_ATTACHMENT, GL30C.GL_TEXTURE_2D, texture, 0);
+			this.stencilAttachment = texture;
 		} else {
 			IrisRenderSystem.framebufferTexture2D(fb, GL30C.GL_FRAMEBUFFER, GL30C.GL_DEPTH_ATTACHMENT, GL30C.GL_TEXTURE_2D, texture, 0);
 		}
 
-		this.hasDepthAttachment = true;
+		this.depthAttachment = texture;
 	}
 
 	public void addDepthAttachmentBypass(int texture) {
 		IrisRenderSystem.framebufferTexture2D(handle(), GL30C.GL_FRAMEBUFFER, GL30C.GL_DEPTH_ATTACHMENT, GL30C.GL_TEXTURE_2D, texture, 0);
-		this.hasDepthAttachment = true;
+		this.depthAttachment = texture;
 	}
 
 	public void addColorAttachment(int index, int texture) {
@@ -83,8 +84,16 @@ public class GlFramebuffer extends GlObject {
 		return attachments.get(index);
 	}
 
+	public int getDepthAttachment() {
+		return depthAttachment;
+	}
+
+	public int getStencilAttachment() {
+		return stencilAttachment;
+	}
+
 	public boolean hasDepthAttachment() {
-		return hasDepthAttachment;
+		return depthAttachment != 0;
 	}
 
 	public void bind() {
@@ -104,7 +113,7 @@ public class GlFramebuffer extends GlObject {
 	}
 
 	public int getStatus() {
-		bind();
+		GL_STATE_MANAGER.glBindFramebuffer(GL30C.GL_FRAMEBUFFER, handle());
 
 		return GL_STATE_MANAGER.glCheckFramebufferStatus(GL30C.GL_FRAMEBUFFER);
 	}

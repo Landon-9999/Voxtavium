@@ -305,6 +305,11 @@ public class ProgramSamplers {
 		}
 
 		@Override
+		public boolean hasCustomTextureOverride(String... names) {
+			return getOverride(names) != null;
+		}
+
+		@Override
 		public boolean addDefaultSampler(IntSupplier sampler, String... names) {
 			TextureAccess override = getOverride(names);
 

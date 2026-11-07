@@ -489,9 +489,15 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         RENDER_SYSTEM.setPositionShader();
     }
 
+    private void rebuildClearPasses() {
+        this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true, packDirectives.getRenderTargetDirectives());
+        this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false, packDirectives.getRenderTargetDirectives());
+    }
+
     @Override
     public void beginLevelRendering() {
         isRenderingWorld = true;
+        renderTargets.advanceParity();
 
         if (blockIdsNeedPopulation) {
             MINECRAFT_SHIM.populateBlockIds(pack);
@@ -569,7 +575,6 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             prepareRenderer.recalculateSizes();
             deferredRenderer.recalculateSizes();
             compositeRenderer.recalculateSizes();
-            finalPassRenderer.recalculateSwapPassSize();
             if (shaderStorageBufferHolder != null) {
                 shaderStorageBufferHolder.hasResizedScreen(mainFBWidth, mainFBHeight);
             }
@@ -579,8 +584,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             this.clearPassesFull.forEach(clearPass -> renderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
             this.clearPasses.forEach(clearPass -> renderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
 
-            this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true, packDirectives.getRenderTargetDirectives());
-            this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false, packDirectives.getRenderTargetDirectives());
+            rebuildClearPasses();
         }
 
         if (changed || IrisVideoSettings.colorSpace != currentColorSpace) {
@@ -1110,8 +1114,6 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             // TODO: Upstream doesn't seem to use this return value?
             boolean shadowUsesImages = checkShadowUsesImages();
 
-            this.shadowClearPasses = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, false, shadowDirectives);
-            this.shadowClearPassesFull = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, true, shadowDirectives);
             this.shadowCompositeRenderer = new ShadowCompositeRenderer(
                     this,
                     programSet.getPackDirectives(),
@@ -1139,6 +1141,8 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
             } else {
                 shadowRenderer = null;
             }
+            this.shadowClearPasses = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, false, shadowDirectives);
+            this.shadowClearPassesFull = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, true, shadowDirectives);
 
             defaultFBShadow = shadowRenderTargets.createFramebufferWritingToMain(new int[] { 0 });
         } else {
@@ -1180,8 +1184,8 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
         this.customUniforms.optimise();
         boolean hasRun = false;
 
-        this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true, programSet.getPackDirectives().getRenderTargetDirectives());
-        this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false, programSet.getPackDirectives().getRenderTargetDirectives());
+        renderTargets.declareAltUsed(flipper.everFlipped());
+        rebuildClearPasses();
 
         for (ComputeProgram program : setup) {
             if (program != null) {
