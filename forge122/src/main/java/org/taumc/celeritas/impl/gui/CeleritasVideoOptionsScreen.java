@@ -22,6 +22,8 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.embeddedt.embeddium.impl.render.ShaderModBridge;
 import org.taumc.celeritas.api.OptionGUIConstructionEvent;
 import org.taumc.celeritas.api.options.OptionIdentifier;
+import org.taumc.celeritas.api.options.control.ControlElement;
+import org.taumc.celeritas.api.options.control.SliderControl;
 import org.taumc.celeritas.api.options.structure.Option;
 import org.taumc.celeritas.api.options.structure.OptionFlag;
 import org.taumc.celeritas.api.options.structure.OptionGroup;
@@ -70,6 +72,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     private double lastMouseX = -1;
     private double lastMouseY = -1;
     private Element capturedElement;
+    private Element focusedElement;
     private int capturedOffsetX;
     private int capturedOffsetY;
 
@@ -120,17 +123,18 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         this.tabFrameScrollBarOffset.set(0);
         this.initGui();
         if (wasSearchFocused) {
-            this.searchTextField.setFocused(true);
+            this.setFocusedElement(this.searchTextField);
         }
     }
 
     @Override
     public void initGui() {
         boolean firstOpen = this.searchTextField == null;
+        this.setFocusedElement(null);
         this.capturedElement = null;
         this.frame = this.parentFrameBuilder().build();
         if (firstOpen) {
-            this.searchTextField.setFocused(true);
+            this.setFocusedElement(this.searchTextField);
         }
         this.updateControls();
     }
@@ -420,13 +424,31 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+        this.setFocusedElement(null);
         super.mouseClicked(mouseX, mouseY, mouseButton);
         this.updateShaderControls();
-        if (!this.searchTextField.isMouseOver(mouseX, mouseY)) {
-            this.searchTextField.setFocused(false);
-        }
         this.capturedElement = null;
-        processMouseClick(this.frame, 0, 0, mouseX, mouseY, mouseButton);
+        AbstractFrame clickedFrame = this.frame;
+        processMouseClick(clickedFrame, 0, 0, mouseX, mouseY, mouseButton);
+        if (this.frame == clickedFrame) {
+            if (this.capturedElement == this.searchTextField
+                    || this.capturedElement instanceof ControlElement<?> control
+                    && control.getOption().getControl() instanceof SliderControl) {
+                this.setFocusedElement(this.capturedElement);
+            }
+        } else {
+            this.capturedElement = null;
+        }
+    }
+
+    private void setFocusedElement(Element element) {
+        if (this.focusedElement != null) {
+            this.focusedElement.setFocused(false);
+        }
+        this.focusedElement = element;
+        if (element != null) {
+            element.setFocused(true);
+        }
     }
 
 
