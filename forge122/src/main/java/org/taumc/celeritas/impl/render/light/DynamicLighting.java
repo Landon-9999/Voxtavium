@@ -126,9 +126,9 @@ public final class DynamicLighting {
         }
 
         var options = CeleritasVintage.options().quality;
-        double cameraX = interpolate(viewEntity.lastTickPosX, viewEntity.posX, partialTicks);
-        double cameraY = interpolate(viewEntity.lastTickPosY, viewEntity.posY, partialTicks);
-        double cameraZ = interpolate(viewEntity.lastTickPosZ, viewEntity.posZ, partialTicks);
+        double cameraX = interpolate(viewEntity.lastTickPosX, viewEntity.posX, viewEntity.ticksExisted, partialTicks);
+        double cameraY = interpolate(viewEntity.lastTickPosY, viewEntity.posY, viewEntity.ticksExisted, partialTicks);
+        double cameraZ = interpolate(viewEntity.lastTickPosZ, viewEntity.posZ, viewEntity.ticksExisted, partialTicks);
         double distanceWeight = MathHelper.clamp(Minecraft.getMinecraft().gameSettings.renderDistanceChunks / 8.0, 1.0, 2.5);
         Entity.setRenderDistanceWeight(distanceWeight);
         FRAME.reset(cameraX, cameraY, cameraZ,
@@ -155,9 +155,9 @@ public final class DynamicLighting {
             }
             double height = entity instanceof EntityLivingBase
                     ? Math.max(0.0F, entity.getEyeHeight() - 0.3F) : entity.height * 0.5;
-            double x = interpolate(entity.lastTickPosX, entity.posX, partialTicks);
-            double y = interpolate(entity.lastTickPosY, entity.posY, partialTicks) + height;
-            double z = interpolate(entity.lastTickPosZ, entity.posZ, partialTicks);
+            double x = interpolate(entity.lastTickPosX, entity.posX, entity.ticksExisted, partialTicks);
+            double y = interpolate(entity.lastTickPosY, entity.posY, entity.ticksExisted, partialTicks) + height;
+            double z = interpolate(entity.lastTickPosZ, entity.posZ, entity.ticksExisted, partialTicks);
             for (int profile = 0; profile < emissionCount; profile++) {
                 FRAME.offer(x, y, z, SOURCE_LEVELS[profile], SOURCE_RADII[profile]);
             }
@@ -281,7 +281,7 @@ public final class DynamicLighting {
         return count;
     }
 
-    private static double interpolate(double previous, double current, float partialTicks) {
-        return previous + (current - previous) * partialTicks;
+    private static double interpolate(double previous, double current, int ticksExisted, float partialTicks) {
+        return ticksExisted == 0 ? current : previous + (current - previous) * partialTicks;
     }
 }
