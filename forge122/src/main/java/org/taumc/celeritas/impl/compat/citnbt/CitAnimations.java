@@ -100,14 +100,23 @@ public final class CitAnimations {
         }
     }
 
+    public static void invalidate(ResourceLocation target) {
+        for (Animation animation : animations) {
+            if (animation.target.equals(target)) animation.lastObject = null;
+        }
+    }
+
     public static void tick(TextureManager manager) {
         if (!CitRegistry.enabled() || animations.length == 0) return;
         boolean uploading = false;
         try {
             for (Animation animation : animations) {
-                if (animation.failed || !animation.frames.advance()) continue;
+                if (animation.failed) continue;
+                boolean advanced = animation.frames.advance();
                 ITextureObject target = manager.getTexture(animation.target);
                 if (target == null || target == TextureUtil.MISSING_TEXTURE) continue;
+                if (!advanced && target == animation.lastObject
+                        && target.getGlTextureId() == animation.lastTexture) continue;
                 if (!uploading) {
                     UPLOAD_STATE.begin();
                     uploading = true;
