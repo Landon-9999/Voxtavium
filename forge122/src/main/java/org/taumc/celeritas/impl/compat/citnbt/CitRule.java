@@ -1,6 +1,7 @@
 package org.taumc.celeritas.impl.compat.citnbt;
 
 import net.minecraft.enchantment.Enchantment;
+import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
@@ -144,8 +145,7 @@ public final class CitRule {
     private static NBTTagList enchantments(ItemStack stack) {
         NBTTagCompound tag = stack.getTagCompound();
         if (tag == null) return EMPTY_ENCHANTMENTS;
-        NBTBase stored = tag.getTag("StoredEnchantments");
-        NBTBase value = stored instanceof NBTTagList ? stored : tag.getTag("ench");
+        NBTBase value = tag.getTag(stack.getItem() == Items.ENCHANTED_BOOK ? "StoredEnchantments" : "ench");
         return value instanceof NBTTagList list && (list.isEmpty() || list.getTagType() == 10) ? list : EMPTY_ENCHANTMENTS;
     }
 
