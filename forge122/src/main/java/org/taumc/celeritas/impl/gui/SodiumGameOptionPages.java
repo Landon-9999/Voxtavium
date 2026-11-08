@@ -309,7 +309,8 @@ public class SodiumGameOptionPages {
                         .setName(ComponentUtil.translatable("options.gamma"))
                         .setTooltip(ComponentUtil.translatable("sodium.options.brightness.tooltip"))
                         .setControl(opt -> new SliderControl(opt, 0, 100, 1, ControlValueFormatter.brightness()))
-                        .setBinding((opts, value) -> opts.gammaSetting = (float) (value * 0.01D), (opts) -> (int) (opts.gammaSetting / 0.01D))
+                        .setBinding((opts, value) -> opts.gammaSetting = (float) (value * 0.01D),
+                                opts -> Math.round(opts.gammaSetting * 100.0F))
                         .build())
                 .add(OptionImpl.createBuilder(SmoothLighting.class, vanillaOpts)
                         .setId(StandardOptions.Option.SMOOTH_LIGHT)
