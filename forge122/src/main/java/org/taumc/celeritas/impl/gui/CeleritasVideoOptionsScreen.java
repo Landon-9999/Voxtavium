@@ -383,15 +383,13 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
         Minecraft client = Minecraft.getMinecraft();
 
-        if (client.world != null) {
-            if (flags.contains(OptionFlag.REQUIRES_RENDERER_RELOAD)) {
-                client.renderGlobal.loadRenderers();
-            }
+        if (client.world != null && flags.contains(OptionFlag.REQUIRES_RENDERER_RELOAD)) {
+            client.renderGlobal.loadRenderers();
+        }
 
-            if (flags.contains(OptionFlag.REQUIRES_ASSET_RELOAD)) {
-                client.getTextureMapBlocks().setMipmapLevels(this.mc.gameSettings.mipmapLevels);
-                client.refreshResources();
-            }
+        if (flags.contains(OptionFlag.REQUIRES_ASSET_RELOAD)) {
+            client.getTextureMapBlocks().setMipmapLevels(this.mc.gameSettings.mipmapLevels);
+            client.refreshResources();
         }
         if (this.shaderMenu != null) {
             this.shaderMenu.apply(shaderGlobalsChanged || flags.contains(OptionFlag.REQUIRES_SHADER_PIPELINE_RELOAD));
