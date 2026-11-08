@@ -2,6 +2,7 @@ package org.taumc.celeritas.impl.compat.citnbt;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -31,6 +32,8 @@ public final class CitPackFiles {
                         }
                     }
                 }
+            } catch (UncheckedIOException exception) {
+                throw exception.getCause();
             }
         } else if (file.isFile()) {
             try (ZipFile zip = new ZipFile(file)) {
