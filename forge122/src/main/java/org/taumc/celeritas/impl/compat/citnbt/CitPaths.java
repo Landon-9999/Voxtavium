@@ -37,7 +37,7 @@ public final class CitPaths {
         String suffix = model ? ".json" : ".png";
         if (!resource && path.endsWith(suffix)) path = path.substring(0, path.length() - suffix.length());
         if (path.startsWith("~/")) {
-            path = "optifine/" + path.substring(2);
+            path = (sourcePath.startsWith("mcpatcher/") ? "mcpatcher/" : "optifine/") + path.substring(2);
         } else if (path.startsWith("/")) {
             path = path.substring(1);
         } else if (!absolute && (path.startsWith("./") || path.startsWith("../") || path.indexOf('/') < 0)) {
