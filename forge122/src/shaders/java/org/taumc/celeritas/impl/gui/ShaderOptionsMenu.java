@@ -14,6 +14,7 @@ import org.taumc.celeritas.api.options.OptionIdentifier;
 import org.taumc.celeritas.api.options.structure.*;
 import org.taumc.celeritas.impl.gui.frame.tab.Tab;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
+import org.taumc.celeritas.impl.gui.widgets.AbstractWidget;
 import org.taumc.celeritas.impl.util.Dim2i;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 
@@ -313,7 +314,7 @@ public final class ShaderOptionsMenu {
         var font = Minecraft.getMinecraft().fontRenderer;
         if (this.statusWidth != pane.width()) {
             this.statusWidth = pane.width();
-            this.statusLines = font.listFormattedStringToWidth(this.statusMessage.getFormattedText(), Math.max(1, pane.width() - 12));
+            this.statusLines = AbstractWidget.split(this.statusMessage.getFormattedText(), Math.max(1, pane.width() - 12));
         }
         int height = this.statusLines.size() * 12 + 8;
         int y = Math.max(pane.y(), pane.getLimitY() - this.footerSpace(pane.width()) - height - 4);

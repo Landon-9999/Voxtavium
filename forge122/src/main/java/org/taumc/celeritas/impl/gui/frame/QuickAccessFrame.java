@@ -17,7 +17,7 @@ public final class QuickAccessFrame extends OptionPageFrame {
 
     public QuickAccessFrame(Dim2i dim, OptionPage page) {
         super(dim, false, page, option -> true);
-        this.emptyLines = this.controlElements.isEmpty() ? this.font.listFormattedStringToWidth(
+        this.emptyLines = this.controlElements.isEmpty() ? split(
                 ComponentUtil.translatable("celeritas.options.favorites.empty").getFormattedText(),
                 Math.max(1, dim.width() - 12)) : List.of();
         if (this.controlElements.isEmpty()) {

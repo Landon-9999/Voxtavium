@@ -92,7 +92,7 @@ public class OptionPageFrame extends AbstractFrame {
         if (header == null) {
             ITextComponent title = OptionGroupNames.title(group);
             ITextComponent tooltip = OptionGroupNames.tooltip(group);
-            List<String> lines = this.font.listFormattedStringToWidth(TextFormatting.BOLD + title.getFormattedText(),
+            List<String> lines = split(TextFormatting.BOLD + title.getFormattedText(),
                     MenuHeaderLayout.sectionTextWidth(this.dim.width(), tooltip != null));
             header = new HeaderText(title, tooltip, lines);
             this.headerText.put(group, header);

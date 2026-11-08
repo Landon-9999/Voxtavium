@@ -17,9 +17,9 @@ public final class MenuHeaderLayout {
     private MenuHeaderLayout() {
     }
 
-    public static int sidebarWidth(int frameWidth, int configuredWidth) {
+    public static int sidebarWidth(int frameWidth, int configuredWidth, int minimumWidth) {
         int width = configuredWidth > 0 ? configuredWidth : Math.clamp(frameWidth * 27 / 100, 100, 160);
-        return Math.min(width, Math.max(80, frameWidth - 160));
+        return Math.min(Math.max(width, minimumWidth), Math.max(80, frameWidth - 160));
     }
 
     public static Dim2i searchBounds(Dim2i frame, Dim2i pane) {

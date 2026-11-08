@@ -1,6 +1,7 @@
 package org.taumc.celeritas.impl.gui.widgets;
 
 import java.util.List;
+import java.util.function.IntUnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.FontRenderer;
@@ -9,8 +10,17 @@ import net.minecraft.util.text.ITextComponent;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.gui.compat.Renderable;
 import org.taumc.celeritas.impl.gui.compat.Element;
+import org.taumc.celeritas.impl.util.FormattedTextWrapping;
 
 public abstract class AbstractWidget implements Renderable, Element {
+    private static final IntUnaryOperator GLYPH_WIDTH = character -> {
+        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        if (Character.isSupplementaryCodePoint(character)) {
+            return Math.max(0, font.getCharWidth(Character.highSurrogate(character)))
+                    + Math.max(0, font.getCharWidth(Character.lowSurrogate(character)));
+        }
+        return Math.max(0, font.getCharWidth((char) character));
+    };
     protected final FontRenderer font;
     protected boolean focused;
     protected boolean hovered;
@@ -51,7 +61,7 @@ public abstract class AbstractWidget implements Renderable, Element {
     }
 
     public static List<String> split(String string, int width) {
-        return Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(string, width);
+        return FormattedTextWrapping.wrap(string, width, GLYPH_WIDTH);
     }
 
     public static List<String> split(ITextComponent component, int width) {

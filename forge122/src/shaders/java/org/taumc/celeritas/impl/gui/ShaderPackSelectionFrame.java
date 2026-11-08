@@ -225,7 +225,7 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
     }
 
     private void renderPackTooltip(GuiGraphics graphics) {
-        var lines = this.font.listFormattedStringToWidth(this.hoveredTooltip, Math.max(1, this.dim.width() - 12));
+        var lines = split(this.hoveredTooltip, Math.max(1, this.dim.width() - 12));
         int top = Math.min(this.tooltipMouseY + 12, this.dim.getLimitY() - lines.size() * 12);
         this.drawRect(graphics, this.dim.x(), top, this.dim.getLimitX(), top + lines.size() * 12, 0xF0000000);
         this.drawBorder(graphics, this.dim.x(), top, this.dim.getLimitX(), top + lines.size() * 12, DefaultColors.ELEMENT_ACTIVATED);

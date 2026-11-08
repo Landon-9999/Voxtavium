@@ -285,7 +285,7 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         protected int getGroupHeaderHeight(OptionGroup group) {
             List<String> lines = headerLines.get(group);
             if (lines == null) {
-                lines = this.font.listFormattedStringToWidth(TextFormatting.BOLD + state.searchRoutes.get(group).title,
+                lines = split(TextFormatting.BOLD + state.searchRoutes.get(group).title,
                         MenuHeaderLayout.sectionTextWidth(this.dim.width(), false));
                 headerLines.put(group, lines);
             }

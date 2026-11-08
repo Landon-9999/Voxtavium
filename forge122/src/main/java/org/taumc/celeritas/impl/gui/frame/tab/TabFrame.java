@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.Style;
+import net.minecraft.util.text.TextFormatting;
 import org.apache.commons.lang3.Validate;
 import org.taumc.celeritas.api.options.OptionIdentifier;
 import org.taumc.celeritas.api.options.structure.OptionGroup;
@@ -78,6 +79,9 @@ public class TabFrame extends AbstractFrame {
     }
 
     private static final HeaderLink[] HEADER_LINKS = HeaderLink.values();
+    private static final int ROOT_ICON_INDENT = 5;
+    private static final int ROOT_TRAILING_SPACE = 18;
+    private static final int SIDEBAR_SCROLLBAR_SPACE = 11;
 
     private final Dim2i tabSection;
     private final Dim2i frameSection;
@@ -109,9 +113,6 @@ public class TabFrame extends AbstractFrame {
         this.contentOffset = contentOffset;
         this.scrollOffsets = scrollOffsets;
         this.openLink = openLink;
-        int width = MenuHeaderLayout.sidebarWidth(dim.width(), sidebarWidth);
-        this.tabSection = new Dim2i(dim.x(), dim.y(), width, dim.height());
-        this.frameSection = new Dim2i(dim.x() + width, dim.y(), dim.width() - width, dim.height());
         for (var entry : tabs.asMap().entrySet()) {
             List<Tab<?>> pages = List.copyOf(entry.getValue());
             if (entry.getKey().equals("celeritas_shaders") || entry.getKey().equals("celeritas_addons")) {
@@ -125,6 +126,16 @@ public class TabFrame extends AbstractFrame {
                 }
             }
         }
+        int minimumWidth = 0;
+        int labelSpace = ROOT_ICON_INDENT + MenuIcons.SIZE + 3 + ROOT_TRAILING_SPACE
+                + MenuHeaderLayout.PANE_GAP + SIDEBAR_SCROLLBAR_SPACE;
+        for (Category category : this.categories) {
+            minimumWidth = Math.max(minimumWidth,
+                    this.font.getStringWidth(TextFormatting.BOLD + category.title().getUnformattedText()) + labelSpace);
+        }
+        int width = MenuHeaderLayout.sidebarWidth(dim.width(), sidebarWidth, minimumWidth);
+        this.tabSection = new Dim2i(dim.x(), dim.y(), width, dim.height());
+        this.frameSection = new Dim2i(dim.x() + width, dim.y(), dim.width() - width, dim.height());
         this.findSelectedTab();
         this.buildFrame();
     }
@@ -224,11 +235,23 @@ public class TabFrame extends AbstractFrame {
     private SidebarRow sidebarRow(ITextComponent title, MenuIcons icon, int iconIndent, boolean root, boolean expanded,
                                   Runnable action, Supplier<Boolean> selected, Supplier<Boolean> available,
                                   Supplier<ITextComponent> unavailableReason, int width) {
-        int textWidth = Math.max(1, width - iconIndent - MenuIcons.SIZE - 3 - (root ? 18 : 8));
-        List<String> wrapped = this.font.listFormattedStringToWidth(title.getFormattedText(), textWidth);
-        boolean clipped = wrapped.size() > 2;
-        List<String> lines = clipped ? List.of(wrapped.get(0), this.font.trimStringToWidth(wrapped.get(1),
-                Math.max(1, textWidth - this.font.getStringWidth("..."))) + "...") : List.copyOf(wrapped);
+        int textWidth = Math.max(1, width - iconIndent - MenuIcons.SIZE - 3 - (root ? ROOT_TRAILING_SPACE : 8));
+        List<String> lines;
+        boolean clipped;
+        String text = title.getFormattedText();
+        if (root) {
+            clipped = this.font.getStringWidth(text) > textWidth;
+            if (clipped) {
+                String ellipsis = this.font.trimStringToWidth("...", textWidth);
+                text = this.font.trimStringToWidth(text, Math.max(0, textWidth - this.font.getStringWidth(ellipsis))) + ellipsis;
+            }
+            lines = List.of(text);
+        } else {
+            List<String> wrapped = split(text, textWidth);
+            clipped = wrapped.size() > 2;
+            lines = clipped ? List.of(wrapped.get(0), this.font.trimStringToWidth(wrapped.get(1),
+                    Math.max(1, textWidth - this.font.getStringWidth("..."))) + "...") : List.copyOf(wrapped);
+        }
         int widthUsed = 0;
         for (String line : lines) widthUsed = Math.max(widthUsed, this.font.getStringWidth(line));
         return new SidebarRow(title, icon, iconIndent, root, expanded, action, selected, available,
@@ -243,7 +266,7 @@ public class TabFrame extends AbstractFrame {
         for (Category category : this.categories) {
             boolean expanded = category == this.selectedCategory && this.categoryExpanded;
             ITextComponent title = ComponentUtil.literal(category.title().getUnformattedText()).setStyle(new Style().setBold(true));
-            SidebarRow root = this.sidebarRow(title, category.icon(), 5, true, expanded, () -> {
+            SidebarRow root = this.sidebarRow(title, category.icon(), ROOT_ICON_INDENT, true, expanded, () -> {
                 Tab<?> tab = category.firstAvailable();
                 if (tab == null) return;
                 if (category == this.selectedCategory && tab == this.selectedTab) {
@@ -345,7 +368,7 @@ public class TabFrame extends AbstractFrame {
             if (reason == null) return;
             if (reason != this.lastReason) {
                 this.lastReason = reason;
-                this.reasonLines = this.font.listFormattedStringToWidth(reason.getFormattedText(), this.tooltipWidth - 8);
+                this.reasonLines = split(reason.getFormattedText(), this.tooltipWidth - 8);
             }
             graphics.deferTooltip(this.tooltipRenderer);
         }
@@ -396,7 +419,7 @@ public class TabFrame extends AbstractFrame {
         Dim2i sidebar = this.tabSection.withWidth(Math.max(1, this.tabSection.width() - MenuHeaderLayout.PANE_GAP / 2));
         SidebarLayout layout = this.sidebarLayout(Math.max(1, sidebar.width() - MenuHeaderLayout.PANE_GAP / 2));
         if (layout.height() > sidebar.height()) {
-            layout = this.sidebarLayout(Math.max(1, sidebar.width() - 11 - MenuHeaderLayout.PANE_GAP / 2));
+            layout = this.sidebarLayout(Math.max(1, sidebar.width() - SIDEBAR_SCROLLBAR_SPACE - MenuHeaderLayout.PANE_GAP / 2));
         }
         Dim2i headingDim = new Dim2i(this.dim.x(), this.dim.y(), layout.width(), MenuHeaderLayout.ROW_HEIGHT);
         int titleWidth = layout.width() - 14;

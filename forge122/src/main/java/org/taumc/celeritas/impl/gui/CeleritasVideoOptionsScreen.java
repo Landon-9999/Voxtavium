@@ -374,7 +374,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
                 .addChild(dim -> this.closeButton)
                 .addChild(dim -> {
                     Dim2i pane = this.tabFrame.getFrameSection();
-                    List<String> lines = this.fontRenderer.listFormattedStringToWidth(
+                    List<String> lines = AbstractWidget.split(
                             ComponentUtil.translatable("celeritas.search_no_results").getFormattedText(), Math.max(1, pane.width() - 12));
                     return new AbstractWidget() {
                         @Override

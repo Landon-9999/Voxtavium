@@ -30,7 +30,7 @@ public final class IconButtonWidget extends FlatButtonWidget {
         this.scrollsWithOptions = scrollsWithOptions;
         GuiScreen screen = Minecraft.getMinecraft().currentScreen;
         int width = screen == null ? 300 : Math.max(1, Math.min(300, screen.width - 16));
-        this.tooltipLines = this.font.listFormattedStringToWidth(tooltip.getFormattedText(), width);
+        this.tooltipLines = split(tooltip.getFormattedText(), width);
         int widest = 0;
         for (String line : this.tooltipLines) widest = Math.max(widest, this.font.getStringWidth(line));
         this.tooltipWidth = widest + 8;
