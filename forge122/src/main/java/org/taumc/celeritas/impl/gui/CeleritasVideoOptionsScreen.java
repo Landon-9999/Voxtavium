@@ -117,23 +117,19 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     }
 
     public void rebuildUI() {
-        boolean wasSearchFocused = this.searchTextField != null && this.searchTextField.isFocused();
         this.searchTextModel.refreshResults();
         this.optionPageScrollBarOffset.set(0);
         this.tabFrameScrollBarOffset.set(0);
         this.initGui();
-        if (wasSearchFocused) {
-            this.setFocusedElement(this.searchTextField);
-        }
     }
 
     @Override
     public void initGui() {
-        boolean firstOpen = this.searchTextField == null;
+        boolean focusSearch = this.searchTextField == null || this.searchTextField.isFocused();
         this.setFocusedElement(null);
         this.capturedElement = null;
         this.frame = this.parentFrameBuilder().build();
-        if (firstOpen) {
+        if (focusSearch) {
             this.setFocusedElement(this.searchTextField);
         }
         this.updateControls();
@@ -560,8 +556,9 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
     @Override
     public void onResize(Minecraft mcIn, int w, int h){
+        this.searchTextModel.refreshResults();
+        this.optionPageScrollBarOffset.set(0);
+        this.tabFrameScrollBarOffset.set(0);
         super.onResize(mcIn, w, h);
-        optionPageScrollBarOffset.set(0);
-        rebuildUI();
     }
 }
