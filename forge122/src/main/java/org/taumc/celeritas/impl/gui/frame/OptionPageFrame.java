@@ -275,22 +275,17 @@ public class OptionPageFrame extends AbstractFrame {
         }
 
         int boxHeight = tooltip.size() * 12 + boxPadding;
-        int boxYLimit = boxY + boxHeight;
-        int boxYCutoff = this.dim.getLimitY();
-        if (boxYLimit > boxYCutoff) {
-            boxY -= boxHeight + dim.height();
-        }
-
-        if (boxY < 0) {
-            boxY = dim.getLimitY();
-        }
         int offset = 0;
+        int boxYCutoff = this.dim.getLimitY();
         if (Minecraft.getMinecraft().currentScreen instanceof CeleritasVideoOptionsScreen screen) {
             offset = screen.getOptionScrollOffset();
-            if (warning != null) {
-                boxY = Math.clamp(boxY - offset, 4, Math.max(4, screen.getOptionTooltipBottom() - boxHeight)) + offset;
-            }
+            boxYCutoff = screen.getOptionTooltipBottom();
         }
+        boxY -= offset;
+        if (boxY + boxHeight > boxYCutoff) {
+            boxY -= boxHeight + dim.height();
+        }
+        boxY = Math.clamp(boxY, 4, Math.max(4, boxYCutoff - boxHeight)) + offset;
 
         GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
         drawContext.disableScissor();
