@@ -207,7 +207,7 @@ public final class ShaderOptionsMenu {
         }
         this.settings.refresh(changedPack);
         this.rebuild();
-        if (this.shadersEnabled && (IrisCommon.getCurrentPack().isEmpty()
+        if (this.shadersEnabled && (IrisCommon.isFallback() || IrisCommon.getCurrentPack().isEmpty()
                 || !Objects.equals(this.selectedPack, IrisCommon.getCurrentPackName()))) {
             this.showStatus("load_failed");
         }
