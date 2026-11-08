@@ -150,6 +150,9 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
 
     @Override
     public void restoreState() {
+        ProgramUniforms.clearActiveUniforms();
+        ProgramSamplers.clearActiveSamplers();
+
         unbindFramebuffer();
         clearRenderingPhase();
 
