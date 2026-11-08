@@ -2,8 +2,12 @@ package org.taumc.celeritas.impl.gui.frame.components;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -12,7 +16,6 @@ import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraft.util.text.ITextComponent;
-import org.taumc.celeritas.api.options.control.Control;
 import org.taumc.celeritas.api.options.control.CyclingControl;
 import org.taumc.celeritas.api.options.structure.Option;
 import org.taumc.celeritas.api.options.structure.OptionPage;
@@ -31,6 +34,9 @@ public class SearchTextFieldModel {
     int lastCursorPosition = this.getCursor();
     Set<Option<?>> selectedOptions;
     final Set<Option<?>> allOptions;
+    private Set<Option<?>> primaryOptions = Set.of();
+    private final Comparator<Option<?>> optionComparator =
+            Comparator.comparingInt(option -> this.primaryOptions.contains(option) ? 0 : 1);
     int innerWidth;
     CeleritasVideoOptionsScreen mainScreen;
 
@@ -75,6 +81,10 @@ public class SearchTextFieldModel {
         return selectedOptions == allOptions ? (o -> true) : selectedOptions::contains;
     }
 
+    public Comparator<Option<?>> getOptionComparator() {
+        return this.isSearching() ? this.optionComparator : null;
+    }
+
     public boolean isSearching() {
         return this.selectedOptions != this.allOptions;
     }
@@ -89,19 +99,43 @@ public class SearchTextFieldModel {
 
     public void refreshResults() {
         this.selectedOptions = this.allOptions;
+        this.primaryOptions = Set.of();
         if (this.editable && !this.text.trim().isEmpty()) {
-            List<Option<?>> fuzzy = StringUtils.fuzzySearch(() -> this.mainScreen.getSearchOptions().iterator(), this.text, (o) -> {
-                String name = o.getName().getUnformattedText();
-                Control patt0$temp = o.getControl();
-                if (patt0$temp instanceof CyclingControl<?> cycler) {
-                    name = name + " " + Arrays.stream(cycler.getNames()).map(ITextComponent::getUnformattedText).collect(Collectors.joining(" "));
+            List<Option<?>> options = this.mainScreen.getSearchOptions().toList();
+            Map<Option<?>, String> names = new HashMap<>();
+            this.primaryOptions = new HashSet<>(StringUtils.fuzzySearch(options, this.text,
+                    option -> names.computeIfAbsent(option, SearchTextFieldModel::searchName)));
+            this.selectedOptions = new HashSet<>(this.primaryOptions);
+            String[] words = this.text.trim().toLowerCase(Locale.ROOT).split("\\s+");
+            for (Option<?> option : options) {
+                if (this.primaryOptions.contains(option)) continue;
+                String description = option.getTooltip().getUnformattedText().toLowerCase(Locale.ROOT);
+                boolean matches = true;
+                for (String word : words) {
+                    if (!containsWordPrefix(names.get(option), word) && !containsWordPrefix(description, word)) {
+                        matches = false;
+                        break;
+                    }
                 }
-
-                return name;
-            });
-            this.selectedOptions = new HashSet(fuzzy);
+                if (matches) this.selectedOptions.add(option);
+            }
         }
+    }
 
+    private static String searchName(Option<?> option) {
+        String name = option.getName().getUnformattedText();
+        if (option.getControl() instanceof CyclingControl<?> cycler) {
+            name += " " + Arrays.stream(cycler.getNames()).map(ITextComponent::getUnformattedText)
+                    .collect(Collectors.joining(" "));
+        }
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean containsWordPrefix(String text, String word) {
+        for (int index = text.indexOf(word); index >= 0; index = text.indexOf(word, index + 1)) {
+            if (index == 0 || !Character.isLetterOrDigit(text.codePointBefore(index))) return true;
+        }
+        return false;
     }
 
     private void onChanged(String newText) {

@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -114,6 +115,10 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     public Stream<Option<?>> getSearchOptions() {
         Stream<Option<?>> options = this.pages.stream().flatMap(page -> page.getOptions().stream());
         return this.shaderMenu == null ? options : Stream.concat(options, this.shaderMenu.searchOptions());
+    }
+
+    public Comparator<Option<?>> getSearchOrder() {
+        return this.searchTextModel.getOptionComparator();
     }
 
     private String favoriteKey(Option<?> option) {

@@ -4,6 +4,7 @@ import com.google.common.collect.UnmodifiableIterator;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -42,6 +43,8 @@ import org.taumc.celeritas.impl.util.PlatformUtil;
 
 public class OptionPageFrame extends AbstractFrame {
     protected final OptionPage page;
+    private final List<OptionGroup> orderedGroups;
+    private final Map<OptionGroup, List<Option<?>>> searchOptions;
     private long lastTime = 0L;
     private ControlElement<?> lastHoveredElement = null;
     private final Consumer<GuiGraphics> tooltipRenderer = this::renderOptionTooltip;
@@ -78,6 +81,21 @@ public class OptionPageFrame extends AbstractFrame {
         super(dim, renderOutline);
         this.page = page;
         this.optionFilter = optionFilter;
+        Comparator<Option<?>> order = Minecraft.getMinecraft().currentScreen instanceof CeleritasVideoOptionsScreen screen
+                ? screen.getSearchOrder() : null;
+        if (order == null) {
+            this.orderedGroups = page.getGroups();
+            this.searchOptions = null;
+        } else {
+            this.searchOptions = new HashMap<>();
+            for (OptionGroup group : page.getGroups()) {
+                this.searchOptions.put(group, group.getOptions().stream().filter(optionFilter).sorted(order).toList());
+            }
+            this.orderedGroups = page.getGroups().stream()
+                    .filter(group -> !this.searchOptions.get(group).isEmpty())
+                    .sorted((left, right) -> order.compare(this.searchOptions.get(left).get(0), this.searchOptions.get(right).get(0)))
+                    .toList();
+        }
         this.setupFrame();
         this.buildFrame();
     }
@@ -148,8 +166,9 @@ public class OptionPageFrame extends AbstractFrame {
         this.controlElements.clear();
 
         int y = 0;
-        for (OptionGroup group : this.page.getGroups()) {
-            int visibleOptionCount = (int) group.getOptions().stream().filter(optionFilter::test).count();
+        for (OptionGroup group : this.orderedGroups) {
+            int visibleOptionCount = this.searchOptions == null
+                    ? (int) group.getOptions().stream().filter(optionFilter::test).count() : this.searchOptions.get(group).size();
             if (visibleOptionCount == 0) continue;
             if (y > 0) y += 4;
             y += this.getGroupHeaderHeight(group) + visibleOptionCount * 18;
@@ -168,11 +187,11 @@ public class OptionPageFrame extends AbstractFrame {
         this.groupAnchors.clear();
 
         int y = 0;
-        for (OptionGroup group : this.page.getGroups()) {
+        for (OptionGroup group : this.orderedGroups) {
             boolean needPadding = false;
             // Add each option's control element
-            for (Option<?> option : group.getOptions()) {
-                if (!optionFilter.test(option)) {
+            for (Option<?> option : this.searchOptions == null ? group.getOptions() : this.searchOptions.get(group)) {
+                if (this.searchOptions == null && !optionFilter.test(option)) {
                     continue;
                 }
                 if (!needPadding) {
