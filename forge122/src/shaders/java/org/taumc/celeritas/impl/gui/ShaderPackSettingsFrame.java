@@ -170,14 +170,14 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
             var queued = IrisCommon.getShaderPackOptionQueue();
             for (String id : profile.options.getBooleanOptions().keySet()) {
                 Option<?> draft = this.options.get(id);
-                String value = draft != null ? Boolean.toString((Boolean) draft.getValue())
+                String value = draft != null && draft.hasChanged() ? Boolean.toString((Boolean) draft.getValue())
                         : queued.getOrDefault(id, Boolean.toString(applied.getBooleanValueOrDefault(id)));
                 changed |= !Objects.equals(this.profileDrafts.put(id, value), value);
             }
             for (var entry : profile.options.getStringOptions().entrySet()) {
                 String id = entry.getKey();
                 Option<?> draft = this.options.get(id);
-                String value = draft != null ? entry.getValue().getOption().getAllowedValues().get((Integer) draft.getValue())
+                String value = draft != null && draft.hasChanged() ? entry.getValue().getOption().getAllowedValues().get((Integer) draft.getValue())
                         : queued.getOrDefault(id, applied.getStringValueOrDefault(id));
                 changed |= !Objects.equals(this.profileDrafts.put(id, value), value);
             }
