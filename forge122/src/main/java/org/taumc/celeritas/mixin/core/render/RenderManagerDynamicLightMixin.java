@@ -1,39 +1,44 @@
 package org.taumc.celeritas.mixin.core.render;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.client.renderer.entity.Render;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.impl.render.entity.EntityDynamicLighting;
 
 @Mixin(RenderManager.class)
 public abstract class RenderManagerDynamicLightMixin {
-    @WrapOperation(method = "renderEntityStatic", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/entity/RenderManager;renderEntity(Lnet/minecraft/entity/Entity;DDDFFZ)V"))
-    private void celeritas$lightEntity(RenderManager renderer, Entity entity, double x, double y, double z,
-            float yaw, float partialTicks, boolean hideDebugBox, Operation<Void> original) {
+    @WrapMethod(method = "renderEntityStatic")
+    private void celeritas$lightEntity(Entity entity, float partialTicks, boolean hideDebugBox, Operation<Void> original) {
+        float previousX = OpenGlHelper.lastBrightnessX;
+        float previousY = OpenGlHelper.lastBrightnessY;
         int previous = EntityDynamicLighting.begin(entity, partialTicks);
+        boolean restoreLightmap = previous > 0 || EntityDynamicLighting.isActive();
         try {
-            EntityDynamicLighting.applyLightmap();
-            original.call(renderer, entity, x, y, z, yaw, partialTicks, hideDebugBox);
+            original.call(entity, partialTicks, hideDebugBox);
         } finally {
             EntityDynamicLighting.end(previous);
+            if (restoreLightmap && (OpenGlHelper.lastBrightnessX != previousX || OpenGlHelper.lastBrightnessY != previousY)) {
+                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, previousX, previousY);
+            }
         }
     }
 
-    @WrapOperation(method = "renderMultipass", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/entity/Render;renderMultipass(Lnet/minecraft/entity/Entity;DDDFF)V"))
-    private void celeritas$lightMultipass(Render<Entity> renderer, Entity entity, double x, double y, double z,
-            float yaw, float partialTicks, Operation<Void> original) {
+    @WrapMethod(method = "renderMultipass")
+    private void celeritas$lightMultipass(Entity entity, float partialTicks, Operation<Void> original) {
+        float previousX = OpenGlHelper.lastBrightnessX;
+        float previousY = OpenGlHelper.lastBrightnessY;
         int previous = EntityDynamicLighting.begin(entity, partialTicks);
+        boolean restoreLightmap = previous > 0 || EntityDynamicLighting.isActive();
         try {
-            EntityDynamicLighting.applyLightmap();
-            original.call(renderer, entity, x, y, z, yaw, partialTicks);
+            original.call(entity, partialTicks);
         } finally {
             EntityDynamicLighting.end(previous);
+            if (restoreLightmap && (OpenGlHelper.lastBrightnessX != previousX || OpenGlHelper.lastBrightnessY != previousY)) {
+                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, previousX, previousY);
+            }
         }
     }
 }
