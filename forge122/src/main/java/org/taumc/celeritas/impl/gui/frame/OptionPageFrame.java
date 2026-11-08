@@ -186,7 +186,8 @@ public class OptionPageFrame extends AbstractFrame {
                     }
                 }
                 Control<?> control = option.getControl();
-                Dim2i dim = new Dim2i(0, y, this.dim.width(), 18).withParentOffset(this.dim);
+                Dim2i dim = this.addOptionButtons(option,
+                        new Dim2i(0, y, this.dim.width(), 18).withParentOffset(this.dim));
                 ControlElement<?> element = control.createElement(dim);
                 this.children.add(element);
 
@@ -198,6 +199,25 @@ public class OptionPageFrame extends AbstractFrame {
         }
 
         super.buildFrame();
+    }
+
+    protected Dim2i addOptionButtons(Option<?> option, Dim2i dim) {
+        if (Minecraft.getMinecraft().currentScreen instanceof CeleritasVideoOptionsScreen screen
+                && screen.canFavoriteOption(option)) {
+            boolean pinned = screen.isOptionFavorite(option);
+            IconButtonWidget star = new IconButtonWidget(
+                    new Dim2i(dim.getLimitX() - 18, dim.y(), 18, dim.height()),
+                    pinned ? MenuIcons.STAR_FILLED : MenuIcons.STAR,
+                    ComponentUtil.translatable("celeritas.options.favorites." + (pinned ? "unpin" : "pin")),
+                    () -> screen.toggleOptionFavorite(option), true);
+            FlatButtonWidget.Style style = FlatButtonWidget.Style.defaults();
+            if (pinned) style.textDefault = 0xFFFFD966;
+            star.setStyle(style);
+            star.setEnabled(!org.taumc.celeritas.CeleritasVintage.options().isReadOnly());
+            this.children.add(star);
+            return dim.withWidth(Math.max(1, dim.width() - 18));
+        }
+        return dim;
     }
 
     public void render(GuiGraphics drawContext, int mouseX, int mouseY, float delta) {
@@ -249,6 +269,7 @@ public class OptionPageFrame extends AbstractFrame {
         int boxPadding = 3;
 
         int boxWidth = dim.width();
+        int contentWidth = Math.max(1, boxWidth - textPadding * 2);
 
         int boxY = dim.getLimitY();
         int boxX = dim.x();
@@ -261,17 +282,17 @@ public class OptionPageFrame extends AbstractFrame {
         boolean hasDescription = !description.getUnformattedText().isBlank();
         if (!hasDescription && warning == null && impact == null) return;
         ArrayList<String> tooltip = new ArrayList<>();
-        if (hasDescription) tooltip.addAll(split(description.getFormattedText(), boxWidth - textPadding * 2));
-        if (warning != null) tooltip.addAll(split(warning.getFormattedText(), boxWidth - textPadding * 2));
+        if (hasDescription) tooltip.addAll(split(description.getFormattedText(), contentWidth));
+        if (warning != null) tooltip.addAll(split(warning.getFormattedText(), contentWidth));
         if (impact != null) {
             ITextComponent impactString = ComponentUtil.translatable("sodium.options.performance_impact_string", impact.getLocalizedName()).setStyle((new Style()).setColor(TextFormatting.GRAY));
-            tooltip.add(impactString.getFormattedText());
+            tooltip.addAll(split(impactString.getFormattedText(), contentWidth));
         }
 
         OptionIdentifier<?> id = option.getId();
         if (OptionIdentifier.isPresent(this.page.getId()) && OptionIdentifier.isPresent(id) && !Objects.equals(normalizeModForTooltip(this.page.getId().getModId()), normalizeModForTooltip(id.getModId()))) {
             ITextComponent addedByModString = ComponentUtil.translatable("celeritas.options.added_by_mod_string", ComponentUtil.literal(PlatformUtil.getModName(id.getModId())).setStyle((new Style()).setColor(TextFormatting.WHITE).setColor(TextFormatting.GRAY)));
-            tooltip.add(addedByModString.getFormattedText());
+            tooltip.addAll(split(addedByModString.getFormattedText(), contentWidth));
         }
 
         int boxHeight = tooltip.size() * 12 + boxPadding;

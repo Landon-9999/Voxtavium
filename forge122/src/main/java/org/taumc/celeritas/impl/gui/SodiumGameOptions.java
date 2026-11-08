@@ -14,6 +14,10 @@ import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.text.ITextComponent;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
@@ -29,9 +33,23 @@ public class SodiumGameOptions {
     public final AdvancedSettings advanced = new AdvancedSettings();
     public final PerformanceSettings performance = new PerformanceSettings();
     public final OverlaySettings overlay = new OverlaySettings();
+    public final List<String> favoriteOptions = new ArrayList<>(List.of(
+            "minecraft:vsync", "minecraft:max_frame_rate", "minecraft:render_distance",
+            "minecraft:fullscreen", "minecraft:gui_scale"));
+    public final Map<String, ShaderFavorite> favoriteShaderOptions = new HashMap<>();
     private boolean readOnly;
     private Path configPath;
     private static final Gson GSON;
+
+    public static final class ShaderFavorite {
+        public final String name;
+        public final String tooltip;
+
+        public ShaderFavorite(String name, String tooltip) {
+            this.name = name;
+            this.tooltip = tooltip;
+        }
+    }
 
     public static SodiumGameOptions defaults() {
         SodiumGameOptions options = new SodiumGameOptions();

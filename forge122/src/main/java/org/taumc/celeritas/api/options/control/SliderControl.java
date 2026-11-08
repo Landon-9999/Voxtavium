@@ -1,7 +1,6 @@
 package org.taumc.celeritas.api.options.control;
 
 import org.apache.commons.lang3.Validate;
-import org.embeddedt.embeddium.impl.util.collections.quadtree.Rect2i;
 import org.taumc.celeritas.api.options.structure.Option;
 import org.taumc.celeritas.impl.gui.compat.GuiGraphics;
 import org.taumc.celeritas.impl.util.Dim2i;
@@ -37,10 +36,14 @@ public class SliderControl implements Control<Integer> {
         return 130;
     }
 
+    static int sliderWidth(int rowWidth, int valueLabelWidth) {
+        return Math.max(2, Math.min(90, rowWidth - valueLabelWidth - 18));
+    }
+
     private static class Button extends ControlElement<Integer> {
         private static final int THUMB_WIDTH = 2;
         private static final int TRACK_HEIGHT = 1;
-        private final Rect2i sliderBounds;
+        private int sliderWidth;
         private final ControlValueFormatter formatter;
         private final int min;
         private final int max;
@@ -58,20 +61,31 @@ public class SliderControl implements Control<Integer> {
             this.interval = interval;
             this.thumbPosition = this.getThumbPositionForValue(option.getValue());
             this.formatter = formatter;
-            this.sliderBounds = new Rect2i(dim.getLimitX() - 96, dim.getCenterY() - 5, 90, 10);
+            this.sliderWidth = SliderControl.sliderWidth(dim.width(),
+                    this.font.getStringWidth(formatter.format(option.getValue()).getFormattedText()));
             this.sliderHeld = false;
         }
 
         public void render(GuiGraphics drawContext, int mouseX, int mouseY, float delta) {
+            boolean active = this.option.isAvailable() && (this.dim.containsCursor(mouseX, mouseY) || this.isFocused());
             int value = this.option.getValue();
-            if (this.option.isAvailable() && (this.dim.containsCursor(mouseX, mouseY) || this.isFocused())) {
+            if (active) {
                 this.thumbPosition = this.getThumbPositionForValue(value);
                 value = this.getIntValue();
             }
             String label = this.formatter.format(value).getFormattedText();
             this.valueLabelWidth = this.font.getStringWidth(label);
+            if (!this.sliderHeld) {
+                this.sliderWidth = SliderControl.sliderWidth(this.dim.width(), this.valueLabelWidth);
+            }
+            int availableLabelWidth = Math.max(0,
+                    this.dim.width() - (active ? this.sliderWidth + 18 : 12));
+            if (this.valueLabelWidth > availableLabelWidth) {
+                label = this.font.trimStringToWidth(label, availableLabelWidth);
+                this.valueLabelWidth = this.font.getStringWidth(label);
+            }
             super.render(drawContext, mouseX, mouseY, delta);
-            if (!this.option.isAvailable() || !this.hovered && !this.isFocused()) {
+            if (!active) {
                 this.renderStandaloneValue(drawContext, label);
             } else {
                 this.renderSlider(drawContext, label);
@@ -80,26 +94,23 @@ public class SliderControl implements Control<Integer> {
         }
 
         private void renderStandaloneValue(GuiGraphics drawContext, String label) {
-            int sliderX = this.sliderBounds.x();
-            int sliderY = this.sliderBounds.y();
-            int sliderWidth = this.sliderBounds.width();
-            int sliderHeight = this.sliderBounds.height();
-            this.drawString(drawContext, label, sliderX + sliderWidth - this.valueLabelWidth, sliderY + sliderHeight / 2 - 4, -1);
+            this.drawString(drawContext, label, this.dim.getLimitX() - this.valueLabelWidth - 6,
+                    this.dim.getCenterY() - 4, -1);
         }
 
         /* Voxtavium additions: LGPL-3.0-only. */
         @Override
         protected int getControlWidth() {
             return this.option.isAvailable() && (this.hovered || this.isFocused())
-                    ? this.dim.getLimitX() - this.sliderBounds.x() + this.valueLabelWidth + 6
+                    ? this.sliderWidth + this.valueLabelWidth + 12
                     : this.valueLabelWidth + 6;
         }
 
         private void renderSlider(GuiGraphics drawContext, String label) {
-            int sliderX = this.sliderBounds.x();
-            int sliderY = this.sliderBounds.y();
-            int sliderWidth = this.sliderBounds.width();
-            int sliderHeight = this.sliderBounds.height();
+            int sliderX = this.dim.getLimitX() - this.sliderWidth - 6;
+            int sliderY = this.dim.getCenterY() - 5;
+            int sliderWidth = this.sliderWidth;
+            int sliderHeight = 10;
             double thumbOffset = Math.clamp((double)(this.getIntValue() - this.min) / (double)this.range * (double)sliderWidth, 0.0F, sliderWidth);
             int thumbX = (int)((double)sliderX + thumbOffset - (double)2.0F);
             int trackY = (int)((double)((float)sliderY + (float)sliderHeight / 2.0F) - (double)0.5F);
@@ -124,7 +135,10 @@ public class SliderControl implements Control<Integer> {
         public boolean mouseClicked(double mouseX, double mouseY, int button) {
             this.sliderHeld = false;
             if (this.option.isAvailable() && button == 0 && this.dim.containsCursor(mouseX, mouseY)) {
-                if (this.sliderBounds.contains((int)mouseX, (int)mouseY)) {
+                int sliderX = this.dim.getLimitX() - this.sliderWidth - 6;
+                int sliderY = this.dim.getCenterY() - 5;
+                if (mouseX >= sliderX && mouseX < sliderX + this.sliderWidth
+                        && mouseY >= sliderY && mouseY < sliderY + 10) {
                     this.setValueFromMouse(mouseX);
                     this.sliderHeld = true;
                 }
@@ -135,7 +149,7 @@ public class SliderControl implements Control<Integer> {
         }
 
         private void setValueFromMouse(double d) {
-            this.setValue((d - (double)this.sliderBounds.x()) / (double)(this.sliderBounds.width() - 1));
+            this.setValue((d - (this.dim.getLimitX() - this.sliderWidth - 6)) / (this.sliderWidth - 1));
         }
 
         public void setValue(double d) {

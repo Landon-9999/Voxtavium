@@ -1,10 +1,13 @@
 package org.taumc.celeritas.impl.gui;
 
+import com.google.common.collect.ImmutableList;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -37,6 +40,7 @@ import org.taumc.celeritas.impl.gui.frame.BasicFrame;
 import org.taumc.celeritas.impl.gui.frame.AddonCatalogFrame;
 import org.taumc.celeritas.impl.gui.frame.OptionPageFrame;
 import org.taumc.celeritas.impl.gui.frame.ScrollableFrame;
+import org.taumc.celeritas.impl.gui.frame.QuickAccessFrame;
 import org.taumc.celeritas.impl.gui.frame.components.SearchTextFieldComponent;
 import org.taumc.celeritas.impl.gui.frame.components.SearchTextFieldModel;
 import org.taumc.celeritas.impl.gui.frame.tab.Tab;
@@ -47,10 +51,12 @@ import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.util.Dim2i;
 
 public class CeleritasVideoOptionsScreen extends GuiScreen {
-    private static final AtomicReference<OptionIdentifier<Void>> tabFrameSelectedTab = new AtomicReference<>();
+    private static final OptionIdentifier<Void> QUICK_ACCESS = OptionIdentifier.create("celeritas", "quick_access");
+    private final AtomicReference<OptionIdentifier<Void>> tabFrameSelectedTab = new AtomicReference<>(QUICK_ACCESS);
     private final AtomicReference<Integer> tabFrameScrollBarOffset = new AtomicReference<>(0);
     private final AtomicReference<Integer> optionPageScrollBarOffset = new AtomicReference<>(0);
     private final Map<OptionIdentifier<Void>, Integer> pageScrollOffsets = new HashMap<>();
+    private final Map<Option<?>, String> favoriteKeys = new IdentityHashMap<>();
 
     public final GuiScreen prevScreen;
     private final List<OptionPage> pages = new ArrayList<>();
@@ -91,6 +97,16 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         this.addonPages = this.pages.stream().filter(page -> !this.rootPages.contains(page))
                 .filter(page -> this.shaderMenu == null || page != this.shaderMenu.globals()).toList();
         this.addonEntries = AddonCatalog.entries(this.addonPages);
+        for (OptionPage page : this.pages) {
+            for (int groupIndex = 0; groupIndex < page.getGroups().size(); groupIndex++) {
+                OptionGroup group = page.getGroups().get(groupIndex);
+                for (int optionIndex = 0; optionIndex < group.getOptions().size(); optionIndex++) {
+                    Option<?> option = group.getOptions().get(optionIndex);
+                    this.favoriteKeys.putIfAbsent(option, OptionIdentifier.isPresent(option.getId())
+                            ? option.getId().toString() : page.getId() + "/" + groupIndex + "/" + optionIndex);
+                }
+            }
+        }
 
         this.searchTextModel = new SearchTextFieldModel(this.pages, this);
     }
@@ -98,6 +114,92 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     public Stream<Option<?>> getSearchOptions() {
         Stream<Option<?>> options = this.pages.stream().flatMap(page -> page.getOptions().stream());
         return this.shaderMenu == null ? options : Stream.concat(options, this.shaderMenu.searchOptions());
+    }
+
+    private String favoriteKey(Option<?> option) {
+        return this.favoriteKeys.computeIfAbsent(option, value -> value.getId().toString());
+    }
+
+    public boolean isOptionFavorite(Option<?> option) {
+        return CeleritasVintage.options().favoriteOptions.contains(this.favoriteKey(option));
+    }
+
+    public boolean canFavoriteOption(Option<?> option) {
+        return this.shaderMenu == null || this.shaderMenu.canFavorite(option);
+    }
+
+    public void toggleOptionFavorite(Option<?> option) {
+        SodiumGameOptions config = CeleritasVintage.options();
+        if (config.isReadOnly() || !this.canFavoriteOption(option)) return;
+        String key = this.favoriteKey(option);
+        int index = config.favoriteOptions.indexOf(key);
+        SodiumGameOptions.ShaderFavorite previous = config.favoriteShaderOptions.get(key);
+        SodiumGameOptions.ShaderFavorite snapshot = index < 0 && this.shaderMenu != null
+                ? this.shaderMenu.favoriteSnapshot(option) : null;
+        if (index >= 0) config.favoriteOptions.remove(index);
+        else config.favoriteOptions.add(key);
+        if (index >= 0) config.favoriteShaderOptions.remove(key);
+        else if (snapshot != null) config.favoriteShaderOptions.put(key, snapshot);
+        try {
+            SodiumGameOptions.writeToDisk(config);
+        } catch (IOException e) {
+            if (index >= 0) config.favoriteOptions.add(index, key);
+            else config.favoriteOptions.remove(key);
+            if (previous == null) config.favoriteShaderOptions.remove(key);
+            else config.favoriteShaderOptions.put(key, previous);
+            throw new RuntimeException("Couldn't save Quick Access favorites", e);
+        }
+        this.initGui();
+    }
+
+    public void moveOptionFavorite(Option<?> option, Option<?> neighbor) {
+        SodiumGameOptions config = CeleritasVintage.options();
+        if (config.isReadOnly()) return;
+        int from = config.favoriteOptions.indexOf(this.favoriteKey(option));
+        int to = config.favoriteOptions.indexOf(this.favoriteKey(neighbor));
+        if (from < 0 || to < 0 || from == to) return;
+        Collections.swap(config.favoriteOptions, from, to);
+        try {
+            SodiumGameOptions.writeToDisk(config);
+        } catch (IOException e) {
+            Collections.swap(config.favoriteOptions, from, to);
+            throw new RuntimeException("Couldn't save Quick Access order", e);
+        }
+        this.initGui();
+    }
+
+    public void openShaderPackSettings() {
+        this.tabFrameSelectedTab.set(OptionIdentifier.create("celeritas", "shader_pack_settings"));
+        this.clearSearch();
+    }
+
+    private Tab<ScrollableFrame> quickAccessTab() {
+        SodiumGameOptions config = CeleritasVintage.options();
+        Map<String, Option<?>> available = new HashMap<>();
+        this.pages.stream().flatMap(page -> page.getOptions().stream())
+                .forEach(option -> available.putIfAbsent(this.favoriteKey(option), option));
+        if (this.shaderMenu != null) {
+            this.shaderMenu.quickAccessOptions().forEach((key, option) -> {
+                this.favoriteKeys.put(option, key);
+                available.put(key, option);
+            });
+        }
+        OptionGroup.Builder group = OptionGroup.createBuilder();
+        boolean hasFavorites = false;
+        for (String key : config.favoriteOptions) {
+            Option<?> option = available.get(key);
+            if (option != null) {
+                group.add(option);
+                hasFavorites = true;
+            }
+        }
+        OptionPage page = new OptionPage(QUICK_ACCESS, ComponentUtil.translatable("celeritas.options.pages.quick_access"),
+                hasFavorites ? ImmutableList.of(group.build()) : ImmutableList.of());
+        return new Tab.Builder<ScrollableFrame>().setId(QUICK_ACCESS).setTitle(page.getName())
+                .setFrameFunction(dim -> ScrollableFrame.createBuilder().setDimension(dim)
+                        .setFrame(new QuickAccessFrame(dim, page))
+                        .setScrollBarGap(MenuHeaderLayout.PANE_GAP)
+                        .setVerticalScrollBarOffset(this.optionPageScrollBarOffset).build()).build();
     }
 
     public ITextComponent getOptionWarning(Option<?> option) {
@@ -200,6 +302,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
                 .setLinkHandler(this::openExternalLink)
                 .addTabs(tabs -> {
                     var filter = this.searchTextModel.getOptionPredicate();
+                    if (!this.searchTextModel.isSearching()) tabs.put("celeritas", this.quickAccessTab());
                     this.rootPages.stream().limit(3).filter(this.pages::contains).filter(this::canShowPage)
                             .forEach(page -> tabs.put("celeritas", Tab.createBuilder().from(page, filter, this.optionPageScrollBarOffset)));
                     if (this.shaderMenu != null) {
@@ -414,8 +517,9 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     }
 
     public static CeleritasVideoOptionsScreen shaders(GuiScreen parent) {
-        tabFrameSelectedTab.set(OptionIdentifier.create("celeritas", "shader_pack_selection"));
-        return new CeleritasVideoOptionsScreen(parent);
+        CeleritasVideoOptionsScreen screen = new CeleritasVideoOptionsScreen(parent);
+        screen.tabFrameSelectedTab.set(OptionIdentifier.create("celeritas", "shader_pack_selection"));
+        return screen;
     }
 
     @Override

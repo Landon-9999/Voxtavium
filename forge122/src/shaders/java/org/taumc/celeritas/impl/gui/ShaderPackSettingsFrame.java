@@ -127,6 +127,7 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         Option<?> option(OptionMenuElement element, ShaderOptionsMenu menu) {
             if (element instanceof OptionMenuBooleanOptionElement bool) {
                 return this.options.computeIfAbsent(bool.optionId, id -> OptionImpl.createBuilder(boolean.class, this.packStorage())
+                        .setId(this.optionId(menu, "boolean/" + id, boolean.class))
                         .setName(ComponentUtil.literal(this.translate("option." + id, id)))
                         .setTooltip(ComponentUtil.literal(this.translate("option." + id + ".comment", bool.option.getComment().orElse(""))))
                         .setControl(TickBoxControl::new)
@@ -139,6 +140,7 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
                 List<String> values = string.option.getAllowedValues();
                 if (values.isEmpty()) return null;
                 return this.options.computeIfAbsent(string.optionId, id -> OptionImpl.createBuilder(int.class, this.packStorage())
+                        .setId(this.optionId(menu, "string/" + id, int.class))
                         .setName(ComponentUtil.literal(this.translate("option." + id, id)))
                         .setTooltip(ComponentUtil.literal(this.translate("option." + id + ".comment", string.option.getComment().orElse(""))))
                         .setControl(option -> string.slider && values.size() > 1
@@ -149,10 +151,11 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
                                         string.getAppliedOptionValues().getStringValueOrDefault(id)))))
                         .build());
             } else if (element instanceof OptionMenuLinkElement link) {
-                return this.actionOption(this.translate("screen." + link.targetScreenId, link.targetScreenId), ">",
+                return this.actionOption("screen/" + link.targetScreenId, menu,
+                        this.translate("screen." + link.targetScreenId, link.targetScreenId), ">",
                         () -> menu.openSettingsScreen(link.targetScreenId));
             } else if (element instanceof OptionMenuProfileElement profile) {
-                return this.actionOption(ShaderOptionsMenu.text("profile_label").getUnformattedText(),
+                return this.actionOption("profile", menu, ShaderOptionsMenu.text("profile_label").getUnformattedText(),
                         () -> this.profileLabel(profile), () -> {
                     menu.stageOptionEdits();
                     Profile next = profile.profiles.scan(profile.options, profile.getPendingOptionValues()).next;
@@ -192,13 +195,18 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
 
         private OptionStorage<ShaderPack> packStorage() { return () -> this.pack; }
 
-        private Option<Integer> actionOption(String name, String value, Runnable action) {
-            ITextComponent label = ComponentUtil.literal(value);
-            return this.actionOption(name, () -> label, action);
+        private <T> OptionIdentifier<T> optionId(ShaderOptionsMenu menu, String key, Class<T> type) {
+            return OptionIdentifier.create("shaderpack", menu.selectedPack() + "/" + key, type);
         }
 
-        private Option<Integer> actionOption(String name, Supplier<ITextComponent> value, Runnable action) {
-            return OptionImpl.createBuilder(int.class, this.packStorage()).setName(ComponentUtil.literal(name))
+        private Option<Integer> actionOption(String key, ShaderOptionsMenu menu, String name, String value, Runnable action) {
+            ITextComponent label = ComponentUtil.literal(value);
+            return this.actionOption(key, menu, name, () -> label, action);
+        }
+
+        private Option<Integer> actionOption(String key, ShaderOptionsMenu menu, String name, Supplier<ITextComponent> value, Runnable action) {
+            return OptionImpl.createBuilder(int.class, this.packStorage()).setId(this.optionId(menu, key, int.class))
+                    .setName(ComponentUtil.literal(name))
                     .setTooltip(ComponentUtil.empty())
                     .setBinding((pack, ignored) -> { }, pack -> 0)
                     .setControl(option -> new ValueCycleControl(option, value, action)).build();
@@ -315,6 +323,23 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
     }
 
 
+    static Option<Integer> unavailableFavorite(String key, SodiumGameOptions.ShaderFavorite snapshot) {
+        ITextComponent tooltip = ComponentUtil.translatable("celeritas.options.favorites.shader_unavailable.tooltip");
+        if (!snapshot.tooltip.isEmpty()) tooltip.appendText("\n\n" + snapshot.tooltip);
+        OptionStorage<SodiumGameOptions.ShaderFavorite> storage = () -> snapshot;
+        return OptionImpl.createBuilder(int.class, storage)
+                .setId(OptionIdentifier.create("celeritas", "unavailable/" + key, int.class))
+                .setName(ComponentUtil.literal(snapshot.name))
+                .setTooltip(tooltip)
+                .setEnabled(false)
+                .setBinding((data, value) -> {
+                    throw new IllegalStateException("Unavailable shader favorites cannot be edited");
+                }, data -> 0)
+                .setControl(option -> new ValueCycleControl(option,
+                        List.of(ComponentUtil.translatable("celeritas.options.favorites.shader_unavailable"))))
+                .build();
+    }
+
     private static final class ValueCycleControl implements Control<Integer> {
         private final Option<Integer> option;
         private final List<ITextComponent> values;
@@ -341,7 +366,8 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
                     String shown = this.font.trimStringToWidth(getValueLabel().getFormattedText(), Math.max(0, this.dim.width() / 2));
                     this.valueWidth = this.font.getStringWidth(shown);
                     super.render(graphics, mouseX, mouseY, delta);
-                    this.drawString(graphics, shown, this.dim.getLimitX() - this.valueWidth - 6, this.dim.getCenterY() - 4, 0xFFFFFF);
+                    this.drawString(graphics, shown, this.dim.getLimitX() - this.valueWidth - 6, this.dim.getCenterY() - 4,
+                            this.option.isAvailable() ? 0xFFFFFFFF : 0xFFAAAAAA);
                 }
                 @Override
                 protected int getControlWidth() {
@@ -362,7 +388,10 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
                 }
                 @Override
                 public boolean keyPressed(int key) {
-                    if (this.isFocused() && this.keySelected(key)) { this.activate(GuiScreen.isShiftKeyDown()); return true; }
+                    if (this.option.isAvailable() && this.isFocused() && this.keySelected(key)) {
+                        this.activate(GuiScreen.isShiftKeyDown());
+                        return true;
+                    }
                     return false;
                 }
             };

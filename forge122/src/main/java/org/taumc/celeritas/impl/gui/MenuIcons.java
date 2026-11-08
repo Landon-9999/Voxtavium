@@ -32,7 +32,11 @@ public enum MenuIcons {
     WINDOW,
     DOWNLOAD,
     GLOBE,
-    CLOUD;
+    CLOUD,
+    STAR,
+    STAR_FILLED,
+    ARROW_UP,
+    ARROW_DOWN;
 
     public static final int SIZE = 12;
     private static final int COLUMNS = 8;
@@ -46,6 +50,7 @@ public enum MenuIcons {
         if (id.getModId().equals("zume")) return ZOOM;
         if (!id.getModId().equals("celeritas")) return PACKAGE;
         return switch (id.getPath()) {
+            case "quick_access" -> STAR_FILLED;
             case "general" -> MONITOR;
             case "quality" -> IMAGE;
             case "performance" -> SPEED_FAST;

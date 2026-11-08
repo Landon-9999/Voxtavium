@@ -8,6 +8,7 @@ import net.irisshaders.iris.IrisVintage;
 import net.irisshaders.iris.config.IrisConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.text.ITextComponent;
+import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.taumc.celeritas.api.options.OptionIdentifier;
 import org.taumc.celeritas.api.options.structure.*;
@@ -17,6 +18,8 @@ import org.taumc.celeritas.impl.util.Dim2i;
 import org.taumc.celeritas.impl.util.ComponentUtil;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -37,6 +40,7 @@ public final class ShaderOptionsMenu {
     private final AtomicReference<Integer> packScrollOffset = new AtomicReference<>(0);
     private final ShaderPackSettingsFrame.State settings = new ShaderPackSettingsFrame.State();
     private final OptionPage globals;
+    private final Map<String, Option<?>> unavailableFavorites = new HashMap<>();
     private String selectedPack;
     private boolean shadersEnabled;
     private boolean retryRequested;
@@ -78,11 +82,72 @@ public final class ShaderOptionsMenu {
         return this.hasPackSettings() ? this.settings.searchPage(this).getOptions().stream() : Stream.empty();
     }
 
+    public boolean canFavorite(Option<?> option) {
+        return !option.getId().getModId().equals("shaderpack")
+                || isFavoriteForPack(option.getId().toString(), this.selectedPack);
+    }
+
+    static boolean isFavoriteForPack(String key, String pack) {
+        if (pack == null) return false;
+        String prefix = "shaderpack:" + pack + "/";
+        if (!key.startsWith(prefix)) return false;
+        String path = key.substring(prefix.length());
+        return path.startsWith("boolean/") || path.startsWith("string/") || path.equals("profile");
+    }
+
+    public SodiumGameOptions.ShaderFavorite favoriteSnapshot(Option<?> option) {
+        return option.getId().getModId().equals("shaderpack") && this.canFavorite(option)
+                ? new SodiumGameOptions.ShaderFavorite(option.getName().getUnformattedText(),
+                        option.getTooltip().getFormattedText()) : null;
+    }
+
+    public Map<String, Option<?>> quickAccessOptions() {
+        SodiumGameOptions config = CeleritasVintage.options();
+        if (config.favoriteOptions.stream().noneMatch(key -> isFavoriteForPack(key, this.selectedPack))) return Map.of();
+        Map<String, Option<?>> favorites = new HashMap<>();
+        boolean metadataChanged = false;
+        if (this.hasPackSettings()) {
+            for (Option<?> option : this.settings.searchPage(this).getOptions()) {
+                String key = option.getId().toString();
+                if (!isFavoriteForPack(key, this.selectedPack) || !config.favoriteOptions.contains(key)) continue;
+                if (!IrisCommon.isFallback()) favorites.put(key, option);
+                SodiumGameOptions.ShaderFavorite snapshot = this.favoriteSnapshot(option);
+                SodiumGameOptions.ShaderFavorite previous = config.favoriteShaderOptions.get(key);
+                if (previous == null || !previous.name.equals(snapshot.name) || !previous.tooltip.equals(snapshot.tooltip)) {
+                    config.favoriteShaderOptions.put(key, snapshot);
+                    this.unavailableFavorites.remove(key);
+                    metadataChanged = true;
+                }
+            }
+        }
+        if (metadataChanged && !config.isReadOnly()) {
+            try {
+                SodiumGameOptions.writeToDisk(config);
+            } catch (IOException e) {
+                throw new RuntimeException("Couldn't save shader favorite descriptions", e);
+            }
+        }
+        for (String key : config.favoriteOptions) {
+            if (favorites.containsKey(key) || !isFavoriteForPack(key, this.selectedPack)) continue;
+            favorites.put(key, this.unavailableFavorites.computeIfAbsent(key, id -> {
+                SodiumGameOptions.ShaderFavorite snapshot = config.favoriteShaderOptions.get(id);
+                if (snapshot == null) {
+                    String path = id.substring(("shaderpack:" + this.selectedPack + "/").length());
+                    String name = path.equals("profile") ? text("profile_label").getUnformattedText()
+                            : path.substring(path.indexOf('/') + 1);
+                    snapshot = new SodiumGameOptions.ShaderFavorite(name, "");
+                }
+                return ShaderPackSettingsFrame.unavailableFavorite(id, snapshot);
+            }));
+        }
+        return favorites;
+    }
+
     public void openSettingsScreen(String screenId) {
         if (!this.hasPackSettings() || !this.settings.pack.getMenuContainer().subScreens.containsKey(screenId)) return;
         this.settings.history.add(this.settings.screenId);
         this.settings.screenId = screenId;
-        this.owner.clearSearch();
+        this.owner.openShaderPackSettings();
     }
     public void openSearchRoute(List<String> screens) {
         if (!this.hasPackSettings() || screens.isEmpty()) return;
@@ -91,7 +156,7 @@ public final class ShaderOptionsMenu {
         this.settings.history.clear();
         for (int i = 0; i < screens.size() - 1; i++) this.settings.history.add(screens.get(i));
         this.settings.screenId = target;
-        this.owner.clearSearch();
+        this.owner.openShaderPackSettings();
     }
 
 

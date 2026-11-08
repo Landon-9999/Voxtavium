@@ -1,6 +1,14 @@
 #PARSE_ESCAPES
 celeritas.search_bar_empty=Search options...
 celeritas.options.added_by_mod_string=Added by mod: %s
+celeritas.options.pages.quick_access=Quick Access
+celeritas.options.favorites.pin=Pin to Quick Access
+celeritas.options.favorites.unpin=Unpin from Quick Access
+celeritas.options.favorites.move_up=Move up
+celeritas.options.favorites.move_down=Move down
+celeritas.options.favorites.shader_unavailable=Unavailable
+celeritas.options.favorites.shader_unavailable.tooltip=This option is unavailable until the selected shader pack is loaded and enabled.
+celeritas.options.favorites.empty=No pinned options. Click the star beside an option on any settings page to add it here.
 celeritas.options.pages.display=Display
 celeritas.options.pages.appearance=Appearance
 celeritas.options.pages.advanced=Advanced
