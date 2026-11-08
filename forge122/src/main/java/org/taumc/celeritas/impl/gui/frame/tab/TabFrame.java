@@ -32,7 +32,7 @@ import org.taumc.celeritas.impl.util.Dim2i;
 public class TabFrame extends AbstractFrame {
     private record Category(ITextComponent title, MenuIcons icon, List<Tab<?>> tabs, boolean overview) {
         Tab<?> firstAvailable() {
-            for (Tab<?> tab : this.tabs) if (tab.isAvailable()) return tab;
+            for (Tab<?> tab : this.tabs) if (tab.isSelectable()) return tab;
             return null;
         }
     }
@@ -176,7 +176,7 @@ public class TabFrame extends AbstractFrame {
     }
 
     public void setTab(Tab<?> tab) {
-        if (!tab.isAvailable()) return;
+        if (!tab.isSelectable()) return;
         if (this.selectedTab != null) this.scrollOffsets.put(this.selectedTab.id(), this.contentOffset.get());
         this.contentOffset.set(this.scrollOffsets.getOrDefault(tab.id(), 0));
         this.selectedTab = tab;
@@ -287,7 +287,8 @@ public class TabFrame extends AbstractFrame {
                 for (OptionPageFrame.GroupAnchor anchor : this.groupAnchors()) {
                     SidebarRow row = this.sidebarRow(OptionGroupNames.title(anchor.group()), MenuIcons.forGroup(anchor.group()),
                             14, false, false, () -> this.jumpToGroup(anchor),
-                            () -> this.highlightedGroup == anchor.group(), () -> true, () -> null, width);
+                            () -> this.highlightedGroup == anchor.group(), this.selectedTab::isSelectable,
+                            this.selectedTab.unavailableReason(), width);
                     if (row.selected().get()) {
                         selectedY = height;
                         selectedHeight = row.label().height();
@@ -300,7 +301,7 @@ public class TabFrame extends AbstractFrame {
                     Tab<?> tab = category.tabs().get(i);
                     SidebarRow row = this.sidebarRow(tab.title(), MenuIcons.forPage(tab.id()), 14, false, false, () -> {
                         if (tab.onSelectFunction().get()) this.setTab(tab);
-                    }, () -> this.selectedTab == tab, tab::isAvailable, tab.unavailableReason(), width);
+                    }, () -> this.selectedTab == tab, tab::isSelectable, tab.unavailableReason(), width);
                     if (row.selected().get()) {
                         selectedY = height;
                         selectedHeight = row.label().height();
@@ -325,6 +326,11 @@ public class TabFrame extends AbstractFrame {
             super(dim, row.title(), row.action());
             this.row = row;
             this.setLeftAligned(true);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            return this.row.available().get() && super.mouseClicked(mouseX, mouseY, button);
         }
 
         @Override

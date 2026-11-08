@@ -13,6 +13,7 @@ import org.taumc.celeritas.impl.gui.compat.Element;
 import org.taumc.celeritas.impl.util.FormattedTextWrapping;
 
 public abstract class AbstractWidget implements Renderable, Element {
+    protected static final int CHECKBOX_SIZE = 10;
     private static final IntUnaryOperator GLYPH_WIDTH = character -> {
         FontRenderer font = Minecraft.getMinecraft().fontRenderer;
         if (Character.isSupplementaryCodePoint(character)) {
@@ -85,5 +86,12 @@ public abstract class AbstractWidget implements Renderable, Element {
         drawContext.fill(x1, y2 - 1, x2, y2, color);
         drawContext.fill(x1, y1, x1 + 1, y2, color);
         drawContext.fill(x2 - 1, y1, x2, y2, color);
+    }
+
+    protected void drawCheckbox(GuiGraphics graphics, int x, int y, boolean checked, int color) {
+        if (checked) {
+            this.drawRect(graphics, x + 2, y + 2, x + CHECKBOX_SIZE - 2, y + CHECKBOX_SIZE - 2, color);
+        }
+        this.drawBorder(graphics, x, y, x + CHECKBOX_SIZE, y + CHECKBOX_SIZE, color);
     }
 }

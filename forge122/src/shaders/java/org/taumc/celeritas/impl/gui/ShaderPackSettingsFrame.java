@@ -2,8 +2,6 @@
 package org.taumc.celeritas.impl.gui;
 
 import com.google.common.collect.ImmutableList;
-import net.irisshaders.iris.IrisCommon;
-import net.irisshaders.iris.shaderpack.ShaderPack;
 import net.irisshaders.iris.shaderpack.option.Profile;
 import net.irisshaders.iris.shaderpack.option.menu.*;
 import net.irisshaders.iris.shaderpack.option.values.MutableOptionValues;
@@ -25,6 +23,7 @@ import org.taumc.celeritas.impl.util.Dim2i;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,14 +38,23 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
     private record SearchRoute(List<String> screens, String title) { }
 
     static final class State {
+        final String name;
         final Map<String, Option<?>> options = new LinkedHashMap<>();
         final List<String> history = new ArrayList<>();
         String screenId = "";
-        ShaderPack pack;
+        final ShaderPackSettingsData pack;
         private OptionPage searchPage;
         final Map<OptionGroup, SearchRoute> searchRoutes = new LinkedHashMap<>();
         private final Map<String, String> profileDrafts = new LinkedHashMap<>();
         private ITextComponent profileLabel;
+        private final Map<String, String> savedValues;
+        final Map<String, String> changes = new LinkedHashMap<>();
+
+        State(String name, ShaderPackSettingsData pack) {
+            this.name = name;
+            this.pack = pack;
+            this.savedValues = pack.values();
+        }
 
         private void invalidateSearch() {
             this.searchPage = null;
@@ -56,27 +64,56 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         }
 
 
-        void clear() {
-            this.options.clear(); this.history.clear(); this.screenId = ""; this.pack = null; this.invalidateSearch();
+        String value(String id) {
+            return this.changes.getOrDefault(id, this.savedValues.get(id));
         }
 
-        void refresh(boolean changedPack) {
+        void setDraft(String id, String value) {
+            if (Objects.equals(value, this.savedValues.get(id))) this.changes.remove(id);
+            else this.changes.put(id, value);
+        }
+
+        boolean hasChanges() {
+            if (!this.changes.isEmpty()) return true;
+            for (Option<?> option : this.options.values()) {
+                if (option.hasChanged()) return true;
+            }
+            return false;
+        }
+
+        void stageOptionEdits() {
+            this.options.values().forEach(Option::applyChanges);
+        }
+
+        void commitSavedChanges() {
+            this.savedValues.putAll(this.changes);
+            this.changes.clear();
+        }
+
+        void undo() {
+            this.changes.clear();
             this.options.clear();
             this.invalidateSearch();
-            this.pack = IrisCommon.getCurrentPack().orElse(null);
-            if (changedPack) { this.history.clear(); this.screenId = ""; }
         }
 
-        void syncPack() {
-            ShaderPack loaded = IrisCommon.getCurrentPack().orElse(null);
-            if (this.pack != loaded) { this.clear(); this.pack = loaded; }
+        void resetOptions() {
+            this.undo();
+            this.pack.options().getOptionSet().getBooleanOptions().forEach((id, option) ->
+                    this.setDraft(id, Boolean.toString(option.getOption().getDefaultValue())));
+            this.pack.options().getOptionSet().getStringOptions().forEach((id, option) ->
+                    this.setDraft(id, option.getOption().getDefaultValue()));
+        }
+
+        Map<String, String> pendingValues() {
+            Map<String, String> values = new HashMap<>(this.savedValues);
+            values.putAll(this.changes);
+            return values;
         }
 
         OptionPage searchPage(ShaderOptionsMenu menu) {
-            this.syncPack();
             if (this.searchPage == null) {
                 this.searchRoutes.clear();
-                OptionMenuContainer container = this.pack.getMenuContainer();
+                OptionMenuContainer container = this.pack.menu();
                 ArrayDeque<SearchRoute> pending = new ArrayDeque<>();
                 pending.add(new SearchRoute(List.of(""), ShaderOptionsMenu.text("settings").getUnformattedText()));
                 Set<String> visited = new HashSet<>();
@@ -127,39 +164,37 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         Option<?> option(OptionMenuElement element, ShaderOptionsMenu menu) {
             if (element instanceof OptionMenuBooleanOptionElement bool) {
                 return this.options.computeIfAbsent(bool.optionId, id -> OptionImpl.createBuilder(boolean.class, this.packStorage())
-                        .setId(this.optionId(menu, "boolean/" + id, boolean.class))
+                        .setId(this.optionId("boolean/" + id, boolean.class))
                         .setName(ComponentUtil.literal(this.translate("option." + id, id)))
                         .setTooltip(ComponentUtil.literal(this.translate("option." + id + ".comment", bool.option.getComment().orElse(""))))
                         .setControl(TickBoxControl::new)
-                        .setBinding((pack, value) -> IrisCommon.getShaderPackOptionQueue().put(id, Boolean.toString(value)),
-                                pack -> IrisCommon.getShaderPackOptionQueue().containsKey(id)
-                                        ? Boolean.parseBoolean(IrisCommon.getShaderPackOptionQueue().get(id))
-                                        : bool.getAppliedOptionValues().getBooleanValueOrDefault(id))
+                        .setBinding((state, value) -> state.setDraft(id, Boolean.toString(value)),
+                                state -> Boolean.parseBoolean(state.value(id)))
                         .build());
             } else if (element instanceof OptionMenuStringOptionElement string) {
                 List<String> values = string.option.getAllowedValues();
                 if (values.isEmpty()) return null;
                 return this.options.computeIfAbsent(string.optionId, id -> OptionImpl.createBuilder(int.class, this.packStorage())
-                        .setId(this.optionId(menu, "string/" + id, int.class))
+                        .setId(this.optionId("string/" + id, int.class))
                         .setName(ComponentUtil.literal(this.translate("option." + id, id)))
                         .setTooltip(ComponentUtil.literal(this.translate("option." + id + ".comment", string.option.getComment().orElse(""))))
                         .setControl(option -> string.slider && values.size() > 1
                                 ? new SliderControl(option, 0, values.size() - 1, 1, index -> this.valueLabel(id, values.get(index)))
                                 : new ValueCycleControl(option, values.stream().map(value -> this.valueLabel(id, value)).toList()))
-                        .setBinding((pack, value) -> IrisCommon.getShaderPackOptionQueue().put(id, values.get(value)),
-                                pack -> Math.max(0, values.indexOf(IrisCommon.getShaderPackOptionQueue().getOrDefault(id,
-                                        string.getAppliedOptionValues().getStringValueOrDefault(id)))))
+                        .setBinding((state, value) -> state.setDraft(id, values.get(value)),
+                                state -> Math.max(0, values.indexOf(state.value(id))))
                         .build());
             } else if (element instanceof OptionMenuLinkElement link) {
-                return this.actionOption("screen/" + link.targetScreenId, menu,
+                return this.actionOption("screen/" + link.targetScreenId,
                         this.translate("screen." + link.targetScreenId, link.targetScreenId), ">",
-                        () -> menu.openSettingsScreen(link.targetScreenId));
+                        () -> menu.openSettingsScreen(this, link.targetScreenId));
             } else if (element instanceof OptionMenuProfileElement profile) {
-                return this.actionOption("profile", menu, ShaderOptionsMenu.text("profile_label").getUnformattedText(),
+                return this.actionOption("profile", ShaderOptionsMenu.text("profile_label").getUnformattedText(),
                         () -> this.profileLabel(profile), () -> {
-                    menu.stageOptionEdits();
-                    Profile next = profile.profiles.scan(profile.options, profile.getPendingOptionValues()).next;
-                    if (next != null) IrisCommon.queueShaderPackOptionsFromProfile(next);
+                    this.stageOptionEdits();
+                    Profile next = profile.profiles.scan(profile.options,
+                            new MutableOptionValues(profile.options, this.pendingValues())).next;
+                    if (next != null) next.optionValues.forEach(this::setDraft);
                     this.options.clear();
                     this.invalidateSearch();
                     menu.rebuild();
@@ -169,19 +204,17 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         }
         private ITextComponent profileLabel(OptionMenuProfileElement profile) {
             boolean changed = this.profileLabel == null;
-            var applied = this.pack.getShaderPackOptions().getOptionValues();
-            var queued = IrisCommon.getShaderPackOptionQueue();
             for (String id : profile.options.getBooleanOptions().keySet()) {
                 Option<?> draft = this.options.get(id);
                 String value = draft != null && draft.hasChanged() ? Boolean.toString((Boolean) draft.getValue())
-                        : queued.getOrDefault(id, Boolean.toString(applied.getBooleanValueOrDefault(id)));
+                        : this.value(id);
                 changed |= !Objects.equals(this.profileDrafts.put(id, value), value);
             }
             for (var entry : profile.options.getStringOptions().entrySet()) {
                 String id = entry.getKey();
                 Option<?> draft = this.options.get(id);
                 String value = draft != null && draft.hasChanged() ? entry.getValue().getOption().getAllowedValues().get((Integer) draft.getValue())
-                        : queued.getOrDefault(id, applied.getStringValueOrDefault(id));
+                        : this.value(id);
                 changed |= !Objects.equals(this.profileDrafts.put(id, value), value);
             }
             if (changed) {
@@ -193,19 +226,19 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         }
 
 
-        private OptionStorage<ShaderPack> packStorage() { return () -> this.pack; }
+        private OptionStorage<State> packStorage() { return () -> this; }
 
-        private <T> OptionIdentifier<T> optionId(ShaderOptionsMenu menu, String key, Class<T> type) {
-            return OptionIdentifier.create("shaderpack", menu.selectedPack() + "/" + key, type);
+        private <T> OptionIdentifier<T> optionId(String key, Class<T> type) {
+            return OptionIdentifier.create("shaderpack", this.name + "/" + key, type);
         }
 
-        private Option<Integer> actionOption(String key, ShaderOptionsMenu menu, String name, String value, Runnable action) {
+        private Option<Integer> actionOption(String key, String name, String value, Runnable action) {
             ITextComponent label = ComponentUtil.literal(value);
-            return this.actionOption(key, menu, name, () -> label, action);
+            return this.actionOption(key, name, () -> label, action);
         }
 
-        private Option<Integer> actionOption(String key, ShaderOptionsMenu menu, String name, Supplier<ITextComponent> value, Runnable action) {
-            return OptionImpl.createBuilder(int.class, this.packStorage()).setId(this.optionId(menu, key, int.class))
+        private Option<Integer> actionOption(String key, String name, Supplier<ITextComponent> value, Runnable action) {
+            return OptionImpl.createBuilder(int.class, this.packStorage()).setId(this.optionId(key, int.class))
                     .setName(ComponentUtil.literal(name))
                     .setTooltip(ComponentUtil.empty())
                     .setBinding((pack, ignored) -> { }, pack -> 0)
@@ -219,9 +252,9 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
 
         private String translate(String key, String fallback) {
             String language = Minecraft.getMinecraft().gameSettings.language;
-            Map<String, String> translations = this.pack.getLanguageMap().getTranslations(language == null ? "en_us" : language.toLowerCase(Locale.ROOT));
+            Map<String, String> translations = this.pack.language().getTranslations(language == null ? "en_us" : language.toLowerCase(Locale.ROOT));
             if (translations != null && translations.containsKey(key)) return translations.get(key);
-            translations = this.pack.getLanguageMap().getTranslations("en_us");
+            translations = this.pack.language().getTranslations("en_us");
             return translations == null ? fallback : translations.getOrDefault(key, fallback);
         }
     }
@@ -240,24 +273,23 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
         this.searching = searching;
         this.optionFilter = optionFilter;
         this.headerLines = searching ? new LinkedHashMap<>() : Map.of();
-        this.state.syncPack();
         this.buildFrame();
     }
 
     @Override
     public void buildFrame() {
         this.children.clear(); this.drawable.clear(); this.controlElements.clear();
-        if (this.state.pack == null || !this.menu.hasPackSettings()) { super.buildFrame(); return; }
+        if (this.state == null) { super.buildFrame(); return; }
         OptionPage page;
         if (this.searching) {
             page = this.state.searchPage(this.menu);
         } else {
-            OptionMenuElementScreen screen = this.state.screenId.isEmpty() ? this.state.pack.getMenuContainer().mainScreen
-                    : this.state.pack.getMenuContainer().subScreens.get(this.state.screenId);
+            OptionMenuElementScreen screen = this.state.screenId.isEmpty() ? this.state.pack.menu().mainScreen
+                    : this.state.pack.menu().subScreens.get(this.state.screenId);
             if (screen == null) {
                 this.state.screenId = "";
                 this.state.history.clear();
-                screen = this.state.pack.getMenuContainer().mainScreen;
+                screen = this.state.pack.menu().mainScreen;
             }
             OptionGroup.Builder group = OptionGroup.createBuilder();
             for (OptionMenuElement element : screen.elements) {
@@ -267,7 +299,14 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
             page = new OptionPage(OptionIdentifier.create("celeritas", "shader_pack_settings"),
                     ShaderOptionsMenu.text("settings"), ImmutableList.of(group.build()));
         }
-        Dim2i viewport = this.dim.withHeight(this.dim.height() - this.menu.footerSpace(this.dim.width()));
+        int footerSpace = this.menu.footerSpace(this.dim.width());
+        int headerHeight = Math.min(ShaderOptionsMenu.SETTINGS_HEADER_HEIGHT,
+                Math.max(0, this.dim.height() - footerSpace - 22));
+        this.children.add(this.menu.createStateHeader(
+                new Dim2i(this.dim.x(), this.dim.y(), this.dim.width(), headerHeight), this.state));
+        int optionsTop = headerHeight > 0 ? headerHeight + 4 : 0;
+        Dim2i viewport = new Dim2i(this.dim.x(), this.dim.y() + optionsTop, this.dim.width(),
+                Math.max(18, this.dim.height() - optionsTop - footerSpace));
         OptionPageFrame optionsFrame = this.searching ? new SearchResultsFrame(viewport, page)
                 : OptionPageFrame.createBuilder().setDimension(viewport).setOptionPage(page).setOptionFilter(this.optionFilter).build();
         this.children.add(ScrollableFrame.createBuilder().setDimension(viewport).setFrame(optionsFrame)
@@ -318,7 +357,7 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        if (!this.menu.hasPackSettings()) return;
+        if (this.state == null) return;
         super.render(graphics, mouseX, mouseY, delta);
     }
 

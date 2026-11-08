@@ -18,7 +18,7 @@ import org.taumc.celeritas.impl.util.Dim2i;
 import org.taumc.celeritas.impl.util.PlatformUtil;
 
 public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextComponent title, Supplier<Boolean> onSelectFunction,
-        Supplier<Boolean> available, Supplier<ITextComponent> unavailableReason, Function<Dim2i, T> frameFunction,
+        Supplier<Boolean> available, Supplier<Boolean> selectable, Supplier<ITextComponent> unavailableReason, Function<Dim2i, T> frameFunction,
         OptionPage page) {
     static ITextComponent idComponent(String namespace) {
         ITextComponent title = switch (namespace) {
@@ -39,12 +39,15 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
 
     public boolean isAvailable() { return this.available.get(); }
 
+    public boolean isSelectable() { return this.isAvailable() && this.selectable.get(); }
+
     public static class Builder<T extends AbstractFrame> {
         private ITextComponent title;
         private OptionIdentifier<Void> id;
         private Function<Dim2i, T> frameFunction = (d) -> null;
         private Supplier<Boolean> onSelectFunction = () -> true;
         private Supplier<Boolean> available = () -> true;
+        private Supplier<Boolean> selectable = () -> true;
         private Supplier<ITextComponent> unavailableReason = () -> null;
         private OptionPage page;
 
@@ -67,6 +70,10 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
             this.available = available;
             return this;
         }
+        public Builder<T> setSelectable(Supplier<Boolean> selectable) {
+            this.selectable = selectable;
+            return this;
+        }
         public Builder<T> setUnavailableReason(Supplier<ITextComponent> reason) {
             this.unavailableReason = reason;
             return this;
@@ -79,7 +86,7 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
         }
 
         public Tab<T> build() {
-            return new Tab<T>(this.id, this.title, this.onSelectFunction, this.available, this.unavailableReason,
+            return new Tab<T>(this.id, this.title, this.onSelectFunction, this.available, this.selectable, this.unavailableReason,
                     this.frameFunction, this.page);
         }
 
@@ -89,6 +96,10 @@ public record Tab<T extends AbstractFrame>(OptionIdentifier<Void> id, ITextCompo
                     .setScrollBarGap(MenuHeaderLayout.PANE_GAP).setVerticalScrollBarOffset(verticalScrollBarOffset).build();
             Builder<ScrollableFrame> builder = new Builder<>();
             builder.page = page;
+            builder.onSelectFunction = this.onSelectFunction;
+            builder.available = this.available;
+            builder.selectable = this.selectable;
+            builder.unavailableReason = this.unavailableReason;
             return builder.setTitle(page.getName()).setId(page.getId()).setFrameFunction(frameFunction).build();
         }
     }

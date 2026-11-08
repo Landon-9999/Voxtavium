@@ -12,6 +12,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import net.minecraft.client.Minecraft;
@@ -46,6 +47,7 @@ import org.taumc.celeritas.impl.gui.frame.components.SearchTextFieldComponent;
 import org.taumc.celeritas.impl.gui.frame.components.SearchTextFieldModel;
 import org.taumc.celeritas.impl.gui.frame.tab.Tab;
 import org.taumc.celeritas.impl.gui.frame.tab.TabFrame;
+import org.taumc.celeritas.impl.gui.theme.DefaultColors;
 import org.taumc.celeritas.impl.gui.widgets.FlatButtonWidget;
 import org.taumc.celeritas.impl.gui.widgets.AbstractWidget;
 import org.taumc.celeritas.impl.util.ComponentUtil;
@@ -66,9 +68,9 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     private final List<AddonCatalog.Entry> addonEntries;
     private AbstractFrame frame;
     private FlatButtonWidget applyButton, closeButton, undoButton;
-    private FlatButtonWidget shaderBackButton, shaderResetButton;
-    private FlatButtonWidget shaderFolderButton, shaderRefreshButton;
-    private int shaderFolderWidth, shaderRefreshWidth, footerButtonMinimumWidth;
+    private FooterFrame footerFrame;
+    private int shaderFolderWidth, shaderRefreshWidth, shaderBackWidth, shaderResetWidth;
+    private int footerUndoWidth, footerApplyWidth, footerCloseWidth;
     private TabFrame tabFrame;
     private int sidebarWidth;
     private final ShaderOptionsMenu shaderMenu;
@@ -178,7 +180,12 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         this.clearSearch();
     }
 
-    private Tab<ScrollableFrame> quickAccessTab() {
+    void openShaderPackSelection() {
+        this.tabFrameSelectedTab.set(OptionIdentifier.create("celeritas", "shader_pack_selection"));
+        this.clearSearch();
+    }
+
+    private Tab<AbstractFrame> quickAccessTab() {
         SodiumGameOptions config = CeleritasVintage.options();
         Map<String, Option<?>> available = new HashMap<>();
         this.pages.stream().flatMap(page -> page.getOptions().stream())
@@ -200,11 +207,26 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
         }
         OptionPage page = new OptionPage(QUICK_ACCESS, ComponentUtil.translatable("celeritas.options.pages.quick_access"),
                 hasFavorites ? ImmutableList.of(group.build()) : ImmutableList.of());
-        return new Tab.Builder<ScrollableFrame>().setId(QUICK_ACCESS).setTitle(page.getName())
-                .setFrameFunction(dim -> ScrollableFrame.createBuilder().setDimension(dim)
-                        .setFrame(new QuickAccessFrame(dim, page))
-                        .setScrollBarGap(MenuHeaderLayout.PANE_GAP)
-                        .setVerticalScrollBarOffset(this.optionPageScrollBarOffset).build()).build();
+        return new Tab.Builder<AbstractFrame>().setId(QUICK_ACCESS).setTitle(page.getName())
+                .setFrameFunction(dim -> {
+                    if (this.shaderMenu == null || this.shaderMenu.selectedPack() == null) {
+                        return this.quickAccessOptionsFrame(dim, page);
+                    }
+                    int toggleHeight = Math.min(18, Math.max(0, dim.height()));
+                    return BasicFrame.createBuilder().setDimension(dim)
+                            .addChild(area -> this.shaderMenu.createQuickAccessToggle(area.withHeight(toggleHeight)))
+                            .addChild(area -> this.quickAccessOptionsFrame(
+                                    new Dim2i(area.x(), area.y() + toggleHeight, area.width(),
+                                            Math.max(0, area.height() - toggleHeight)), page))
+                            .build();
+                }).build();
+    }
+
+    private ScrollableFrame quickAccessOptionsFrame(Dim2i dim, OptionPage page) {
+        return ScrollableFrame.createBuilder().setDimension(dim)
+                .setFrame(new QuickAccessFrame(dim, page))
+                .setScrollBarGap(MenuHeaderLayout.PANE_GAP)
+                .setVerticalScrollBarOffset(this.optionPageScrollBarOffset).build();
     }
 
     public ITextComponent getOptionWarning(Option<?> option) {
@@ -216,7 +238,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     }
 
     public int getOptionTooltipBottom() {
-        return this.applyButton.getDimensions().y() - 4;
+        return this.footerFrame.getDimensions().y() - FOOTER_GAP;
     }
 
     public void clearSearch() {
@@ -244,6 +266,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
     private static final int MAXIMUM_WIDTH = 550;
     private static final int MAXIMUM_HEIGHT = 440;
+    private static final int FOOTER_HEIGHT = 20;
+    private static final int FOOTER_GAP = 4;
 
     protected BasicFrame.Builder parentFrameBuilder() {
 
@@ -253,14 +277,16 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
 
         Dim2i basicFrameDim = new Dim2i((this.width - newWidth) / 2, (this.height - newHeight) / 2, newWidth, newHeight);
         Dim2i tabFrameDim = new Dim2i(basicFrameDim.x(), basicFrameDim.y() + MenuHeaderLayout.HEIGHT,
-                basicFrameDim.width(), basicFrameDim.height() - MenuHeaderLayout.HEIGHT - 24);
+                basicFrameDim.width(), basicFrameDim.height() - MenuHeaderLayout.HEIGHT - FOOTER_HEIGHT - FOOTER_GAP);
 
+        this.footerUndoWidth = this.minimumFooterWidth(ComponentUtil.translatable("sodium.options.buttons.undo"));
+        this.footerApplyWidth = this.minimumFooterWidth(ComponentUtil.translatable("sodium.options.buttons.apply"));
+        this.footerCloseWidth = this.minimumFooterWidth(ComponentUtil.translatable("gui.done"));
         if (this.shaderMenu != null) {
-            this.shaderFolderWidth = Math.max(65, this.fontRenderer.getStringWidth(ShaderOptionsMenu.text("open_folder").getFormattedText()) + 12);
-            this.shaderRefreshWidth = Math.max(65, this.fontRenderer.getStringWidth(ShaderOptionsMenu.text("refresh").getFormattedText()) + 12);
-            this.footerButtonMinimumWidth = 12 + Math.max(this.fontRenderer.getStringWidth(ComponentUtil.translatable("sodium.options.buttons.undo").getFormattedText()),
-                    Math.max(this.fontRenderer.getStringWidth(ComponentUtil.translatable("sodium.options.buttons.apply").getFormattedText()),
-                            this.fontRenderer.getStringWidth(ComponentUtil.translatable("gui.done").getFormattedText())));
+            this.shaderFolderWidth = this.minimumFooterWidth(ShaderOptionsMenu.text("open_folder"));
+            this.shaderRefreshWidth = this.minimumFooterWidth(ShaderOptionsMenu.text("refresh"));
+            this.shaderBackWidth = this.minimumFooterWidth(ShaderOptionsMenu.text("back"));
+            this.shaderResetWidth = this.minimumFooterWidth(ShaderOptionsMenu.text("reset"));
         }
 
         BasicFrame.Builder basicFrameBuilder = this.parentBasicFrameBuilder(basicFrameDim, tabFrameDim);
@@ -313,8 +339,8 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
                     if (this.shaderMenu != null) {
                         this.shaderMenu.addTabs(tabs, this.searchTextModel.isSearching(), filter);
                         if (this.canShowPage(this.shaderMenu.globals())) {
-                            tabs.put(ShaderOptionsMenu.SECTION, Tab.createBuilder().from(this.shaderMenu.globals(),
-                                    filter, this.optionPageScrollBarOffset));
+                            tabs.put(ShaderOptionsMenu.SECTION, Tab.createBuilder()
+                                    .from(this.shaderMenu.globals(), filter, this.optionPageScrollBarOffset));
                         }
                     }
                     if (!this.searchTextModel.isSearching()) {
@@ -347,12 +373,33 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     }
 
     public int shaderFooterSpace(int paneWidth) {
-        return this.shaderMenu != null
-                && paneWidth < this.shaderFolderWidth + this.shaderRefreshWidth + 20 + this.footerButtonMinimumWidth * 3 ? 24 : 0;
+        int auxiliaryWidth = switch (this.footerMode()) {
+            case PACKS -> this.shaderFolderWidth + this.shaderRefreshWidth + FOOTER_GAP;
+            case SEARCH_SETTINGS -> this.shaderResetWidth;
+            case SETTINGS -> this.shaderBackWidth + this.shaderResetWidth + FOOTER_GAP;
+            case STANDARD -> 0;
+        };
+        int primaryWidth = this.footerUndoWidth + this.footerApplyWidth + this.footerCloseWidth + FOOTER_GAP * 2;
+        return auxiliaryWidth > 0 && paneWidth < auxiliaryWidth + FOOTER_GAP * 2 + primaryWidth
+                ? FOOTER_HEIGHT + FOOTER_GAP : 0;
+    }
+
+    private int minimumFooterWidth(ITextComponent label) {
+        return this.fontRenderer.getStringWidth(label.getFormattedText()) + 12;
+    }
+
+    private enum FooterMode { STANDARD, PACKS, SETTINGS, SEARCH_SETTINGS }
+
+    private FooterMode footerMode() {
+        OptionIdentifier<Void> tab = this.tabFrameSelectedTab.get();
+        if (this.shaderMenu == null || tab == null || !tab.getModId().equals("celeritas")) return FooterMode.STANDARD;
+        if (tab.getPath().equals("shader_pack_selection")) return FooterMode.PACKS;
+        if (!tab.getPath().equals("shader_pack_settings") || !this.shaderMenu.hasPackSettings()) return FooterMode.STANDARD;
+        return this.searchTextModel.isSearching() ? FooterMode.SEARCH_SETTINGS : FooterMode.SETTINGS;
     }
 
     public BasicFrame.Builder parentBasicFrameBuilder(Dim2i parentBasicFrameDim, Dim2i tabFrameDim) {
-        BasicFrame.Builder builder = BasicFrame.createBuilder()
+        return BasicFrame.createBuilder()
                 .setDimension(parentBasicFrameDim)
                 .shouldRenderOutline(false)
                 .addChild(parentDim -> {
@@ -360,23 +407,12 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
                     if (this.sidebarWidth == 0) {
                         this.sidebarWidth = tabFrameDim.width() - this.tabFrame.getFrameSection().width();
                     }
-                    Dim2i pane = this.tabFrame.getFrameSection();
-                    int footerButtonWidth = 65;
-                    if (this.shaderMenu != null && this.shaderFooterSpace(pane.width()) == 0) {
-                        footerButtonWidth = Math.min(65, (pane.width() - this.shaderFolderWidth - this.shaderRefreshWidth - 20) / 3);
-                    }
-                    int y = tabFrameDim.getLimitY() + 5;
-                    this.undoButton = new FlatButtonWidget(new Dim2i(tabFrameDim.getLimitX() - footerButtonWidth * 3 - 8, y, footerButtonWidth, 20),
-                            ComponentUtil.translatable("sodium.options.buttons.undo"), this::undoChanges);
-                    this.applyButton = new FlatButtonWidget(new Dim2i(tabFrameDim.getLimitX() - footerButtonWidth * 2 - 4, y, footerButtonWidth, 20),
-                            ComponentUtil.translatable("sodium.options.buttons.apply"), this::applyChanges);
-                    this.closeButton = new FlatButtonWidget(new Dim2i(tabFrameDim.getLimitX() - footerButtonWidth, y, footerButtonWidth, 20),
-                            ComponentUtil.translatable("gui.done"), this::onClose);
                     return this.tabFrame;
                 })
-                .addChild(dim -> this.undoButton)
-                .addChild(dim -> this.applyButton)
-                .addChild(dim -> this.closeButton)
+                .addChild(dim -> {
+                    this.footerFrame = new FooterFrame();
+                    return this.footerFrame;
+                })
                 .addChild(dim -> {
                     Dim2i pane = this.tabFrame.getFrameSection();
                     List<String> lines = AbstractWidget.split(
@@ -392,38 +428,145 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
                         }
                     };
                 });
-        if (this.shaderMenu != null) {
-            builder.addChild(dim -> {
-                Dim2i pane = this.tabFrame.getFrameSection();
-                boolean canGoBack = !this.searchTextModel.isSearching() && this.shaderMenu.canGoBack();
-                int footerSpace = this.shaderFooterSpace(pane.width());
-                int availableWidth = footerSpace > 0 ? pane.width() : this.undoButton.getDimensions().x() - pane.x() - 8;
-                int buttonWidth = Math.max(1, Math.min(65,
-                        canGoBack ? (availableWidth - 4) / 2 : availableWidth));
-                int buttonY = this.applyButton.getDimensions().y() - footerSpace;
-                this.shaderBackButton = new FlatButtonWidget(new Dim2i(pane.x(), buttonY, buttonWidth, 20),
-                        ShaderOptionsMenu.text("back"), this.shaderMenu::goBack);
-                int resetX = pane.x() + (canGoBack ? buttonWidth + 4 : 0);
-                this.shaderResetButton = new FlatButtonWidget(new Dim2i(resetX, buttonY, buttonWidth, 20),
-                        ShaderOptionsMenu.text("reset"), this.shaderMenu::resetPackOptions);
-                return this.shaderBackButton;
-            }).addChild(dim -> this.shaderResetButton)
-                    .addChild(dim -> {
-                        Dim2i pane = this.tabFrame.getFrameSection();
-                        int y = this.applyButton.getDimensions().y() - this.shaderFooterSpace(pane.width());
-                        this.shaderFolderButton = new FlatButtonWidget(new Dim2i(pane.x(), y, this.shaderFolderWidth, 20),
-                                ShaderOptionsMenu.text("open_folder"), () -> {
-                            if (this.tabFrame.getSelectedFrame() instanceof ShaderPackSelectionFrame selection) selection.openFolder();
-                        });
-                        this.shaderRefreshButton = new FlatButtonWidget(new Dim2i(pane.x() + this.shaderFolderWidth + 4, y, this.shaderRefreshWidth, 20),
-                                ShaderOptionsMenu.text("refresh"), () -> {
-                            if (this.tabFrame.getSelectedFrame() instanceof ShaderPackSelectionFrame selection) selection.refreshPacks();
-                        });
-                        return this.shaderFolderButton;
-                    }).addChild(dim -> this.shaderRefreshButton);
+
+    }
+
+    private final class FooterFrame extends AbstractFrame {
+        private FooterMode layoutMode;
+        private Dim2i layoutPane;
+        private int layoutY;
+
+        FooterFrame() {
+            super(new Dim2i(0, 0, 0, 0), false);
+            this.ensureLayout();
         }
 
-        return builder;
+        void ensureLayout() {
+            FooterMode mode = footerMode();
+            Dim2i pane = tabFrame.getFrameSection();
+            int y = tabFrame.getDimensions().getLimitY() + FOOTER_GAP;
+            if (mode == this.layoutMode && pane.equals(this.layoutPane) && y == this.layoutY) return;
+            this.layoutMode = mode;
+            this.layoutPane = pane;
+            this.layoutY = y;
+            this.children.clear();
+            this.drawable.clear();
+            this.controlElements.clear();
+            int auxiliaryCount = mode == FooterMode.PACKS || mode == FooterMode.SETTINGS ? 2
+                    : mode == FooterMode.SEARCH_SETTINGS ? 1 : 0;
+            int[] widths = new int[auxiliaryCount + 3];
+            if (mode == FooterMode.PACKS) {
+                widths[0] = shaderFolderWidth;
+                widths[1] = shaderRefreshWidth;
+            } else if (mode == FooterMode.SETTINGS) {
+                widths[0] = shaderBackWidth;
+                widths[1] = shaderResetWidth;
+            } else if (mode == FooterMode.SEARCH_SETTINGS) {
+                widths[0] = shaderResetWidth;
+            }
+            widths[auxiliaryCount] = footerUndoWidth;
+            widths[auxiliaryCount + 1] = footerApplyWidth;
+            widths[auxiliaryCount + 2] = footerCloseWidth;
+            int extraRow = shaderFooterSpace(pane.width());
+            this.dim = new Dim2i(pane.x(), y - extraRow, pane.width(), FOOTER_HEIGHT + extraRow);
+            if (extraRow > 0) {
+                fitWidths(pane.width() - FOOTER_GAP * (auxiliaryCount - 1), widths, 0, auxiliaryCount);
+                fitWidths(pane.width() - FOOTER_GAP * 2, widths, auxiliaryCount, 3);
+            } else {
+                int gaps = auxiliaryCount + 2 + (auxiliaryCount > 0 ? 1 : 0);
+                fitWidths(pane.width() - FOOTER_GAP * gaps, widths, 0, widths.length);
+            }
+            int auxiliaryY = y - extraRow;
+            if (mode == FooterMode.PACKS) {
+                this.addButton(new Dim2i(pane.x(), auxiliaryY, widths[0], FOOTER_HEIGHT),
+                        ShaderOptionsMenu.text("open_folder"), () -> {
+                            if (tabFrame.getSelectedFrame() instanceof ShaderPackSelectionFrame selection) selection.openFolder();
+                        });
+                this.addButton(new Dim2i(pane.x() + widths[0] + FOOTER_GAP, auxiliaryY, widths[1], FOOTER_HEIGHT),
+                        ShaderOptionsMenu.text("refresh"), () -> {
+                            if (tabFrame.getSelectedFrame() instanceof ShaderPackSelectionFrame selection) selection.refreshPacks();
+                        });
+            } else if (mode == FooterMode.SETTINGS) {
+                this.addButton(new Dim2i(pane.x(), auxiliaryY, widths[0], FOOTER_HEIGHT),
+                        ShaderOptionsMenu.text("back"), shaderMenu::goBack);
+                this.addButton(new Dim2i(pane.x() + widths[0] + FOOTER_GAP, auxiliaryY, widths[1], FOOTER_HEIGHT),
+                        ShaderOptionsMenu.text("reset"), shaderMenu::resetPackOptions);
+            } else if (mode == FooterMode.SEARCH_SETTINGS) {
+                this.addButton(new Dim2i(pane.x(), auxiliaryY, widths[0], FOOTER_HEIGHT),
+                        ShaderOptionsMenu.text("reset"), shaderMenu::resetPackOptions);
+            }
+            int x = pane.getLimitX() - widths[auxiliaryCount] - widths[auxiliaryCount + 1]
+                    - widths[auxiliaryCount + 2] - FOOTER_GAP * 2;
+            undoButton = this.addButton(new Dim2i(x, y, widths[auxiliaryCount], FOOTER_HEIGHT),
+                    ComponentUtil.translatable("sodium.options.buttons.undo"), CeleritasVideoOptionsScreen.this::undoChanges);
+            x += widths[auxiliaryCount] + FOOTER_GAP;
+            applyButton = this.addButton(new Dim2i(x, y, widths[auxiliaryCount + 1], FOOTER_HEIGHT),
+                    ComponentUtil.translatable("sodium.options.buttons.apply"), CeleritasVideoOptionsScreen.this::applyChanges);
+            x += widths[auxiliaryCount + 1] + FOOTER_GAP;
+            closeButton = this.addButton(new Dim2i(x, y, widths[auxiliaryCount + 2], FOOTER_HEIGHT),
+                    ComponentUtil.translatable("gui.done"), CeleritasVideoOptionsScreen.this::onClose);
+            super.buildFrame();
+        }
+
+        private static void fitWidths(int available, int[] widths, int start, int count) {
+            int budget = Math.max(0, available);
+            int total = 0;
+            for (int i = start; i < start + count; i++) total += widths[i];
+            int remaining = budget;
+            if (total > budget) {
+                for (int i = start; i < start + count; i++) {
+                    int width = i == start + count - 1 ? remaining : (int) ((long) widths[i] * budget / total);
+                    widths[i] = width;
+                    remaining -= width;
+                }
+            } else {
+                remaining -= total;
+                for (int i = start; i < start + count; i++) {
+                    int extra = Math.min(remaining / (start + count - i), Math.max(65, widths[i]) - widths[i]);
+                    widths[i] += extra;
+                    remaining -= extra;
+                }
+            }
+        }
+
+        private FlatButtonWidget addButton(Dim2i bounds, ITextComponent label, Runnable action) {
+            String full = label.getFormattedText();
+            int available = Math.max(0, bounds.width() - 12);
+            FlatButtonWidget button;
+            if (this.font.getStringWidth(full) <= available) {
+                button = new FlatButtonWidget(bounds, label, action);
+            } else {
+                String suffix = available >= this.font.getStringWidth("...") ? "..." : "";
+                String shown = this.font.trimStringToWidth(full, Math.max(0, available - this.font.getStringWidth(suffix))) + suffix;
+                List<String> lines = split(full, Math.max(1, Math.min(300, CeleritasVideoOptionsScreen.this.width - 16)));
+                int widest = 0;
+                for (String line : lines) widest = Math.max(widest, this.font.getStringWidth(line));
+                int tooltipWidth = widest + 8;
+                int tooltipHeight = lines.size() * (this.font.FONT_HEIGHT + 2) + 8;
+                button = new FlatButtonWidget(bounds, ComponentUtil.literal(shown), action) {
+                    private final Consumer<GuiGraphics> tooltipRenderer = this::renderTooltip;
+
+                    @Override
+                    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+                        super.render(graphics, mouseX, mouseY, delta);
+                        if (this.isMouseOver(mouseX, mouseY)) graphics.deferTooltip(this.tooltipRenderer);
+                    }
+
+                    private void renderTooltip(GuiGraphics graphics) {
+                        int x = Math.clamp(bounds.getLimitX() - tooltipWidth, 4,
+                                Math.max(4, CeleritasVideoOptionsScreen.this.width - tooltipWidth - 4));
+                        int y = Math.max(4, bounds.y() - tooltipHeight - FOOTER_GAP);
+                        this.drawRect(graphics, x, y, x + tooltipWidth, y + tooltipHeight, 0xF0000000);
+                        this.drawBorder(graphics, x, y, x + tooltipWidth, y + tooltipHeight, DefaultColors.ELEMENT_ACTIVATED);
+                        for (int i = 0; i < lines.size(); i++) {
+                            this.drawString(graphics, lines.get(i), x + 4, y + 4 + i * (this.font.FONT_HEIGHT + 2), 0xFFFFFFFF);
+                        }
+                    }
+                };
+            }
+            this.children.add(button);
+            return button;
+        }
     }
 
     @Override
@@ -439,25 +582,16 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     }
 
     private void updateControls() {
-        boolean hasChanges = this.getAllOptions().anyMatch(Option::hasChanged)
-                || this.shaderMenu != null && this.shaderMenu.hasChanges();
+        boolean undoableChanges = this.getAllOptions().anyMatch(Option::hasChanged)
+                || this.shaderMenu != null && this.shaderMenu.hasUndoableChanges();
+        boolean hasChanges = undoableChanges || this.shaderMenu != null && this.shaderMenu.hasPendingRendererReload();
+        this.footerFrame.ensureLayout();
 
         this.applyButton.setEnabled(hasChanges);
-        this.undoButton.setVisible(hasChanges);
+        this.undoButton.setEnabled(undoableChanges);
         this.closeButton.setEnabled(!hasChanges);
-        this.updateShaderControls();
     }
 
-    private void updateShaderControls() {
-        if (this.shaderMenu == null) return;
-        boolean settingsVisible = this.tabFrame.getSelectedFrame() instanceof ShaderPackSettingsFrame
-                && this.shaderMenu.hasPackSettings();
-        this.shaderBackButton.setVisible(settingsVisible && !this.searchTextModel.isSearching() && this.shaderMenu.canGoBack());
-        this.shaderResetButton.setVisible(settingsVisible);
-        boolean packsVisible = this.tabFrame.getSelectedFrame() instanceof ShaderPackSelectionFrame;
-        this.shaderFolderButton.setVisible(packsVisible);
-        this.shaderRefreshButton.setVisible(packsVisible);
-    }
 
     private Stream<Option<?>> getAllOptions() {
         Stream<Option<?>> options = this.pages.stream().flatMap(s -> s.getOptions().stream());
@@ -531,7 +665,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         this.setFocusedElement(null);
         super.mouseClicked(mouseX, mouseY, mouseButton);
-        this.updateShaderControls();
+        this.updateControls();
         this.capturedElement = null;
         AbstractFrame clickedFrame = this.frame;
         processMouseClick(clickedFrame, 0, 0, mouseX, mouseY, mouseButton);

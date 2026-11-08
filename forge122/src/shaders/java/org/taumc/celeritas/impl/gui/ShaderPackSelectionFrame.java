@@ -39,7 +39,8 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         PACK_ROW_STYLE.bgDisabled = 0;
     }
 
-    private record Pack(String name, String displayName, String tooltip, String blockedReason, String warningReason) { }
+    private record Pack(String name, String displayName, String tooltip, String blockedReason, String warningReason,
+                        boolean available) { }
     private final ShaderOptionsMenu menu;
     private final List<Pack> packs = new ArrayList<>();
     private String hoveredTooltip;
@@ -84,12 +85,20 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
                             String reason = warningReason != null ? warningReason : blockedReason;
                             String tooltip = reason == null ? null : TextFormatting.GOLD + reason;
                             this.packs.add(new Pack(name, ShaderPackNames.displayName(name), tooltip,
-                                    blockedReason, warningReason));
+                                    blockedReason, warningReason, true));
                         });
             }
         } catch (IOException | SecurityException e) {
             IRIS_LOGGER.error("Failed to scan shaderpacks directory!", e);
             this.menu.showStatus("scan_failed");
+        }
+        String selected = this.menu.selectedPack();
+        if ((selected != null || this.menu.shadersEnabled())
+                && this.packs.stream().noneMatch(pack -> Objects.equals(pack.name, selected))) {
+            String name = selected == null ? ShaderOptionsMenu.text("select_pack").getUnformattedText()
+                    : ShaderPackNames.displayName(selected);
+            String reason = ShaderOptionsMenu.text(selected == null ? "select_pack" : "missing_pack").getUnformattedText();
+            this.packs.add(0, new Pack(selected, name, TextFormatting.GOLD + reason, reason, null, false));
         }
     }
 
@@ -98,34 +107,14 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         this.children.clear();
         this.drawable.clear();
         this.controlElements.clear();
-        int toggleWidth = (this.dim.width() - 4) / 2;
-        FlatButtonWidget toggle = new FlatButtonWidget(new Dim2i(this.dim.x(), this.dim.y(), toggleWidth, 18),
-                ShaderOptionsMenu.text(this.menu.shadersEnabled() ? "enabled_selector" : "disabled_selector"),
-                () -> this.menu.setShadersEnabled(!this.menu.shadersEnabled()));
-        boolean canToggle = this.menu.shadersEnabled();
-        for (Pack pack : this.packs) {
-            if (Objects.equals(pack.name, this.menu.selectedPack()) && pack.blockedReason == null) {
-                canToggle = true;
-                break;
-            }
-        }
-        toggle.setEnabled(canToggle);
-        this.children.add(toggle);
-        Dim2i nameDim = new Dim2i(this.dim.x() + toggleWidth + 4, this.dim.y(), this.dim.width() - toggleWidth - 4, 18);
-        String selectedName = this.menu.selectedPack();
-        String name = selectedName == null ? ShaderOptionsMenu.text("no_pack_selected").getUnformattedText()
-                : ShaderPackNames.displayName(selectedName);
-        String caption = this.font.trimStringToWidth(name, Math.max(0, nameDim.width() - 20));
-        int captionX = nameDim.getCenterX() - this.font.getStringWidth(caption) / 2;
-        this.children.add(new AbstractWidget() {
-            @Override
-            public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-                this.drawRect(graphics, nameDim.x(), nameDim.y(), nameDim.getLimitX(), nameDim.getLimitY(), 0x90000000);
-                this.drawString(graphics, caption, captionX, nameDim.getCenterY() - 4, 0xFFFFFFFF);
-            }
-        });
-        Dim2i viewport = new Dim2i(this.dim.x(), this.dim.y() + 22, this.dim.width(),
-                Math.max(18, this.dim.height() - 22 - this.menu.footerSpace(this.dim.width())));
+        int footerSpace = this.menu.footerSpace(this.dim.width());
+        int headerHeight = Math.min(ShaderOptionsMenu.STATE_HEADER_HEIGHT,
+                Math.max(0, this.dim.height() - footerSpace - PACK_ROW_HEIGHT - 4));
+        this.children.add(this.menu.createStateHeader(
+                new Dim2i(this.dim.x(), this.dim.y(), this.dim.width(), headerHeight), null));
+        int listTop = headerHeight > 0 ? headerHeight + 4 : 0;
+        Dim2i viewport = new Dim2i(this.dim.x(), this.dim.y() + listTop, this.dim.width(),
+                Math.max(PACK_ROW_HEIGHT, this.dim.height() - listTop - footerSpace));
         int contentHeight = Math.max(viewport.height(), this.packs.size() * PACK_ROW_HEIGHT);
         var scrollOffset = this.menu.packScrollOffset();
         scrollOffset.set(Math.clamp(scrollOffset.get(), 0, contentHeight - viewport.height()));
@@ -141,8 +130,17 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         String shown = pack.blockedReason == null ? pack.displayName
                 : ShaderOptionsMenu.text("blocked_pack", pack.displayName).getUnformattedText();
         boolean warned = pack.warningReason != null;
+        String pending = this.menu.packPending(pack.name) ? ShaderOptionsMenu.text(
+                dim.width() >= 240 ? "pending_apply" : "pending_badge").getUnformattedText() : "";
+        pending = this.font.trimStringToWidth(pending, Math.max(0, (dim.width() - 20) / 2));
+        String pendingCaption = pending;
+        int pendingWidth = pending.isEmpty() ? 0 : this.font.getStringWidth(pending) + 10;
+        String pendingTooltip = pending.isEmpty() ? null
+                : TextFormatting.GOLD + ShaderOptionsMenu.text("pending_apply").getUnformattedText();
+        String tooltip = pack.tooltip == null ? pendingTooltip
+                : pendingTooltip == null ? pack.tooltip : pack.tooltip + "\n" + pendingTooltip;
         String trimmed = this.font.trimStringToWidth(selected ? TextFormatting.BOLD + shown : shown,
-                Math.max(0, dim.width() - 20 - (warned ? WarningIcon.SIZE + 4 : 0)));
+                Math.max(0, dim.width() - 20 - pendingWidth - (warned ? WarningIcon.SIZE + 4 : 0)));
         var caption = ComponentUtil.literal(selected ? trimmed.substring(Math.min(2, trimmed.length())) : trimmed);
         caption.getStyle().setBold(selected);
         if (warned) caption.getStyle().setColor(TextFormatting.GOLD);
@@ -154,20 +152,117 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
                     x += WarningIcon.SIZE + 4;
                 }
                 super.drawLabel(graphics, x, y, color);
+                if (!pendingCaption.isEmpty()) {
+                    this.drawString(graphics, pendingCaption, this.dim.getLimitX() - pendingWidth, y, 0xFFFFAA00);
+                }
             }
 
             @Override
             public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
                 super.render(graphics, mouseX, mouseY, delta);
                 if (this.isMouseOver(mouseX, mouseY)) {
-                    ShaderPackSelectionFrame.this.hoveredTooltip = pack.tooltip;
+                    ShaderPackSelectionFrame.this.hoveredTooltip = tooltip;
                 }
             }
         };
         button.setEnabled(pack.blockedReason == null);
-        button.setSelected(selected);
         button.setLeftAligned(true);
         return button;
+    }
+
+    private FlatButtonWidget createIconButton(Dim2i dim, MenuIcons icon, String tooltip, Runnable action,
+                                              boolean enabled, int iconColor) {
+        FlatButtonWidget button = new FlatButtonWidget(dim, ComponentUtil.empty(), action) {
+            @Override
+            protected void drawLabel(GuiGraphics graphics, int x, int y, int color) {
+                if (this.dim.width() < MenuIcons.SIZE) return;
+                icon.draw(graphics, this.dim.getCenterX() - MenuIcons.SIZE / 2,
+                        this.dim.getCenterY() - MenuIcons.SIZE / 2, enabled ? iconColor : 0xFF777777);
+            }
+
+            @Override
+            public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+                super.render(graphics, mouseX, mouseY, delta);
+                if (this.isMouseOver(mouseX, mouseY)) ShaderPackSelectionFrame.this.hoveredTooltip = tooltip;
+            }
+        };
+        button.setStyle(PACK_ROW_STYLE);
+        button.setEnabled(enabled);
+        return button;
+    }
+
+    private FlatButtonWidget createCheckboxButton(Dim2i dim, boolean checked, String tooltip, Runnable action,
+                                                  boolean enabled, int checkboxColor) {
+        FlatButtonWidget button = new FlatButtonWidget(dim, ComponentUtil.empty(), action) {
+            @Override
+            protected void drawLabel(GuiGraphics graphics, int x, int y, int color) {
+                if (this.dim.width() < CHECKBOX_SIZE) return;
+                this.drawCheckbox(graphics, this.dim.getCenterX() - CHECKBOX_SIZE / 2,
+                        this.dim.getCenterY() - CHECKBOX_SIZE / 2, checked, enabled ? checkboxColor : 0xFF777777);
+            }
+
+            @Override
+            public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+                super.render(graphics, mouseX, mouseY, delta);
+                if (this.isMouseOver(mouseX, mouseY)) ShaderPackSelectionFrame.this.hoveredTooltip = tooltip;
+            }
+        };
+        button.setStyle(PACK_ROW_STYLE);
+        button.setEnabled(enabled);
+        return button;
+    }
+
+    private final class PackRowFrame extends AbstractFrame {
+        private final boolean selected;
+        private final boolean pending;
+
+        PackRowFrame(Dim2i dim, Pack pack) {
+            super(dim, false);
+            this.selected = Objects.equals(pack.name, menu.selectedPack());
+            this.pending = menu.packPending(pack.name);
+            int actionWidth = Math.min(PACK_ROW_HEIGHT, Math.max(0, dim.width() / 2));
+            int labelWidth = dim.width() - actionWidth * 2;
+            FlatButtonWidget label = createPackButton(new Dim2i(dim.x(), dim.y(), labelWidth, PACK_ROW_HEIGHT), pack);
+            label.setStyle(PACK_ROW_STYLE);
+            this.children.add(label);
+            boolean canConfigure = pack.available;
+            String settingsTooltip = canConfigure
+                    ? ShaderOptionsMenu.text("open_pack_settings", pack.displayName).getUnformattedText() : pack.tooltip;
+            this.children.add(createIconButton(new Dim2i(dim.x() + labelWidth, dim.y(), actionWidth, PACK_ROW_HEIGHT),
+                    MenuIcons.SETTINGS, settingsTooltip,
+                    () -> menu.openPackSettings(pack.name), canConfigure,
+                    menu.packSettingsPending(pack.name) ? 0xFFFFAA00 : 0xFFFFFFFF));
+            boolean checked = this.selected && menu.shadersEnabled();
+            String checkboxTooltip = pack.blockedReason != null && !checked ? pack.tooltip
+                    : ShaderOptionsMenu.text(checked ? "disable_pack" : "enable_pack", pack.displayName).getUnformattedText();
+            int checkboxColor = this.selected && menu.selectionPending() ? 0xFFFFAA00
+                    : checked && pack.name != null && pack.name.equals(menu.loadedPackName())
+                            ? DefaultColors.ELEMENT_ACTIVATED : 0xFFFFFFFF;
+            this.children.add(createCheckboxButton(new Dim2i(dim.getLimitX() - actionWidth, dim.y(), actionWidth, PACK_ROW_HEIGHT),
+                    checked, checkboxTooltip, () -> {
+                        if (checked) menu.setShadersEnabled(false);
+                        else menu.selectPack(pack.name);
+                    }, checked || pack.blockedReason == null, checkboxColor));
+            this.buildFrame();
+        }
+
+        @Override
+        public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+            if (this.selected || this.pending) {
+                this.drawRect(graphics, this.dim.x(), this.dim.y(), this.dim.getLimitX(), this.dim.getLimitY(),
+                        this.pending ? 0x90664C24 : 0x90404040);
+            }
+            super.render(graphics, mouseX, mouseY, delta);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.dim.containsCursor(mouseX, mouseY)) return false;
+            for (AbstractWidget child : this.children) {
+                if (child.mouseClicked(mouseX, mouseY, button)) return true;
+            }
+            return true;
+        }
     }
 
     private final class PackListFrame extends AbstractFrame {
@@ -184,11 +279,8 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
             this.drawable.clear();
             this.controlElements.clear();
             for (int row = 0; row < packs.size(); row++) {
-                Pack pack = packs.get(row);
-                FlatButtonWidget button = createPackButton(new Dim2i(this.dim.x(), this.dim.y() + row * PACK_ROW_HEIGHT,
-                        this.dim.width(), PACK_ROW_HEIGHT), pack);
-                button.setStyle(PACK_ROW_STYLE);
-                this.children.add(button);
+                this.children.add(new PackRowFrame(new Dim2i(this.dim.x(), this.dim.y() + row * PACK_ROW_HEIGHT,
+                        this.dim.width(), PACK_ROW_HEIGHT), packs.get(row)));
             }
             super.buildFrame();
         }

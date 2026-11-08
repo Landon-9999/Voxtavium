@@ -30,15 +30,14 @@ public class TickBoxControl implements Control<Boolean> {
 
         public TickBoxControlElement(Option<Boolean> option, Dim2i dim) {
             super(option, dim);
-            this.button = new Rect2i(dim.getLimitX() - 16, dim.getCenterY() - 5, 10, 10);
+            this.button = new Rect2i(dim.getLimitX() - 16, dim.getCenterY() - CHECKBOX_SIZE / 2,
+                    CHECKBOX_SIZE, CHECKBOX_SIZE);
         }
 
         public void render(GuiGraphics drawContext, int mouseX, int mouseY, float delta) {
             super.render(drawContext, mouseX, mouseY, delta);
             int x = this.button.x();
             int y = this.button.y();
-            int w = x + this.button.width();
-            int h = y + this.button.height();
             boolean enabled = this.option.isAvailable();
             boolean ticked = this.option.getValue();
             int color;
@@ -49,11 +48,7 @@ public class TickBoxControl implements Control<Boolean> {
                 color = 0xFFAAAAAA;
             }
 
-            if (ticked) {
-                this.drawRect(drawContext, x + 2, y + 2, w - 2, h - 2, color);
-            }
-
-            this.drawBorder(drawContext, x, y, w, h, color);
+            this.drawCheckbox(drawContext, x, y, ticked, color);
         }
 
         @Override
