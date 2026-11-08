@@ -24,6 +24,18 @@ public interface ControlValueFormatter {
         };
     }
 
+    static ControlValueFormatter fov() {
+        return (v) -> {
+            if (v == 70) {
+                return ComponentUtil.translatable("options.fov.min");
+            } else if (v == 110) {
+                return ComponentUtil.translatable("options.fov.max");
+            } else {
+                return ComponentUtil.literal(Integer.toString(v));
+            }
+        };
+    }
+
     static ControlValueFormatter biomeBlend() {
         return (v) -> v == 0 ? ComponentUtil.translatable("gui.none") : ComponentUtil.translatable("sodium.options.biome_blend.value", v);
     }

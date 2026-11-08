@@ -191,6 +191,7 @@ sodium.options.fps_limit.tooltip=Limits the maximum number of frames per second.
 celeritas.options.background_fps_limit.name=Background FPS Limit
 celeritas.options.background_fps_limit.tooltip=Limits FPS while the game window is unfocused. Off keeps the normal limit.
 sodium.options.view_bobbing.tooltip=If enabled the player's view will sway and bob when moving around. Players who experience motion sickness while playing can benefit from disabling this.
+celeritas.options.fov.tooltip=Sets the base field of view, independently of movement-related FOV effects.
 celeritas.options.fov_effects.name=FOV Effects
 celeritas.options.fov_effects.tooltip=Controls FOV changes from sprinting, movement speed, flying, and drawing a bow. Mod-provided FOV event changes remain unchanged.
 sodium.options.attack_indicator.tooltip=Controls where the Attack Indicator is displayed on screen.
