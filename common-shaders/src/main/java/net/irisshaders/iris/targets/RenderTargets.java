@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 
 import static com.mitchej123.glsm.RenderSystemService.RENDER_SYSTEM;
 
@@ -18,6 +19,9 @@ import net.irisshaders.iris.shaderpack.properties.PackRenderTargetDirectives;
 import org.joml.Vector2i;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL43C;
+import org.lwjgl.system.MemoryUtil;
 
 public class RenderTargets {
 	private final RenderTarget[] targets;
@@ -29,6 +33,11 @@ public class RenderTargets {
 	private final List<GlFramebuffer> ownedFramebuffers;
 	private final List<FramebufferSpec> framebufferSpecs;
 	private final BooleanSupplier oddParitySupplier = this::isOddParity;
+	private final RenderTargetFrameState frameState = new RenderTargetFrameState();
+	private final IntConsumer retainedTargetCopier = this::copyRetainedTarget;
+	private GlFramebuffer[] retainedCopySources;
+	private GlFramebuffer[] retainedCopyDestinations;
+	private boolean imageCopySupported;
 	private final Map<Integer, PackRenderTargetDirectives.RenderTargetSettings> targetSettingsMap;
 	private final PackDirectives packDirectives;
 	private int currentDepthTexture;
@@ -40,8 +49,6 @@ public class RenderTargets {
 	private boolean translucentDepthDirty;
 	private boolean handDepthDirty;
 	private boolean preHandDepthUsed;
-	private boolean oddParity;
-	private boolean frameStarted;
 	private ImmutableSet<Integer> altUsedTargets = ImmutableSet.of();
 
 	private int cachedDepthBufferVersion;
@@ -152,9 +159,25 @@ public class RenderTargets {
 		preHandDepthUsed = true;
 	}
 
-	public void enableParity(ImmutableSet<Integer> parityTargets) {
-		for (int target : parityTargets) {
+	public void configureFrameFlips(ImmutableSet<Integer> flippedTargets) {
+		for (int target : flippedTargets) {
+			getOrCreate(target).getAltTexture();
+		}
+		frameState.configure(flippedTargets, target -> targetSettingsMap.get(target).shouldClear());
+		for (int target : frameState.getParityTargets()) {
 			getOrCreate(target).enableParity(oddParitySupplier);
+		}
+
+		if (frameState.hasRetainedTargets()) {
+			imageCopySupported = GL.getCapabilities().glCopyImageSubData != MemoryUtil.NULL;
+			if (!imageCopySupported) {
+				retainedCopySources = new GlFramebuffer[targets.length];
+				retainedCopyDestinations = new GlFramebuffer[targets.length];
+				frameState.copyRetainedTargets(target -> {
+					retainedCopySources[target] = createColorFramebuffer(ImmutableSet.of(), new int[]{target});
+					retainedCopyDestinations[target] = createColorFramebuffer(ImmutableSet.of(target), new int[]{target});
+				});
+			}
 		}
 
 		for (FramebufferSpec spec : framebufferSpecs) {
@@ -163,15 +186,35 @@ public class RenderTargets {
 	}
 
 	public void advanceParity() {
-		if (frameStarted) {
-			oddParity = !oddParity;
-		} else {
-			frameStarted = true;
-		}
+		frameState.advanceFrame();
 	}
 
 	public boolean isOddParity() {
-		return oddParity;
+		return frameState.isOddParity();
+	}
+
+	public void copyRetainedTargets() {
+		if (!frameState.hasRetainedTargets()) {
+			return;
+		}
+		frameState.copyRetainedTargets(retainedTargetCopier);
+		IrisRenderSystem.memoryBarrier(GL43C.GL_TEXTURE_UPDATE_BARRIER_BIT | GL43C.GL_TEXTURE_FETCH_BARRIER_BIT);
+	}
+
+	private void copyRetainedTarget(int index) {
+		RenderTarget target = targets[index];
+		int width = target.getWidth();
+		int height = target.getHeight();
+		if (imageCopySupported) {
+			GL43C.glCopyImageSubData(
+				target.getAltTexture(), GL20C.GL_TEXTURE_2D, 0, 0, 0, 0,
+				target.getMainTexture(), GL20C.GL_TEXTURE_2D, 0, 0, 0, 0,
+				width, height, 1);
+		} else {
+			IrisRenderSystem.blitFramebuffer(retainedCopySources[index].getId(), retainedCopyDestinations[index].getId(),
+				0, 0, width, height, 0, 0, width, height,
+				GL30C.GL_COLOR_BUFFER_BIT, GL20C.GL_NEAREST);
+		}
 	}
 
 	private void buildOddParityVariant(FramebufferSpec spec) {

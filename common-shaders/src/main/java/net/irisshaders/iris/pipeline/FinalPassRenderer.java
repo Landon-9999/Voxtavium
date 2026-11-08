@@ -106,7 +106,7 @@ public class FinalPassRenderer {
 			? org.taumc.celeritas.CeleritasShaderVersionService.INSTANCE.createFallbackFinalProgram(() -> baseline.getColorAttachment(0))
 			: null;
 
-		renderTargets.enableParity(flippedBuffers);
+		renderTargets.configureFrameFlips(flippedBuffers);
 
 		GL_STATE_MANAGER.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, 0);
 	}
@@ -246,7 +246,7 @@ public class FinalPassRenderer {
 			resetRenderTarget(renderTargets.get(i));
 		}
 
-
+		renderTargets.copyRetainedTargets();
 		// Make sure to reset the viewport to how it was before... Otherwise weird issues could occur.
 		// Also bind the "main" framebuffer if it isn't already bound.
 		MINECRAFT_SHIM.bindMainFramebuffer();

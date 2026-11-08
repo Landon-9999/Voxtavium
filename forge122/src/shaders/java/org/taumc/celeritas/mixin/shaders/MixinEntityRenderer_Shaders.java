@@ -134,10 +134,10 @@ public abstract class MixinEntityRenderer_Shaders {
             DistantHorizonsEventBridge.setCameraOffset(0.0F, camera.getEyeHeight(), 0.0F);
         }
 
-        if (Float.isFinite(this.iris$cameraOffset.x)
-                && Float.isFinite(this.iris$cameraOffset.y)
-                && Float.isFinite(this.iris$cameraOffset.z)) {
-            modelView.translate(this.iris$cameraOffset);
+        if (Float.isFinite(renderedCameraOffsetX)
+                && Float.isFinite(renderedCameraOffsetY)
+                && Float.isFinite(renderedCameraOffsetZ)) {
+            modelView.translate(renderedCameraOffsetX, renderedCameraOffsetY, renderedCameraOffsetZ);
         }
 
         CapturedRenderingState.INSTANCE.setGbufferModelView(modelView);

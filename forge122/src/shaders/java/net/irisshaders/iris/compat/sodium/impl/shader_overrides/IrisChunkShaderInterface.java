@@ -26,7 +26,9 @@ import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.Entity;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.terrain.ShaderCameraTransform;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderBindingContext;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformBlock;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloat3v;
@@ -41,6 +43,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL32C;
 
 public class IrisChunkShaderInterface implements ChunkShaderInterface {
@@ -71,6 +75,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
     private final boolean isShadowPass;
     private final CustomUniforms customUniforms;
     private final VintageTranslucentTerrainState translucentTerrainState = new VintageTranslucentTerrainState();
+    private final ShaderCameraTransform cameraTransform = new ShaderCameraTransform();
 
     public IrisChunkShaderInterface(int handle, ShaderBindingContext contextExt, SodiumTerrainPipeline pipeline,
                                     ChunkShaderOptions options, boolean isTess, boolean isShadowPass,
@@ -185,6 +190,21 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
 
     @Override
     public void setModelViewMatrix(Matrix4fc modelView) {
+        if (this.isShadowPass) {
+            this.cameraTransform.set(modelView, 0.0F, 0.0F, 0.0F);
+        } else {
+            Entity camera = Minecraft.getMinecraft().getRenderViewEntity();
+            float partialTicks = CapturedRenderingState.INSTANCE.getTickDelta();
+            double baseX = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partialTicks;
+            double baseY = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partialTicks;
+            double baseZ = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks;
+            Vector3d cameraPosition = CapturedRenderingState.INSTANCE.getCameraPosition();
+            this.cameraTransform.set(modelView,
+                    (float) (cameraPosition.x - baseX),
+                    (float) (cameraPosition.y - baseY),
+                    (float) (cameraPosition.z - baseZ));
+        }
+        modelView = this.cameraTransform.modelView();
         if (this.uniformModelViewMatrix != null) {
             this.uniformModelViewMatrix.set(modelView);
         }
@@ -210,7 +230,8 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
     @Override
     public void setRegionOffset(float x, float y, float z) {
         if (this.uniformRegionOffset != null) {
-            this.uniformRegionOffset.set(x, y, z);
+            Vector3f offset = this.cameraTransform.regionOffset(x, y, z);
+            this.uniformRegionOffset.set(offset.x, offset.y, offset.z);
         }
     }
 
