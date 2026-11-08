@@ -1,8 +1,23 @@
 package net.irisshaders.iris.shaderpack.parsing;
 
+import kroppeb.stareval.exception.ParseException;
+import kroppeb.stareval.expression.Expression;
+import kroppeb.stareval.function.FunctionContext;
+import kroppeb.stareval.function.FunctionReturn;
+import kroppeb.stareval.function.Type;
+import kroppeb.stareval.parser.Parser;
+import kroppeb.stareval.resolver.ExpressionResolver;
+import net.irisshaders.iris.parsing.IrisFunctions;
+import net.irisshaders.iris.parsing.IrisOptions;
 import net.irisshaders.iris.shaderpack.programs.ComputeSource;
 import org.joml.Vector2f;
 import org.joml.Vector3i;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
@@ -41,7 +56,8 @@ public class ComputeDirectiveParser {
 		}
 	}
 
-	public static void setComputeWorkGroupsRelative(ComputeSource source, ConstDirectiveParser.ConstDirective directive) {
+	public static void setComputeWorkGroupsRelative(ComputeSource source, ConstDirectiveParser.ConstDirective directive,
+												  List<ConstDirectiveParser.ConstDirective> constDirectives) {
 		if (!directive.getValue().startsWith("vec2")) {
 			IRIS_LOGGER.error("Failed to process " + directive + ": value was not a valid vec2 constructor");
 		}
@@ -66,12 +82,89 @@ public class ComputeDirectiveParser {
 		}
 
 		try {
-			source.setWorkGroupRelative(new Vector2f(
-				Float.parseFloat(parts[0]),
-				Float.parseFloat(parts[1])
-			));
-		} catch (NumberFormatException e) {
+			float x;
+			float y;
+			try {
+				x = Float.parseFloat(parts[0]);
+				y = Float.parseFloat(parts[1]);
+			} catch (NumberFormatException e) {
+				ConstantContext constants = new ConstantContext(constDirectives);
+				x = constants.evaluate(Type.Float, parts[0]).floatReturn;
+				y = constants.evaluate(Type.Float, parts[1]).floatReturn;
+			}
+			source.setWorkGroupRelative(new Vector2f(x, y));
+		} catch (ParseException | RuntimeException e) {
 			IRIS_LOGGER.error("Failed to process " + directive, e);
+		}
+	}
+
+	private static final class ConstantContext implements FunctionContext {
+		private final Map<String, ConstDirectiveParser.ConstDirective> declarations = new HashMap<>();
+		private final Map<String, Expression> values = new HashMap<>();
+		private final Set<String> evaluating = new HashSet<>();
+		private final ExpressionResolver resolver;
+
+		private ConstantContext(List<ConstDirectiveParser.ConstDirective> directives) {
+			for (ConstDirectiveParser.ConstDirective directive : directives) {
+				if (directive.getType() == ConstDirectiveParser.Type.INT
+						|| directive.getType() == ConstDirectiveParser.Type.FLOAT) {
+					declarations.put(directive.getKey(), directive);
+				}
+			}
+			resolver = new ExpressionResolver(IrisFunctions.functions, name -> {
+				ConstDirectiveParser.ConstDirective declaration = declarations.get(name);
+				return declaration == null ? null : typeOf(declaration);
+			});
+		}
+
+		private static Type typeOf(ConstDirectiveParser.ConstDirective directive) {
+			return directive.getType() == ConstDirectiveParser.Type.INT ? Type.Int : Type.Float;
+		}
+
+		private FunctionReturn evaluate(Type type, String expression) throws ParseException {
+			FunctionReturn result = new FunctionReturn();
+			try {
+				if (type == Type.Int) {
+					result.intReturn = Integer.parseInt(expression);
+				} else {
+					result.floatReturn = Float.parseFloat(expression);
+				}
+				return result;
+			} catch (NumberFormatException e) {
+				resolver.resolveExpression(type, Parser.parse(expression, IrisOptions.options))
+						.evaluateTo(this, result);
+				return result;
+			}
+		}
+
+		@Override
+		public Expression getVariable(String name) {
+			Expression value = values.get(name);
+			if (value != null) {
+				return value;
+			}
+			ConstDirectiveParser.ConstDirective declaration = declarations.get(name);
+			if (declaration == null) {
+				throw new IllegalArgumentException("Unknown compute constant: " + name);
+			}
+			if (!evaluating.add(name)) {
+				throw new IllegalArgumentException("Cyclic compute constant: " + name);
+			}
+			try {
+				Type type = typeOf(declaration);
+				value = type.createConstant(evaluate(type, declaration.getValue()));
+				values.put(name, value);
+				return value;
+			} catch (ParseException e) {
+				throw new IllegalArgumentException("Invalid compute constant: " + name, e);
+			} finally {
+				evaluating.remove(name);
+			}
+		}
+
+		@Override
+		public boolean hasVariable(String name) {
+			return declarations.containsKey(name);
 		}
 	}
 }

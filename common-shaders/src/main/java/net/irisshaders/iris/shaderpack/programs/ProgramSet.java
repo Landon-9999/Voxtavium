@@ -357,7 +357,7 @@ public class ProgramSet implements ProgramSetInterface {
 						if (directive.getType() == ConstDirectiveParser.Type.IVEC3 && directive.getKey().equals("workGroups")) {
 							ComputeDirectiveParser.setComputeWorkGroups(source, directive);
 						} else if (directive.getType() == ConstDirectiveParser.Type.VEC2 && directive.getKey().equals("workGroupsRender")) {
-							ComputeDirectiveParser.setComputeWorkGroupsRelative(source, directive);
+							ComputeDirectiveParser.setComputeWorkGroupsRelative(source, directive, constDirectives);
 						}
 					}
 				});
