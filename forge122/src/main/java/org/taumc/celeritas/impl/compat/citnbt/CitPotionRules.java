@@ -17,7 +17,7 @@ public final class CitPotionRules {
     private CitPotionRules() {
     }
 
-    public static List<CitRule> create(ResourceLocation textureFile, int packPriority) {
+    public static List<CitRule> create(ResourceLocation textureFile) {
         String path = textureFile.getPath();
         String prefix;
         if (path.startsWith("optifine/cit/potion/")) {
@@ -43,7 +43,7 @@ public final class CitPotionRules {
         if (name.equals("empty")) {
             return form.equals("normal")
                     ? Collections.singletonList(CitRule.parse(textureFile,
-                            properties(textureFile, "minecraft:glass_bottle"), packPriority))
+                            properties(textureFile, "minecraft:glass_bottle")))
                     : Collections.emptyList();
         }
         if (name.equals("water") || name.equals("awkward") || name.equals("thick") || name.equals("mundane")) {
@@ -51,7 +51,7 @@ public final class CitPotionRules {
             Properties properties = properties(textureFile, item);
             properties.setProperty("nbt.Potion", "regex:(?:minecraft:)?" + name);
             properties.setProperty("nbt.CustomPotionEffects.*", "exists:false");
-            return Collections.singletonList(CitRule.parse(textureFile, properties, packPriority));
+            return Collections.singletonList(CitRule.parse(textureFile, properties));
         }
         if (name.equals("other")) {
             if (!form.equals("normal")) return Collections.emptyList();
@@ -60,7 +60,7 @@ public final class CitPotionRules {
             if (effectful != null) properties.setProperty("nbt.Potion", "!" + effectful);
             properties.setProperty("nbt.CustomPotionEffects.*", "exists:false");
             properties.setProperty("weight", "-1");
-            return Collections.singletonList(CitRule.parse(textureFile, properties, packPriority));
+            return Collections.singletonList(CitRule.parse(textureFile, properties));
         }
         String effect = effect(name);
         if (effect == null) return Collections.emptyList();
@@ -69,7 +69,7 @@ public final class CitPotionRules {
         if (potions != null) {
             Properties properties = properties(textureFile, item);
             properties.setProperty("nbt.Potion", potions);
-            rules.add(CitRule.parse(textureFile, properties, packPriority));
+            rules.add(CitRule.parse(textureFile, properties));
         }
         ResourceLocation effectId = new ResourceLocation("minecraft", effect);
         if (Potion.REGISTRY.containsKey(effectId)) {
@@ -78,7 +78,7 @@ public final class CitPotionRules {
                 Properties properties = properties(textureFile, item);
                 properties.setProperty("nbt.CustomPotionEffects.*.Id", id > 127
                         ? "regex:(?:" + id + "|" + (byte) id + ")" : Integer.toString(id));
-                rules.add(CitRule.parse(textureFile, properties, packPriority));
+                rules.add(CitRule.parse(textureFile, properties));
             }
         }
         return rules;

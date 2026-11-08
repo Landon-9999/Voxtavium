@@ -23,8 +23,7 @@ public final class CitRule {
     public enum Type { ITEM, ARMOR, ELYTRA, ENCHANTMENT }
     private static final NBTTagList EMPTY_ENCHANTMENTS = new NBTTagList();
 
-    public static final Comparator<CitRule> ORDER = Comparator.comparingInt((CitRule rule) -> rule.packPriority).reversed()
-            .thenComparing(Comparator.comparingInt((CitRule rule) -> rule.weight).reversed())
+    public static final Comparator<CitRule> ORDER = Comparator.comparingInt((CitRule rule) -> rule.weight).reversed()
             .thenComparing(rule -> filename(rule.id))
             .thenComparing(rule -> rule.id.toString());
 
@@ -37,7 +36,6 @@ public final class CitRule {
     public final Map<String, ResourceLocation> models;
     public final int weight;
     public final int layer;
-    public final int packPriority;
     public final float speed;
     public final float rotation;
     public final float duration;
@@ -52,9 +50,8 @@ public final class CitRule {
     private final EnumHand hand;
     private final CitNbtMatcher[] nbt;
 
-    private CitRule(ResourceLocation id, Properties properties, int packPriority) {
+    private CitRule(ResourceLocation id, Properties properties) {
         this.id = id;
-        this.packPriority = packPriority;
         String type = properties.getProperty("type", "item").trim();
         this.type = switch (type) {
             case "item" -> Type.ITEM;
@@ -111,9 +108,9 @@ public final class CitRule {
         this.nbt = nbt.toArray(new CitNbtMatcher[0]);
     }
 
-    public static CitRule parse(ResourceLocation id, Properties properties, int packPriority) {
+    public static CitRule parse(ResourceLocation id, Properties properties) {
         try {
-            return new CitRule(id, properties, packPriority);
+            return new CitRule(id, properties);
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException(id + ": " + exception.getMessage(), exception);
         }

@@ -87,7 +87,7 @@ public final class CitResources implements IResourcePack {
             String path = id.getPath();
             if (path.endsWith(".png")) {
                 try {
-                    rules.addAll(CitPotionRules.create(id, entry.getValue().priority));
+                    rules.addAll(CitPotionRules.create(id));
                 } catch (IllegalArgumentException exception) {
                     CeleritasVintage.logger().warn("Unable to load CIT potion texture {}", id, exception);
                 }
@@ -105,7 +105,7 @@ public final class CitResources implements IResourcePack {
                         globalPriority = entry.getValue().priority;
                     }
                 } else {
-                    rules.add(CitRule.parse(id, properties, entry.getValue().priority));
+                    rules.add(CitRule.parse(id, properties));
                 }
             } catch (IOException | IllegalArgumentException exception) {
                 CeleritasVintage.logger().warn("Unable to load CIT rule {} from {}", id, entry.getValue().pack.getPackName(), exception);
