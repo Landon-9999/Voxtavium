@@ -39,6 +39,7 @@ public final class ShaderOptionsMenu {
     private final OptionPage globals;
     private String selectedPack;
     private boolean shadersEnabled;
+    private boolean retryRequested;
     private ITextComponent statusMessage;
     private List<String> statusLines = List.of();
     private int statusWidth;
@@ -102,7 +103,7 @@ public final class ShaderOptionsMenu {
                 || this.shadersEnabled != configuredShadersEnabled();
     }
     public boolean hasChanges() {
-        return this.packChanged() || !IrisCommon.getShaderPackOptionQueue().isEmpty()
+        return this.retryRequested || this.packChanged() || !IrisCommon.getShaderPackOptionQueue().isEmpty()
                 || this.options().anyMatch(Option::hasChanged);
     }
 
@@ -110,7 +111,12 @@ public final class ShaderOptionsMenu {
         if (!Objects.equals(pack, this.selectedPack) || !this.shadersEnabled) {
             this.selectedPack = pack;
             this.shadersEnabled = true;
+            this.retryRequested = false;
             this.discardPackEdits();
+            this.clearStatus();
+            this.rebuild();
+        } else if (!this.packChanged() && this.hasLoadFailed()) {
+            this.retryRequested = true;
             this.clearStatus();
             this.rebuild();
         }
@@ -119,6 +125,7 @@ public final class ShaderOptionsMenu {
     public void setShadersEnabled(boolean enabled) {
         if (this.shadersEnabled == enabled || enabled && this.selectedPack == null) return;
         this.shadersEnabled = enabled;
+        this.retryRequested = false;
         this.discardPackEdits();
         this.clearStatus();
         this.rebuild();
@@ -158,6 +165,7 @@ public final class ShaderOptionsMenu {
     public void undo() {
         this.selectedPack = configuredPack();
         this.shadersEnabled = configuredShadersEnabled();
+        this.retryRequested = false;
         this.discardPackEdits();
         this.clearStatus();
         this.rebuild();
@@ -166,6 +174,11 @@ public final class ShaderOptionsMenu {
     private void discardPackEdits() {
         IrisCommon.getShaderPackOptionQueue().clear();
         this.settings.clear();
+    }
+
+    private boolean hasLoadFailed() {
+        return this.shadersEnabled && (IrisCommon.isFallback() || IrisCommon.getCurrentPack().isEmpty()
+                || !Objects.equals(this.selectedPack, IrisCommon.getCurrentPackName()));
     }
 
     public void apply(boolean globalsChanged) {
@@ -192,6 +205,7 @@ public final class ShaderOptionsMenu {
             this.showStatus("save_failed");
             return;
         }
+        this.retryRequested = false;
         boolean toggleOnly = !globalsChanged && oldEnabled != this.shadersEnabled
                 && Objects.equals(oldPack, this.selectedPack)
                 && IrisCommon.getShaderPackOptionQueue().isEmpty()
@@ -207,8 +221,7 @@ public final class ShaderOptionsMenu {
         }
         this.settings.refresh(changedPack);
         this.rebuild();
-        if (this.shadersEnabled && (IrisCommon.isFallback() || IrisCommon.getCurrentPack().isEmpty()
-                || !Objects.equals(this.selectedPack, IrisCommon.getCurrentPackName()))) {
+        if (this.hasLoadFailed()) {
             this.showStatus("load_failed");
         }
     }
