@@ -1,7 +1,10 @@
 package org.taumc.celeritas.mixin.compat.citnbt;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.client.resources.SimpleReloadableResourceManager;
+import net.minecraft.client.resources.IResourceManagerReloadListener;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -21,6 +24,16 @@ public abstract class CitResourceReloadMixin {
 
     @Inject(method = "reloadResources", at = @At("RETURN"))
     private void celeritas$reloadCitAnimations(List<IResourcePack> packs, CallbackInfo ci) {
-        if (CitRegistry.enabled()) CitAnimations.reload((SimpleReloadableResourceManager) (Object) this);
+        if (CitRegistry.enabled()) {
+            CitAnimations.reload((SimpleReloadableResourceManager) (Object) this,
+                    Minecraft.getMinecraft().getTextureManager());
+        }
+    }
+
+    @Inject(method = "registerReloadListener", at = @At("RETURN"))
+    private void celeritas$initializeCitAnimations(IResourceManagerReloadListener listener, CallbackInfo ci) {
+        if (CitRegistry.enabled() && listener instanceof TextureManager textures) {
+            CitAnimations.reload((SimpleReloadableResourceManager) (Object) this, textures);
+        }
     }
 }

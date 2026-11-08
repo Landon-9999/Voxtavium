@@ -1,6 +1,5 @@
 package org.taumc.celeritas.impl.compat.citnbt;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.texture.ITextureObject;
@@ -44,9 +43,9 @@ public final class CitAnimations {
         animations = EMPTY;
     }
 
-    public static void reload(IResourceManager manager) {
+    public static void reload(IResourceManager manager, TextureManager textures) {
         clear();
-        if (!CitRegistry.enabled()) return;
+        if (!CitRegistry.enabled() || textures == null) return;
         Set<ResourceLocation> targets = new HashSet<>();
         for (CitRule rule : CitRegistry.rules()) {
             if (rule.type == CitRule.Type.ITEM) continue;
@@ -63,7 +62,6 @@ public final class CitAnimations {
         if (configurations.isEmpty()) return;
         configurations.sort(Comparator.comparing(ResourceLocation::toString));
         List<Animation> loaded = new ArrayList<>();
-        TextureManager textures = Minecraft.getMinecraft().getTextureManager();
         UPLOAD_STATE.begin();
         try {
             for (ResourceLocation configuration : configurations) {
