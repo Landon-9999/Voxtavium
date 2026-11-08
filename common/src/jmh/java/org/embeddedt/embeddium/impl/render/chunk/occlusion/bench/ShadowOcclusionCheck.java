@@ -1,5 +1,6 @@
 package org.embeddedt.embeddium.impl.render.chunk.occlusion.bench;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import org.embeddedt.embeddium.impl.render.chunk.LocalSectionIndex;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
 import org.embeddedt.embeddium.impl.render.chunk.lists.RenderListManager;
@@ -9,6 +10,7 @@ import org.embeddedt.embeddium.impl.render.chunk.occlusion.VisibilityEncoding;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.render.viewport.frustum.Frustum;
 import org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowSearchFrustum;
+import org.embeddedt.embeddium.impl.util.PositionUtil;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -32,6 +34,7 @@ public final class ShadowOcclusionCheck {
                 }
                 for (int sign : new int[]{-1, 1}) {
                     cases += checkRequiredCoverage(mode, cameraOptimized, sign);
+                    cases += checkCameraRegion(mode, cameraOptimized, sign);
                 }
             }
         }
@@ -202,6 +205,68 @@ public final class ShadowOcclusionCheck {
                         expectSubmission(camera, x, y, z, i == 0);
                     }
                     cases++;
+                }
+            }
+        } finally {
+            camera.destroy();
+            shadow.destroy();
+            graph.destroy();
+            for (var section : sections) {
+                if (section != null) {
+                    section.delete();
+                }
+            }
+        }
+        return cases;
+    }
+
+    private static int checkCameraRegion(AsyncOcclusionMode mode, boolean cameraOptimized, int sign) {
+        var graph = new SectionGraph(0, 16, mode, true);
+        var camera = new RenderListManager(graph, false, mode, cameraOptimized, null);
+        var shadow = new RenderListManager(graph, true, mode, true, null);
+        var sections = new RenderSection[5];
+        int cases = 0;
+        try {
+            for (int step = 0; step < sections.length; step++) {
+                int x = step * sign;
+                var region = BenchPlatform.regionManager().createForChunk(x, 8, 0);
+                var section = new RenderSection(region, x, 8, 0);
+                section.setInfo(new BenchSectionData(VisibilityEncoding.EVERYTHING, x, 8, 0, true));
+                graph.attachRenderSection(section);
+                sections[step] = section;
+            }
+            int regions = BenchPlatform.regionManager().getRegionIdsLength();
+            var position = new Vector3d(8.5, 136.5, 8.5);
+            var viewport = new Viewport((minX, minY, minZ, maxX, maxY, maxZ) -> true, position);
+            var room = new LongOpenHashSet();
+            room.add(PositionUtil.packSection(0, 8, 0));
+            room.add(PositionUtil.packSection(sign, 8, 0));
+            for (boolean enclosed : new boolean[]{true, false, true}) {
+                camera.startGraphUpdate(viewport, regions, 96, true, -1, enclosed ? room : null, 32);
+                camera.finishPreviousGraphUpdate();
+                for (boolean requiredCoverage : new boolean[]{false, true}) {
+                    var shadowViewport = requiredCoverage
+                            ? new Viewport(new RequiredCoverageFrustum(sign, 24), position)
+                            : viewport;
+                    for (boolean optimized : new boolean[]{true, false}) {
+                        shadow.startShadowGraphUpdate(shadowViewport, regions, 96,
+                                optimized ? new Vector3f(sign, 0, 0) : null, 32);
+                        shadow.finishPreviousGraphUpdate();
+                        int visible = enclosed && optimized ? requiredCoverage ? 3 : 2 : sections.length;
+                        var stats = shadow.getShadowSearchStatistics();
+                        if (stats == null || stats.optimized() != optimized
+                                || stats.mainVisibleRoots() != (enclosed ? 2 : sections.length)
+                                || stats.visibleSections() != visible) {
+                            throw new AssertionError("Unexpected room shadow statistics: " + stats
+                                    + ", enclosed=" + enclosed + ", requiredCoverage=" + requiredCoverage
+                                    + ", optimized=" + optimized + ", expected visible=" + visible);
+                        }
+                        for (int step = 0; step < sections.length; step++) {
+                            expectSubmission(shadow, step * sign, 8, 0, step < visible);
+                            expectSubmission(camera, step * sign, 8, 0, !enclosed || step < 2);
+                        }
+                        cases++;
+                    }
                 }
             }
         } finally {

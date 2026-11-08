@@ -1,11 +1,14 @@
 package org.embeddedt.embeddium.impl.render.chunk.occlusion;
 
+import it.unimi.dsi.fastutil.longs.LongSet;
 import org.embeddedt.embeddium.impl.render.chunk.LocalSectionIndex;
 import org.embeddedt.embeddium.impl.render.chunk.PackedSectionMetadata;
 import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowSearchFrustum;
+import org.embeddedt.embeddium.impl.util.PositionUtil;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 
@@ -78,6 +81,7 @@ final class ShadowOcclusionCuller {
                      float searchDistance,
                      int numRegions,
                      float lightX, float lightY, float lightZ,
+                     @Nullable LongSet cameraOcclusionSections,
                      int frame)
     {
         // Room for one entry per installed cell, which is all a cell's first visit can need. Only re-expansion can
@@ -94,7 +98,7 @@ final class ShadowOcclusionCuller {
         final long frameStamp = SectionLattice.frameStamp(frame);
 
         int tail = this.seed(frameStamp);
-        this.process(visitor, viewport, searchDistance, towardLight, refinementMask, frameStamp, tail);
+        this.process(visitor, viewport, searchDistance, towardLight, refinementMask, cameraOcclusionSections, frameStamp, tail);
         if (viewport.getFrustum() instanceof ShadowSearchFrustum frustum && frustum.hasRequiredCoverage()) {
             this.includeRequiredCoverage(visitor, viewport, searchDistance, frustum, frameStamp);
         }
@@ -108,7 +112,7 @@ final class ShadowOcclusionCuller {
 
         for (int idx = 0; idx < sections.length; idx++) {
             var section = sections[idx];
-            if (section == null || visitState[idx] >= frameStamp) {
+            if (section == null || (visitState[idx] >= frameStamp && (visitState[idx] & REPORTED_BIT) != 0)) {
                 continue;
             }
 
@@ -237,6 +241,7 @@ final class ShadowOcclusionCuller {
                          float searchDistance,
                          int towardLight,
                          long refinementMask,
+                         @Nullable LongSet cameraOcclusionSections,
                          long frameStamp,
                          int tail)
     {
@@ -271,6 +276,11 @@ final class ShadowOcclusionCuller {
             int chunkX = baseX + ((xyz >>> (2 * XYZ_SHIFT)) & XYZ_LOCAL_MASK);
             int chunkY = baseY + ((xyz >>> XYZ_SHIFT) & XYZ_LOCAL_MASK);
             int chunkZ = baseZ + (xyz & XYZ_LOCAL_MASK);
+
+            if (cameraOcclusionSections != null
+                    && !cameraOcclusionSections.contains(PositionUtil.packSection(chunkX, chunkY, chunkZ))) {
+                continue;
+            }
 
             // Safe to read now and write back further down: expanding a cell only ever writes its neighbours,
             // so nothing between here and there touches this cell's state.

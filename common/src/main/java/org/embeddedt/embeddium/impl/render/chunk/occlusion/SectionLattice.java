@@ -130,6 +130,7 @@ public final class SectionLattice {
     // ShadowOcclusionCuller on the same search thread.
     long[] visibleCells = new long[0];
     int visibleCount;
+    private @Nullable LongSet cameraOcclusionSections;
 
     public int getVisibleCellCount() {
         return this.visibleCount;
@@ -440,6 +441,7 @@ public final class SectionLattice {
         this.culler.findVisible(visitor, viewport, this.visitState, searchDistance, numRegions,
                 useOcclusionCulling, useOptimizedTraversal, useOptimizedTraversal,
                 this.shadowCuller != null, cameraSectionDirections, cameraOcclusionSections, frame);
+        this.cameraOcclusionSections = cameraOcclusionSections;
 
         return this.snapshot(this.visitState, this.mainSnapshotBuffers);
     }
@@ -468,7 +470,7 @@ public final class SectionLattice {
 
         if (useOptimizedTraversal && lightVector != null) {
             this.shadowCuller.findVisible(visitor, viewport, searchDistance, numRegions,
-                    lightVector.x(), lightVector.y(), lightVector.z(), frame);
+                    lightVector.x(), lightVector.y(), lightVector.z(), this.cameraOcclusionSections, frame);
         } else {
             this.culler.findVisible(visitor, viewport, this.shadowVisitState, searchDistance, numRegions,
                     false, false, false, false, -1, null, frame);
