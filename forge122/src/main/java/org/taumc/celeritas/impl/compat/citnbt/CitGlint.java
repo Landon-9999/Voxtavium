@@ -26,6 +26,7 @@ import org.lwjgl.opengl.GL14;
 import org.taumc.celeritas.impl.render.terrain.SpawnerPreviewGlint;
 
 public final class CitGlint {
+    private static final double SCROLL_UNITS_PER_SECOND = 1.0 / 24.0;
     private static final EnumFacing[] FACES = EnumFacing.values();
     private static final IdentityHashMap<CitRule, Effect> EFFECTS = new IdentityHashMap<>();
     private static List<CitRule> rules;
@@ -148,11 +149,14 @@ public final class CitGlint {
         GlStateManager.matrixMode(GL11.GL_TEXTURE);
         GlStateManager.loadIdentity();
         float reference = armor ? 128.0f / 3.0f : 1024.0f;
-        GlStateManager.scale(reference / effect.width, reference / effect.height, 1);
+        float scaleX = reference / effect.width;
+        float scaleY = reference / effect.height;
+        GlStateManager.translate((float) ((seconds * effect.scrollX * scaleX) % 1.0),
+                (float) ((seconds * effect.scrollY * scaleY) % 1.0), 0);
+        GlStateManager.scale(scaleX, scaleY, 1);
         GlStateManager.translate(0.5f, 0.5f, 0);
         GlStateManager.rotate(rule.rotation, 0, 0, 1);
         GlStateManager.translate(-0.5f, -0.5f, 0);
-        GlStateManager.translate((float) ((seconds * rule.speed) % 1.0), 0, 0);
         GlStateManager.matrixMode(GL11.GL_MODELVIEW);
         GlStateManager.resetColor();
         GlStateManager.color(1, 1, 1, 1);
@@ -160,6 +164,8 @@ public final class CitGlint {
 
     private static final class Effect {
         final ResourceLocation texture;
+        final double scrollX;
+        final double scrollY;
         int width;
         int height;
         int src = GL11.GL_SRC_ALPHA;
@@ -169,6 +175,10 @@ public final class CitGlint {
 
         Effect(CitRule rule) {
             texture = CitArmorContext.texture(rule.texture);
+            double rotation = Math.toRadians(rule.rotation);
+            double speed = rule.speed * SCROLL_UNITS_PER_SECOND;
+            scrollX = speed * Math.cos(rotation);
+            scrollY = speed * Math.sin(rotation);
             String blend = rule.blend == null ? "add" : rule.blend.trim().toLowerCase(Locale.ROOT);
             switch (blend) {
                 case "alpha": dst = GL11.GL_ONE_MINUS_SRC_ALPHA; break;
