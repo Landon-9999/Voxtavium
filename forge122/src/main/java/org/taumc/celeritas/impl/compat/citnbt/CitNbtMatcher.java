@@ -35,8 +35,8 @@ public final class CitNbtMatcher {
         if (negative) value = value.substring(1);
         this.raw = value.startsWith("raw:");
         if (this.raw) value = value.substring(4);
-        if (value.startsWith("!")) {
-            negative = !negative;
+        if (!negative && value.startsWith("!")) {
+            negative = true;
             value = value.substring(1);
         }
         this.negative = negative;
