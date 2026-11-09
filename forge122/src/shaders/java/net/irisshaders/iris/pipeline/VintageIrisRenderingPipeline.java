@@ -114,6 +114,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private VintageStageProgram vintageActiveSkyProgram;
     private boolean vintageSkyRenderingActive;
     private boolean vintageSkyAlphaTestOwned;
+    private boolean vintageSkyCompatibilityRenderingActive;
     private boolean vintageCloudRenderingActive;
     private boolean vintageWeatherRenderingActive;
 
@@ -1218,6 +1219,25 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         }
     }
 
+    public void beginVintageSkyCompatibilityRendering() {
+        if (!this.vintageSkyRenderingActive || this.vintageSkyCompatibilityRenderingActive) {
+            return;
+        }
+
+        this.celeritas$unbindVintageStage(this.vintageActiveSkyProgram);
+        this.bindDefault();
+        this.vintageSkyCompatibilityRenderingActive = true;
+    }
+
+    public void endVintageSkyCompatibilityRendering() {
+        if (!this.vintageSkyCompatibilityRenderingActive) {
+            return;
+        }
+
+        this.vintageSkyCompatibilityRenderingActive = false;
+        this.celeritas$bindVintageStage(this.vintageActiveSkyProgram, this.getPhase());
+    }
+
     public void endVintageSkyRendering() {
         if (!this.vintageSkyRenderingActive) {
             return;
@@ -1230,6 +1250,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         GbufferPrograms.runPhaseChangeNotifier();
         this.vintageActiveSkyProgram = null;
         this.vintageSkyRenderingActive = false;
+        this.vintageSkyCompatibilityRenderingActive = false;
         this.bindDefault();
     }
 
