@@ -512,6 +512,9 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
         GLDebug.pushGroup(100, "Clear textures");
 
+        if (clearImages.length != 0) {
+            IrisRenderSystem.memoryBarrier(GL43C.GL_TEXTURE_UPDATE_BARRIER_BIT);
+        }
         for (GlImage image : clearImages) {
             ARBClearTexture.glClearTexImage(image.getId(), 0, image.getFormat().getGlFormat(), image.getPixelType().getGlFormat(), (int[]) null);
         }
