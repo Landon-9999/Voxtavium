@@ -61,7 +61,7 @@ public final class ShaderPackZipCache {
                 }
             }
             if (directory == null) {
-                directory = findShaderDirectory(fileSystem).orElse(null);
+                directory = findShaderDirectory(fileSystem.getRootDirectories().iterator().next()).orElse(null);
             }
             if (directory == null) {
                 return Optional.empty();
@@ -104,17 +104,23 @@ public final class ShaderPackZipCache {
         }
     }
 
-    private static Optional<Path> findShaderDirectory(FileSystem fileSystem) throws IOException {
-        Path root = fileSystem.getRootDirectories().iterator().next();
+    public static Optional<Path> findShaderDirectory(Path root) throws IOException {
         Path direct = root.resolve("shaders");
         if (Files.isDirectory(direct)) {
             return Optional.of(direct);
         }
         try (Stream<Path> paths = Files.walk(root)) {
-            return paths.filter(Files::isDirectory)
-                    .filter(path -> path.endsWith("shaders"))
+            return paths.filter(path -> !path.equals(root) && path.endsWith("shaders"))
+                    .filter(path -> !isResourcePackShaderDirectory(path))
+                    .filter(Files::isDirectory)
                     .findFirst();
         }
+    }
+
+    private static boolean isResourcePackShaderDirectory(Path directory) {
+        Path namespace = directory.getParent();
+        Path assets = namespace == null ? null : namespace.getParent();
+        return assets != null && assets.endsWith("assets");
     }
 
     public record OpenedPack(FileSystem fileSystem, Path shaderDirectory) implements AutoCloseable {

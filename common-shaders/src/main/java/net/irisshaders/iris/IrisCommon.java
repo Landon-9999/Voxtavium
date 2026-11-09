@@ -31,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.stream.Stream;
 import java.util.zip.ZipError;
 import java.util.zip.ZipException;
 
@@ -173,13 +172,8 @@ public class IrisCommon {
             if (pack.equals(getShaderpacksDirectory())) {
                 return false;
             }
-            try (Stream<Path> stream = Files.walk(pack)) {
-                return stream
-                    .filter(Files::isDirectory)
-                    // Prevent a pack simply named "shaders" from being
-                    // identified as a valid pack
-                    .filter(path -> !path.equals(pack))
-                    .anyMatch(path -> path.endsWith("shaders"));
+            try {
+                return ShaderPackZipCache.findShaderDirectory(pack).isPresent();
             } catch (IOException ignored) {
                 // ignored, not a valid shader pack.
                 return false;
@@ -198,12 +192,7 @@ public class IrisCommon {
 
         if (pack.toString().endsWith(".zip")) {
             try (FileSystem zipSystem = FileSystems.newFileSystem(pack, IrisCommon.class.getClassLoader())) {
-                Path root = zipSystem.getRootDirectories().iterator().next();
-                try (Stream<Path> stream = Files.walk(root)) {
-                    return stream
-                        .filter(Files::isDirectory)
-                        .anyMatch(path -> path.endsWith("shaders"));
-                }
+                return ShaderPackZipCache.findShaderDirectory(zipSystem.getRootDirectories().iterator().next()).isPresent();
             } catch (ZipError zipError) {
                 // Java 8 seems to throw a ZipError instead of a subclass of IOException
                 IRIS_LOGGER.warn("The ZIP at " + pack + " is corrupt");
@@ -292,27 +281,7 @@ public class IrisCommon {
         FileSystem zipSystem = FileSystems.newFileSystem(shaderpackPath, IrisCommon.class.getClassLoader());
         IrisCommon.zipFileSystem = zipSystem;
 
-        // Should only be one root directory for a zip shaderpack
-        Path root = zipSystem.getRootDirectories().iterator().next();
-
-        Path potentialShaderDir = zipSystem.getPath("shaders");
-
-        // If the shaders dir was immediately found return it
-        // Otherwise, manually search through each directory path until it ends with "shaders"
-        if (Files.exists(potentialShaderDir)) {
-            return Optional.of(potentialShaderDir);
-        }
-
-        // Sometimes shaderpacks have their shaders directory within another folder in the shaderpack
-        // For example Sildurs-Vibrant-Shaders.zip/shaders
-        // While other packs have Trippy-Shaderpack-master.zip/Trippy-Shaderpack-master/shaders
-        // This makes it hard to determine what is the actual shaders dir
-        try (Stream<Path> stream = Files.walk(root)) {
-            return stream
-                .filter(Files::isDirectory)
-                .filter(path -> path.endsWith("shaders"))
-                .findFirst();
-        }
+        return ShaderPackZipCache.findShaderDirectory(zipSystem.getRootDirectories().iterator().next());
     }
 
     static Optional<Properties> tryReadConfigProperties(Path path) {
@@ -455,11 +424,15 @@ public class IrisCommon {
 				return false;
 			}
 
-			// If it's a folder-based shaderpack, just use the shaders subdirectory
-			shaderPackPath = shaderPackRoot.resolve("shaders");
+            try {
+                shaderPackPath = ShaderPackZipCache.findShaderDirectory(shaderPackRoot).orElse(null);
+            } catch (IOException e) {
+                IRIS_LOGGER.error("Failed to load the shaderpack \"{}\"!", name, e);
+                return false;
+            }
 		}
 
-		if (!Files.exists(shaderPackPath)) {
+		if (shaderPackPath == null || !Files.isDirectory(shaderPackPath)) {
 			IRIS_LOGGER.error("Could not load the shaderpack \"{}\" because it appears to lack a \"shaders\" directory", name);
 			return false;
 		}

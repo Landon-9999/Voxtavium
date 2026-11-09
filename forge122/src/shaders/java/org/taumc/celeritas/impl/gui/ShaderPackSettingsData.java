@@ -17,6 +17,7 @@ import net.irisshaders.iris.shaderpack.option.ShaderPackOptions;
 import net.irisshaders.iris.shaderpack.option.menu.OptionMenuContainer;
 import net.irisshaders.iris.shaderpack.preprocessor.PropertiesPreprocessor;
 import net.irisshaders.iris.shaderpack.properties.ShaderProperties;
+import org.taumc.celeritas.impl.shaderpack.ShaderPackZipCache;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,7 +35,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.stream.Stream;
 
 record ShaderPackSettingsData(ShaderPackOptions options, OptionMenuContainer menu, LanguageMap language) {
     static ShaderPackSettingsData from(ShaderPack pack) {
@@ -51,15 +51,14 @@ record ShaderPackSettingsData(ShaderPackOptions options, OptionMenuContainer men
         Map<String, String> values = new HashMap<>();
         Properties saved = readValues(IrisCommon.getShaderPackConfigPath(name));
         for (String key : saved.stringPropertyNames()) values.put(key, saved.getProperty(key));
-        if (Files.isDirectory(source)) return parse(source.resolve("shaders"), values, environmentDefines);
+        if (Files.isDirectory(source)) {
+            Path root = ShaderPackZipCache.findShaderDirectory(source)
+                    .orElseThrow(() -> new IOException("No shaders directory in " + name));
+            return parse(root, values, environmentDefines);
+        }
         try (FileSystem zip = FileSystems.newFileSystem(source, ShaderPackSettingsData.class.getClassLoader())) {
-            Path root = zip.getPath("/shaders");
-            if (!Files.isDirectory(root)) {
-                try (Stream<Path> paths = Files.walk(zip.getPath("/"))) {
-                    root = paths.filter(Files::isDirectory).filter(path -> path.endsWith("shaders"))
-                            .findFirst().orElseThrow(() -> new IOException("No shaders directory in " + name));
-                }
-            }
+            Path root = ShaderPackZipCache.findShaderDirectory(zip.getPath("/"))
+                    .orElseThrow(() -> new IOException("No shaders directory in " + name));
             return parse(root, values, environmentDefines);
         }
     }
