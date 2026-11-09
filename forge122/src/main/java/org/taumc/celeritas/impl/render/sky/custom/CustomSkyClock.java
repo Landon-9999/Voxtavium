@@ -2,9 +2,8 @@ package org.taumc.celeritas.impl.render.sky.custom;
 
 final class CustomSkyClock {
     private static final double NANOS_PER_TICK = 50_000_000.0;
-    private static final double MAX_FRAME_TICKS = 1.0;
+    private static final double MIN_FRAME_BUDGET_TICKS = 1.0;
     private static final double CATCH_UP_RATE = 2.0;
-    private static final long MAX_TIME_CORRECTION_TICKS = 20;
 
     private boolean initialized;
     private boolean daylightCycle;
@@ -12,6 +11,7 @@ final class CustomSkyClock {
     private long previousTotalTime;
     private float previousPartialTicks;
     private long previousFrameTime;
+    private double previousFrameTicks;
     private double lag;
     private long time;
     private float partialTicks;
@@ -24,16 +24,24 @@ final class CustomSkyClock {
         long timeDelta = worldTime - previousTime;
         long totalDelta = totalTime - previousTotalTime;
         if (!initialized || !daylightCycle || daylightCycle != this.daylightCycle
-                || Math.abs((double) timeDelta - totalDelta) > MAX_TIME_CORRECTION_TICKS) {
+                || timeDelta != totalDelta) {
             lag = 0;
             time = worldTime;
             partialTicks = daylightCycle ? tickDelta : 0;
+            previousFrameTicks = 0;
+            previousFrameTime = now;
         } else {
-            lag += timeDelta + (double) tickDelta - previousPartialTicks;
-            if (!paused) {
+            double sourceDelta = timeDelta + (double) tickDelta - previousPartialTicks;
+            lag += sourceDelta;
+            if (paused) {
+                previousFrameTicks = 0;
+                previousFrameTime = now;
+            } else if (sourceDelta != 0.0) {
                 double elapsed = Math.max(0L, now - previousFrameTime) / NANOS_PER_TICK;
-                double advance = Math.max(0.0, Math.min(lag, Math.min(elapsed, MAX_FRAME_TICKS) * CATCH_UP_RATE));
-                lag -= advance;
+                double budget = Math.min(elapsed, Math.max(MIN_FRAME_BUDGET_TICKS, previousFrameTicks)) * CATCH_UP_RATE;
+                lag -= Math.max(0.0, Math.min(lag, budget));
+                previousFrameTicks = elapsed;
+                previousFrameTime = now;
             }
             double relativeTime = tickDelta - lag;
             long wholeTicks = (long) Math.floor(relativeTime);
@@ -45,7 +53,6 @@ final class CustomSkyClock {
         previousTime = worldTime;
         previousTotalTime = totalTime;
         previousPartialTicks = tickDelta;
-        previousFrameTime = now;
     }
 
     long worldTime() {
