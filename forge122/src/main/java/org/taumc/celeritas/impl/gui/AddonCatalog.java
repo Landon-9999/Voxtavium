@@ -19,7 +19,7 @@ public final class AddonCatalog {
     }
 
     public static List<Entry> entries(List<OptionPage> addonPages) {
-        List<Entry> entries = new ArrayList<>(8);
+        List<Entry> entries = new ArrayList<>(9);
         boolean biomeBlendInstalled = Loader.isModLoaded("betterbiomeblend");
         boolean biomeBlendSupported = BetterBiomeBlendCompat.isLoaded();
         add(entries, "betterbiomeblend", "Betterer Biome Blender", biomeBlendInstalled,
@@ -41,6 +41,10 @@ public final class AddonCatalog {
         boolean distantHorizonsPresent = classPresent("com.seibel.distanthorizons.api.DhApi");
         add(entries, "distanthorizons", "Distant Horizons", Loader.isModLoaded("distanthorizons") || distantHorizonsPresent,
                 distantHorizonsPresent, null, CURSEFORGE + "distant-horizons", OptionImpact.HIGH);
+        boolean stellarViewPresent = classPresent("net.povstalec.stellarview.client.resourcepack.ViewCenter")
+                && classPresent("net.povstalec.stellarview.client.render.shader.CelestialShaderInstance");
+        add(entries, "stellarview", "StellarView: Redshift", Loader.isModLoaded("stellarview") || stellarViewPresent,
+                stellarViewPresent, null, CURSEFORGE + "stellarview-redshift", OptionImpact.MEDIUM);
         boolean foliagePresent = classPresent("betterfoliage.compat.OptifineCompatWrapper");
         add(entries, "betterfoliage", "RLFoliage", Loader.isModLoaded("betterfoliage") || foliagePresent,
                 foliagePresent, null, CURSEFORGE + "rlfoliage", OptionImpact.HIGH);
