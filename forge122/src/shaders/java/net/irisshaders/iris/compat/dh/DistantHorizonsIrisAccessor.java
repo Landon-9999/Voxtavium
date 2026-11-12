@@ -49,6 +49,7 @@ public final class DistantHorizonsIrisAccessor {
 					case "isRenderingShadowPass":
 						return ShadowRenderingState.areShadowsCurrentlyBeingRendered();
 					case "isReverseZDuringShaders":
+					case "supportsMultiBackend":
 						return false;
 					case "getFramebufferDepthTextureId":
 						return ((IRenderTargetExt) args[0]).getIris$depthTextureId();
