@@ -363,7 +363,7 @@ public class CeleritasVideoOptionsScreen extends GuiScreen {
                 .build();
     }
 
-    private void openExternalLink(String url) {
+    void openExternalLink(String url) {
         this.mc.displayGuiScreen(new GuiConfirmOpenLink((confirmed, id) -> {
             this.mc.displayGuiScreen(this);
             if (confirmed && !Sys.openURL(url)) {

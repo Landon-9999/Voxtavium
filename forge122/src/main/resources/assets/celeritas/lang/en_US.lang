@@ -171,6 +171,7 @@ celeritas.shaders.on=On
 celeritas.shaders.current=Current: %s
 celeritas.shaders.current_off=Current: Off
 celeritas.shaders.no_packs=No shader packs found in the shaderpacks folder.
+celeritas.shaders.download_packs=Download shaders on CurseForge
 celeritas.shaders.refreshed=Shader pack list refreshed.
 celeritas.shaders.configuration_unavailable=Shader configuration has not initialized yet.
 celeritas.shaders.save_failed=Failed to save shader configuration.

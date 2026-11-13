@@ -76,7 +76,7 @@ public final class ShaderOptionsMenu {
         if (!searching) {
             tabs.put(SECTION, new Tab.Builder<ShaderPackSelectionFrame>().setTitle(text("pack_selection"))
                     .setId(OptionIdentifier.create("celeritas", "shader_pack_selection"))
-                    .setFrameFunction(dim -> new ShaderPackSelectionFrame(dim, this)).build());
+                    .setFrameFunction(dim -> new ShaderPackSelectionFrame(dim, this, this.owner::openExternalLink)).build());
         } else if (!this.hasPackSettings()
                 || this.viewedSettings.searchPage(this).getOptions().stream().noneMatch(optionFilter)) {
             return;

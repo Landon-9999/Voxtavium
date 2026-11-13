@@ -32,6 +32,8 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public final class ShaderPackSelectionFrame extends AbstractFrame {
     private static final int PACK_ROW_HEIGHT = 18;
+    private static final String SHADER_DOWNLOAD_URL = "https://www.curseforge.com/minecraft/search?class=shaders"
+            + "&version=1.12.2,1.16.5";
     private static final FlatButtonWidget.Style PACK_ROW_STYLE = FlatButtonWidget.Style.defaults();
 
     static {
@@ -42,14 +44,17 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
     private record Pack(String name, String displayName, String tooltip, String blockedReason, String warningReason,
                         boolean available) { }
     private final ShaderOptionsMenu menu;
+    private final Consumer<String> openUrl;
     private final List<Pack> packs = new ArrayList<>();
+    private boolean noPacks;
     private String hoveredTooltip;
     private int tooltipMouseY;
     private final Consumer<GuiGraphics> tooltipRenderer = this::renderPackTooltip;
 
-    public ShaderPackSelectionFrame(Dim2i dim, ShaderOptionsMenu menu) {
+    public ShaderPackSelectionFrame(Dim2i dim, ShaderOptionsMenu menu, Consumer<String> openUrl) {
         super(dim, false);
         this.menu = menu;
+        this.openUrl = openUrl;
         this.scan();
         this.buildFrame();
     }
@@ -92,6 +97,7 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
             IRIS_LOGGER.error("Failed to scan shaderpacks directory!", e);
             this.menu.showStatus("scan_failed");
         }
+        this.noPacks = this.packs.isEmpty();
         String selected = this.menu.selectedPack();
         if ((selected != null || this.menu.shadersEnabled())
                 && this.packs.stream().noneMatch(pack -> Objects.equals(pack.name, selected))) {
@@ -115,7 +121,7 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
         int listTop = headerHeight > 0 ? headerHeight + 4 : 0;
         Dim2i viewport = new Dim2i(this.dim.x(), this.dim.y() + listTop, this.dim.width(),
                 Math.max(PACK_ROW_HEIGHT, this.dim.height() - listTop - footerSpace));
-        int contentHeight = Math.max(viewport.height(), this.packs.size() * PACK_ROW_HEIGHT);
+        int contentHeight = Math.max(viewport.height(), (this.packs.size() + (this.noPacks ? 2 : 0)) * PACK_ROW_HEIGHT);
         var scrollOffset = this.menu.packScrollOffset();
         scrollOffset.set(Math.clamp(scrollOffset.get(), 0, contentHeight - viewport.height()));
         this.children.add(ScrollableFrame.createBuilder().setDimension(viewport)
@@ -281,6 +287,23 @@ public final class ShaderPackSelectionFrame extends AbstractFrame {
             for (int row = 0; row < packs.size(); row++) {
                 this.children.add(new PackRowFrame(new Dim2i(this.dim.x(), this.dim.y() + row * PACK_ROW_HEIGHT,
                         this.dim.width(), PACK_ROW_HEIGHT), packs.get(row)));
+            }
+            if (noPacks) {
+                int y = this.dim.y() + packs.size() * PACK_ROW_HEIGHT;
+                String message = this.font.trimStringToWidth(ShaderOptionsMenu.text("no_packs").getUnformattedText(),
+                        Math.max(0, this.dim.width() - 12));
+                this.children.add(new AbstractWidget() {
+                    @Override
+                    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+                        this.drawString(graphics, message, dim.x() + 6,
+                                y + (PACK_ROW_HEIGHT - this.font.FONT_HEIGHT) / 2, 0xFFAAAAAA);
+                    }
+                });
+                String caption = this.font.trimStringToWidth(ShaderOptionsMenu.text("download_packs").getUnformattedText(),
+                        Math.max(0, this.dim.width() - 12));
+                this.children.add(new FlatButtonWidget(
+                        new Dim2i(this.dim.x(), y + PACK_ROW_HEIGHT, this.dim.width(), PACK_ROW_HEIGHT),
+                        ComponentUtil.literal(caption), () -> openUrl.accept(SHADER_DOWNLOAD_URL)));
             }
             super.buildFrame();
         }
