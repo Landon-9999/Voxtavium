@@ -15,7 +15,6 @@ import org.jetbrains.annotations.Nullable;
 public class ChunkBuildOutput extends ChunkTaskOutput {
     public final @Nullable BuiltRenderSectionData info;
     public final Reference2ReferenceMap<TerrainRenderPass, BuiltSectionMeshParts> meshes;
-    private boolean indexOnlyUpload;
 
     public ChunkBuildOutput(RenderSection render, @Nullable BuiltRenderSectionData info, Reference2ReferenceMap<TerrainRenderPass, BuiltSectionMeshParts> meshes, int buildTime) {
         super(render, buildTime);
@@ -30,21 +29,7 @@ public class ChunkBuildOutput extends ChunkTaskOutput {
     @Override
     public void delete() {
         for (BuiltSectionMeshParts data : this.meshes.values()) {
-            if (this.indexOnlyUpload) {
-                if (data.indexBuffer() != null) {
-                    data.indexBuffer().free();
-                }
-            } else {
-                data.free();
-            }
+            data.free();
         }
-    }
-
-    public boolean isIndexOnlyUpload() {
-        return this.indexOnlyUpload;
-    }
-
-    public void setIndexOnlyUpload(boolean indexOnlyUpload) {
-        this.indexOnlyUpload = indexOnlyUpload;
     }
 }

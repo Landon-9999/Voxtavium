@@ -87,7 +87,6 @@ public abstract class RenderSectionManager {
 
     @Getter
     private final RenderPassConfiguration<?> renderPassConfiguration;
-    private final boolean useSeparateSortOutput;
 
     private final Set<TerrainRenderPass> disabledRenderPasses;
 
@@ -134,18 +133,16 @@ public abstract class RenderSectionManager {
                                 int renderDistance, CommandList commandList, int minSection, int maxSection,
                                 int requestedThreads, boolean hasShadowPass) {
         this(configuration, contextSupplier, chunkRenderer, renderDistance, commandList, minSection, maxSection,
-                requestedThreads, hasShadowPass, true, true);
+                requestedThreads, hasShadowPass, true);
     }
 
     public RenderSectionManager(RenderPassConfiguration<?> configuration, Supplier<ChunkBuildContext> contextSupplier,
                                 BiFunction<RenderDevice, RenderPassConfiguration<?>, ChunkRenderer> chunkRenderer,
                                 int renderDistance, CommandList commandList, int minSection, int maxSection,
-                                int requestedThreads, boolean hasShadowPass, boolean useOptimizedTraversal,
-                                boolean useSeparateSortOutput) {
+                                int requestedThreads, boolean hasShadowPass, boolean useOptimizedTraversal) {
         this.chunkRenderer = chunkRenderer.apply(RenderDevice.INSTANCE, configuration);
 
         this.renderPassConfiguration = configuration;
-        this.useSeparateSortOutput = useSeparateSortOutput;
 
         this.builder = new ChunkBuilder(this::managedBlock, contextSupplier, requestedThreads);
 
@@ -605,7 +602,7 @@ public abstract class RenderSectionManager {
 
         for (var holder : results) {
             var result = holder.output();
-            if (result instanceof ChunkBuildOutput buildResult && !buildResult.isIndexOnlyUpload()) {
+            if (result instanceof ChunkBuildOutput buildResult) {
                 result.render.setLastFullBuildFrame(result.buildTime);
                 boolean changed = this.updateSectionInfo(result.render, buildResult.info);
 
@@ -759,7 +756,7 @@ public abstract class RenderSectionManager {
             return null;
         return new ChunkBuilderSortTask(render, (float)cameraPosition.x, (float)cameraPosition.y,
                 (float)cameraPosition.z, frame, render.getTranslucencySortStates(),
-                this.renderPassConfiguration, this.useSeparateSortOutput);
+                this.renderPassConfiguration);
     }
 
     public void markGraphDirty() {

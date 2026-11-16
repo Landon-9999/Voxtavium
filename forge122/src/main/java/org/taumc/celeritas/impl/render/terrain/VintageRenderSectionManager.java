@@ -111,8 +111,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
                 renderDistance, commandList, minSection, maxSection,
                 CeleritasVintage.options().performance.chunkBuilderThreads,
                 ShaderModBridge.areShadersEnabled() || CeleritasVintage.options().advanced.useSoftShaderTerrainReload,
-                CeleritasVintage.options().advanced.useFlatOcclusionTraversal,
-                CeleritasVintage.options().advanced.useSeparateTranslucentSortResults);
+                CeleritasVintage.options().advanced.useFlatOcclusionTraversal);
         this.world = world;
         this.cameraRegionRenderRadius = renderDistance * 16;
         this.sectionCache = new ClonedChunkSectionCache(world);

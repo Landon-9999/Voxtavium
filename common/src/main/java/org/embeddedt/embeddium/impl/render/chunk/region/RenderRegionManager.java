@@ -104,24 +104,6 @@ public class RenderRegionManager {
         }
 
         private void processBuildResult(ChunkBuildOutput result) {
-            if (result.isIndexOnlyUpload()) {
-                needIndexBuffer = true;
-
-                for (var entry : fastIterable(result.meshes)) {
-                    var pass = entry.getKey();
-                    var storage = region.getStorage(pass);
-
-                    if (storage != null) {
-                        storage.removeIndexBuffer(result.render.getSectionIndex());
-                    }
-
-                    getUploadQueue(pass).add(new PendingMeshSortUpload(result.render, pass,
-                            PendingUpload.of(Objects.requireNonNull(entry.getValue().indexBuffer()))));
-                }
-
-                return;
-            }
-
             // Delete all existing data for the section in the region
             region.removeMeshes(result.render.getSectionIndex());
 

@@ -108,9 +108,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                 this.terrainFrustumCache);
         this.terrainFrustumHolder.getFrustum().prepare(camera.x, camera.y, camera.z);
         Viewport normalViewport = renderer.getLastViewport();
-        boolean renderChunksMany = client.renderChunksMany;
-        boolean separatePlayerCulling = CeleritasVintage.options().advanced.useSeparateShaderTerrainCulling
-                || CeleritasVintage.options().advanced.useAggressiveShadowCasterCulling;
         int normalVisibleSections = renderer.getVisibleChunkCount();
         int renderListFrame = ++this.renderListFrames;
         ACTIVE = true;
@@ -121,7 +118,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
 
             RenderDevice.enterManagedCode();
             try {
-                client.renderChunksMany = separatePlayerCulling && renderChunksMany;
                 org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.prepareShadowTerrain(renderer);
                 renderer.getRenderSectionManager().markShadowGraphDirty();
                 renderer.setupShadowTerrain(
@@ -129,7 +125,7 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                         this.terrainFrustumHolder.getFrustum().sodium$createViewport(),
                         CeleritasWorldRenderer.captureCameraState(CapturedRenderingState.INSTANCE.getTickDelta()),
                         SystemTimeUniforms.COUNTER.getAsInt(),
-                        separatePlayerCulling && client.player != null && client.player.isSpectator());
+                        client.player != null && client.player.isSpectator());
                 if (!this.renderListLogged && renderListFrame >= 60) {
                     this.renderListLogged = true;
                     IRIS_LOGGER.info("Shadow render list: normalVisible={}, shadowVisible={}, total={}, shadowRenderDistance={}, halfPlane={}",
@@ -139,7 +135,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                             renderDistance,
                             this.halfPlaneLength);
                 }
-                client.renderChunksMany = renderChunksMany;
 
                 if (this.shouldRenderTerrain) {
                     renderer.drawChunkLayer(BlockRenderLayer.SOLID, camera.x, camera.y, camera.z);
@@ -181,7 +176,6 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
             this.compositeRenderer.renderAll();
             this.debugStringTerrain = "terrain and legacy entity compatibility path";
         } finally {
-            client.renderChunksMany = renderChunksMany;
             renderer.restoreViewport(normalViewport);
             RENDER_SYSTEM.enableCullFace();
             IrisRenderSystem.restorePlayerProjection();

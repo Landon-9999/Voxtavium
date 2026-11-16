@@ -307,7 +307,6 @@ public class SodiumGameOptions {
         public boolean useModernShadowDepthRange = true;
         public boolean useSoftShaderTerrainReload = true;
         public boolean useShaderPackZipCache = true;
-        public boolean useSeparateShaderTerrainCulling = false;
         public boolean useAggressiveShadowCasterCulling = false;
         public boolean useShaderBlockEntityPrograms = true;
         public boolean useShaderTickUniforms = true;
@@ -333,7 +332,6 @@ public class SodiumGameOptions {
         public boolean useShadowBeamSuppression = true;
         public boolean useFlatOcclusionTraversal = true;
         public boolean useOptimizedTerrainBatching = true;
-        public boolean useSeparateTranslucentSortResults = false;
         public boolean useRLFoliageCompatibility = true;
         public boolean useRLFoliageShaderMaterials = true;
         public boolean useShaderHandDepth = true;
