@@ -47,6 +47,9 @@ public class OptionPageFrame extends AbstractFrame {
     private ControlElement<?> lastHoveredElement = null;
     private final Consumer<GuiGraphics> tooltipRenderer = this::renderOptionTooltip;
     protected final Predicate<Option<?>> optionFilter;
+    private Option<?> sourceOption;
+    private int sourceWidth;
+    private List<String> sourceLines = List.of();
     private final ArrayList<GroupAnchor> groupAnchors = new ArrayList<>();
     private final List<GroupAnchor> groupAnchorView = Collections.unmodifiableList(this.groupAnchors);
     private final Map<OptionGroup, HeaderText> headerText = new HashMap<>();
@@ -292,10 +295,15 @@ public class OptionPageFrame extends AbstractFrame {
         ITextComponent description = option.getTooltip();
         ITextComponent warning = element.getWarning();
         OptionImpact impact = option.getImpact();
-        ITextComponent source = this.searchOptions == null ? null : this.getSearchSourceTooltip(option);
+        if (this.searchOptions != null && (this.sourceOption != option || this.sourceWidth != contentWidth)) {
+            ITextComponent source = this.getSearchSourceTooltip(option);
+            this.sourceLines = source == null ? List.of() : split(source.getFormattedText(), contentWidth);
+            this.sourceOption = option;
+            this.sourceWidth = contentWidth;
+        }
         // Voxtavium additions: LGPL-3.0-only.
         boolean hasDescription = !description.getUnformattedText().isBlank();
-        if (!hasDescription && warning == null && impact == null && source == null) return;
+        if (!hasDescription && warning == null && impact == null && this.sourceLines.isEmpty()) return;
         ArrayList<String> tooltip = new ArrayList<>();
         if (hasDescription) tooltip.addAll(split(description.getFormattedText(), contentWidth));
         if (warning != null) tooltip.addAll(split(warning.getFormattedText(), contentWidth));
@@ -304,7 +312,7 @@ public class OptionPageFrame extends AbstractFrame {
             tooltip.addAll(split(impactString.getFormattedText(), contentWidth));
         }
 
-        if (source != null) tooltip.addAll(split(source.getFormattedText(), contentWidth));
+        for (int i = 0; i < this.sourceLines.size(); i++) tooltip.add(this.sourceLines.get(i));
 
         int boxHeight = tooltip.size() * 12 + boxPadding;
         int offset = 0;
