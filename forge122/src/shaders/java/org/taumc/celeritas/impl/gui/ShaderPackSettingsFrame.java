@@ -8,6 +8,7 @@ import net.irisshaders.iris.shaderpack.option.values.MutableOptionValues;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.Style;
 import net.minecraft.util.text.TextFormatting;
 import org.taumc.celeritas.api.options.control.*;
 import org.taumc.celeritas.api.options.OptionIdentifier;
@@ -316,8 +317,16 @@ public final class ShaderPackSettingsFrame extends AbstractFrame {
     }
 
     private final class SearchResultsFrame extends OptionPageFrame {
+        private final ITextComponent sourceTooltip = ShaderOptionsMenu.text("from_shader", ShaderPackNames.displayName(state.name))
+                .setStyle(new Style().setColor(TextFormatting.GRAY));
+
         SearchResultsFrame(Dim2i dim, OptionPage page) {
             super(dim, false, page, ShaderPackSettingsFrame.this.optionFilter);
+        }
+
+        @Override
+        protected ITextComponent getSearchSourceTooltip(Option<?> option) {
+            return "shaderpack".equals(option.getId().getModId()) ? this.sourceTooltip : super.getSearchSourceTooltip(option);
         }
 
         @Override

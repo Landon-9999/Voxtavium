@@ -8,7 +8,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -18,7 +17,6 @@ import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.Style;
 import net.minecraft.util.text.TextFormatting;
 import org.apache.commons.lang3.Validate;
-import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.api.options.OptionIdentifier;
 import org.taumc.celeritas.api.options.control.Control;
@@ -267,15 +265,12 @@ public class OptionPageFrame extends AbstractFrame {
         }
     }
 
-    private static String normalizeModForTooltip(@Nullable String mod) {
-        if (mod == null) {
+    protected ITextComponent getSearchSourceTooltip(Option<?> option) {
+        OptionIdentifier<?> id = option.getId();
+        if (!OptionIdentifier.isPresent(id) || "minecraft".equals(id.getModId()) || "celeritas".equals(id.getModId())) {
             return null;
-        } else {
-            return switch (mod) {
-                case "minecraft" -> "celeritas";
-                default -> mod;
-            };
         }
+        return ComponentUtil.translatable("celeritas.options.added_by_mod_string", ComponentUtil.literal(PlatformUtil.getModName(id.getModId())).setStyle((new Style()).setColor(TextFormatting.WHITE).setColor(TextFormatting.GRAY)));
     }
 
     private void renderOptionTooltip(GuiGraphics drawContext) {
@@ -297,9 +292,10 @@ public class OptionPageFrame extends AbstractFrame {
         ITextComponent description = option.getTooltip();
         ITextComponent warning = element.getWarning();
         OptionImpact impact = option.getImpact();
+        ITextComponent source = this.searchOptions == null ? null : this.getSearchSourceTooltip(option);
         // Voxtavium additions: LGPL-3.0-only.
         boolean hasDescription = !description.getUnformattedText().isBlank();
-        if (!hasDescription && warning == null && impact == null) return;
+        if (!hasDescription && warning == null && impact == null && source == null) return;
         ArrayList<String> tooltip = new ArrayList<>();
         if (hasDescription) tooltip.addAll(split(description.getFormattedText(), contentWidth));
         if (warning != null) tooltip.addAll(split(warning.getFormattedText(), contentWidth));
@@ -308,11 +304,7 @@ public class OptionPageFrame extends AbstractFrame {
             tooltip.addAll(split(impactString.getFormattedText(), contentWidth));
         }
 
-        OptionIdentifier<?> id = option.getId();
-        if (OptionIdentifier.isPresent(this.page.getId()) && OptionIdentifier.isPresent(id) && !Objects.equals(normalizeModForTooltip(this.page.getId().getModId()), normalizeModForTooltip(id.getModId()))) {
-            ITextComponent addedByModString = ComponentUtil.translatable("celeritas.options.added_by_mod_string", ComponentUtil.literal(PlatformUtil.getModName(id.getModId())).setStyle((new Style()).setColor(TextFormatting.WHITE).setColor(TextFormatting.GRAY)));
-            tooltip.addAll(split(addedByModString.getFormattedText(), contentWidth));
-        }
+        if (source != null) tooltip.addAll(split(source.getFormattedText(), contentWidth));
 
         int boxHeight = tooltip.size() * 12 + boxPadding;
         int offset = 0;

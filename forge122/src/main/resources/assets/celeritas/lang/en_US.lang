@@ -143,6 +143,7 @@ celeritas.options.pages.compatibility=Compatibility
 celeritas.options.pages.extra=Extra
 celeritas.shaders.packs=Shader Packs
 celeritas.shaders.settings=Pack Settings
+celeritas.shaders.from_shader=From shader: %s
 celeritas.shaders.open_folder=Open Folder
 celeritas.shaders.refresh=Refresh
 celeritas.shaders.off=(off)
