@@ -130,17 +130,10 @@ public class SodiumGameOptions {
                     "use_block_entity_state_cache", "use_block_entity_frustum_culling", "use_sign_text_cache");
             collapseEnabledGroup(advanced, "use_spawner_preview_optimizations",
                     "use_spawner_preview_culling", "suppress_spawner_preview_glint", "suppress_spawner_preview_shadows");
-            if (!advanced.has("use_entity_optimizations")) {
-                advanced.addProperty("use_entity_optimizations",
-                        legacyEnabled(advanced, "use_model_part_transform_optimizations", false)
-                                && legacyEnabled(advanced, "use_srp_gpu_batching", false)
-                                && legacyEnabled(advanced, "use_srp_rigid_cache", false)
-                                && legacyEnabled(advanced, "use_additional_srp_model_batching", false)
-                                && legacyEnabled(advanced, "use_srp_persistent_uploads", true)
-                                && legacyEnabled(advanced, "use_rigid_pose_ring", false)
-                                && legacyEnabled(advanced, "use_srp_shader_batching", false)
-                                && legacyEnabled(advanced, "use_srp_shader_geometry_cache", true));
-            }
+            collapseEnabledGroup(advanced, "use_entity_optimizations",
+                    "use_model_part_transform_optimizations", "use_srp_gpu_batching", "use_srp_rigid_cache",
+                    "use_additional_srp_model_batching", "use_srp_persistent_uploads", "use_rigid_pose_ring",
+                    "use_srp_shader_batching", "use_srp_shader_geometry_cache");
             if (!advanced.has("emissive_texture_mode")
                     && (advanced.has("use_vanilla_emissive_items") || advanced.has("use_shader_emissive_textures"))) {
                 boolean vanilla = legacyEnabled(advanced, "use_vanilla_emissive_items", true);
@@ -282,12 +275,12 @@ public class SodiumGameOptions {
         private static final int MIN_CPU_RENDER_AHEAD_LIMIT = 0;
         private static final int MAX_CPU_RENDER_AHEAD_LIMIT = 9;
         public int cpuRenderAheadLimit = Defaults.CPU_RENDER_AHEAD_LIMIT;
-        public boolean useFastShaderSamplerBinding = false;
+        public boolean useFastShaderSamplerBinding = true;
         public boolean useDirectShaderLightmapBinding = true;
         public boolean useCachedShaderBlendState = true;
         public boolean useEntityStateOptimizations = true;
         public boolean useVanillaEntityFog = true;
-        public boolean useEntityOptimizations = false;
+        public boolean useEntityOptimizations = true;
         public boolean useSrpDisplayListTracking = true;
         public boolean useBlockEntityOptimizations = true;
         public boolean useSpawnerPreviewOptimizations = true;
