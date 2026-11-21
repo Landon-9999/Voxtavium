@@ -128,10 +128,13 @@ public class LodRendererEvents {
 		DhApiBeforeTextureClearEvent beforeRenderEvent = new DhApiBeforeTextureClearEvent() {
 			@Override
 			public void beforeClear(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				DHCompatInternal instance = getInstance();
+				if (!instance.shouldOverride) {
+					return;
+				}
 				var getResult = DhApi.Delayed.renderProxy.getDhDepthTextureId();
 				if (getResult.success) {
-					int depthTextureId = getResult.payload;
-					getInstance().reconnectDHTextures(depthTextureId);
+					instance.reconnectDHTextures(getResult.payload);
 				}
 			}
 		};
@@ -243,6 +246,9 @@ public class LodRendererEvents {
 			public void beforeCleanup(DhApiEventParam<DhApiRenderParam> event) {
 					DHCompatInternal instance = getInstance();
 					if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
+						if (event.value.renderPass == EDhApiRenderPass.OPAQUE && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+							instance.copyOpaqueDepth(textureWidth, textureHeight);
+						}
 						if (event.value.renderPass == EDhApiRenderPass.TRANSPARENT && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
 							if (alphaTestEnabledBeforeTranslucent) {
 								GlStateManager.enableAlpha();
@@ -415,7 +421,6 @@ public class LodRendererEvents {
 					}
 
 					if (instance.shouldOverride && instance.getTranslucentFB() != null) {
-						instance.copyTranslucents(textureWidth, textureHeight);
 						instance.getTranslucentShader().bind();
 						alphaTestEnabledBeforeTranslucent = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
 						GlStateManager.disableAlpha();

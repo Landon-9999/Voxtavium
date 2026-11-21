@@ -60,7 +60,8 @@ public class DHCompatInternal {
 			return;
 		}
 
-		if (pipeline.getDHTerrainShader().isEmpty() && pipeline.getDHWaterShader().isEmpty()) {
+		ProgramSource water = pipeline.getDHWaterShader().orElse(null);
+		if (water == null) {
 			IRIS_LOGGER.warn("No DH shader found in this pack.");
 			incompatible = true;
 			return;
@@ -71,18 +72,15 @@ public class DHCompatInternal {
 		createDepthTex(Minecraft.getMinecraft().getFramebuffer().framebufferWidth, Minecraft.getMinecraft().getFramebuffer().framebufferHeight);
 		translucentDepthDirty = true;
 
-		ProgramSource terrain = pipeline.getDHTerrainShader().orElse(pipeline.getDHWaterShader().orElseThrow());
+		ProgramSource terrain = pipeline.getDHTerrainShader().orElse(water);
 		solidProgram = IrisLodRenderProgram.createProgram(terrain.getName(), false, false, terrain, pipeline.getCustomUniforms(), pipeline);
 
 		ProgramSource generic = pipeline.getDHGenericShader().orElse(terrain);
 		genericShader = IrisGenericRenderProgram.createProgram(generic.getName() + "_g", false, false, generic, pipeline.getCustomUniforms(), pipeline);
 		dhGenericFramebuffer = pipeline.createDHFramebuffer(generic, false);
 
-		if (pipeline.getDHWaterShader().isPresent()) {
-			ProgramSource water = pipeline.getDHWaterShader().get();
-			translucentProgram = IrisLodRenderProgram.createProgram(water.getName(), false, true, water, pipeline.getCustomUniforms(), pipeline);
-			dhWaterFramebuffer = pipeline.createDHFramebuffer(water, true);
-		}
+		translucentProgram = IrisLodRenderProgram.createProgram(water.getName(), false, true, water, pipeline.getCustomUniforms(), pipeline);
+		dhWaterFramebuffer = pipeline.createDHFramebuffer(water, true);
 
 		if (pipeline.getDHShadowShader().isPresent() && dhShadowEnabled) {
 			ProgramSource shadow = pipeline.getDHShadowShader().get();
@@ -98,10 +96,6 @@ public class DHCompatInternal {
 
 		dhTerrainFramebuffer = pipeline.createDHFramebuffer(terrain, false);
 		dhTerrainFramebufferWrapper = new DhFrameBufferWrapper(dhTerrainFramebuffer);
-
-		if (translucentProgram == null) {
-			translucentProgram = solidProgram;
-		}
 
 		shouldOverride = true;
 	}
@@ -218,9 +212,6 @@ public class DHCompatInternal {
 			depthTexNoTranslucent.destroy();
 			depthTexNoTranslucent = null;
 		}
-		if (translucentProgram == solidProgram) {
-			translucentProgram = null;
-		}
 		if (solidProgram != null) {
 			solidProgram.free();
 			solidProgram = null;
@@ -290,9 +281,6 @@ public class DHCompatInternal {
 	}
 
 	public IrisLodRenderProgram getTranslucentShader() {
-		if (translucentProgram == null) {
-			return solidProgram;
-		}
 		return translucentProgram;
 	}
 
@@ -300,7 +288,7 @@ public class DHCompatInternal {
 		return storedDepthTex;
 	}
 
-	public void copyTranslucents(int width, int height) {
+	public void copyOpaqueDepth(int width, int height) {
 		if (translucentDepthDirty) {
 			translucentDepthDirty = false;
             RENDER_SYSTEM.bindTexture(depthTexNoTranslucent.getTextureId());
