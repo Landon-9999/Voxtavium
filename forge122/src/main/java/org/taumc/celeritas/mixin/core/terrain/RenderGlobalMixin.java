@@ -522,9 +522,14 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     }
 
     @Unique
-    private void celeritas$prepareVanillaEntityRenderState(boolean unbindProgram, boolean attenuateSkyLight, float partialTicks) {
-        if (unbindProgram) {
+    private void celeritas$prepareVanillaEntityRenderState(boolean fixedFunction, boolean attenuateSkyLight, float partialTicks) {
+        if (fixedFunction) {
             GL20.glUseProgram(0);
+            GlStateManager.enableLighting();
+            GlStateManager.enableColorMaterial();
+        } else {
+            GlStateManager.disableLighting();
+            GlStateManager.disableColorMaterial();
         }
 
         GlStateManager.colorMask(true, true, true, true);
@@ -539,8 +544,6 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         } else {
             GlStateManager.disableFog();
         }
-        GlStateManager.disableLighting();
-        GlStateManager.disableColorMaterial();
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
 
         this.mc.entityRenderer.enableLightmap();
