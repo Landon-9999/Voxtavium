@@ -703,6 +703,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                     try {
                         this.renderManager.renderEntityStatic(entity, partialTicks, false);
                     } finally {
+                        if (irisEntityRendering) irisEntityPipeline.clearVintageEntityOverlay();
                         TrinketsPlayerRenderCompat.endWorldRender(previousWorldRender);
                         if (profileSrp) GpuProfiler.finish(GpuProfiler.Section.SRP);
                         if (maskShadowPlayerColor) {
@@ -779,6 +780,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         } finally {
             TrinketsPlayerRenderCompat.endWorldRender(previousWorldRender);
             if (irisEntityRendering) {
+                irisEntityPipeline.clearVintageEntityOverlay();
                 CapturedRenderingState.INSTANCE.setCurrentEntity(0);
                 CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);
                 irisEntityPipeline.resetVintageEntityUniformsBeforeEnd();

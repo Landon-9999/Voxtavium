@@ -120,6 +120,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     @Nullable
     private Program vintageEntityProgram;
+    private int vintageEntityColorLocation = -1;
+    private boolean vintageEntityOverlaySet;
     @Nullable
     private GlFramebuffer vintageEntityFramebuffer;
     @Nullable
@@ -551,6 +553,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                     false, true, true, false);
 
             this.vintageEntityProgram = builder.build();
+            this.vintageEntityColorLocation = GL20.glGetUniformLocation(this.vintageEntityProgram.getProgramId(), "entityColor");
             this.customUniforms.mapholderToPass(builder, this.vintageEntityProgram);
             this.vintageEntityFramebuffer = this.renderTargets.createGbufferFramebuffer(this.flippedAfterPrepare,
                     this.celeritas$drawBuffersOrDefault(source));
@@ -1516,6 +1519,38 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.celeritas$pushVintageEntityCustomUniforms(this.vintageEntityProgram, false);
         this.vintageEntityRenderingActive = true;
         return true;
+    }
+
+    public void setVintageEntityOverlay(FloatBuffer color) {
+        if (!this.vintageEntityRenderingActive || this.vintageEntityColorLocation < 0) return;
+        int i = color.position();
+        this.celeritas$uploadVintageEntityColor(color.get(i), color.get(i + 1), color.get(i + 2), color.get(i + 3));
+        this.vintageEntityOverlaySet = true;
+    }
+
+    public void clearVintageEntityOverlay() {
+        if (!this.vintageEntityOverlaySet) return;
+        this.celeritas$uploadVintageEntityColor(0, 0, 0, 0);
+        this.vintageEntityOverlaySet = false;
+    }
+
+    private void celeritas$uploadVintageEntityColor(float r, float g, float b, float a) {
+        int program = this.vintageEntityProgram.getProgramId();
+        if (GL.getCapabilities().OpenGL41 || GL.getCapabilities().GL_ARB_separate_shader_objects) {
+            org.lwjgl.opengl.GL41.glProgramUniform4f(program, this.vintageEntityColorLocation, r, g, b, a);
+            return;
+        }
+        int bound = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        if (bound == program) {
+            GL20.glUniform4f(this.vintageEntityColorLocation, r, g, b, a);
+        } else {
+            GL_STATE_MANAGER.glUseProgram(program);
+            try {
+                GL20.glUniform4f(this.vintageEntityColorLocation, r, g, b, a);
+            } finally {
+                GL_STATE_MANAGER.glUseProgram(bound);
+            }
+        }
     }
 
     public void updateVintageEntityUniforms() {

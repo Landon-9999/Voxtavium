@@ -7,11 +7,32 @@ import net.minecraft.client.renderer.entity.layers.LayerRenderer;
 import net.minecraft.entity.EntityLivingBase;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.impl.shaders.EntityLayerShaderState;
+
+import java.nio.FloatBuffer;
 
 @Mixin(RenderLivingBase.class)
 public abstract class EntityLayerShaderMixin {
+    @ModifyArg(method = "setBrightness", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;glTexEnv(IILjava/nio/FloatBuffer;)V"), index = 2)
+    private FloatBuffer celeritas$applyShaderOverlay(FloatBuffer color) {
+        if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline pipeline) {
+            pipeline.setVintageEntityOverlay(color);
+        }
+        return color;
+    }
+
+    @Inject(method = "unsetBrightness", at = @At("RETURN"))
+    private void celeritas$clearShaderOverlay(CallbackInfo ci) {
+        if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline pipeline) {
+            pipeline.clearVintageEntityOverlay();
+        }
+    }
+
     @Redirect(method = "renderLayers", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/entity/layers/LayerRenderer;doRenderLayer(Lnet/minecraft/entity/EntityLivingBase;FFFFFFF)V"))
     private void celeritas$renderShaderLayer(LayerRenderer<EntityLivingBase> layer, EntityLivingBase entity,
