@@ -47,6 +47,7 @@ import org.taumc.celeritas.impl.world.WorldSlice;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
@@ -68,6 +69,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     private final WorldSlice worldSlice;
     private final RenderPassConfiguration<?> renderPassConfiguration;
     private final boolean useRenderPassOptimization;
+    private Map<ResourceLocation, BlockRenderLayer> blockRenderLayers;
 
     public VintageChunkBuildContext(WorldClient world, RenderPassConfiguration renderPassConfiguration) {
         super(renderPassConfiguration);
@@ -84,6 +86,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.offX = x;
         this.offY = y;
         this.offZ = z;
+        this.blockRenderLayers = VintageWorldRenderingSettings.INSTANCE.getBlockRenderLayers();
     }
 
     public net.minecraft.client.renderer.BufferBuilder getBufferForLayer(BlockRenderLayer layer) {
@@ -101,19 +104,21 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     }
 
     public void recordRenderedQuads(BlockRenderLayer layer, int startVertex, int endVertex, IBlockState state, BlockPos pos) {
+        BlockRenderLayer override = this.blockRenderLayers.isEmpty() ? null : this.blockRenderLayers.get(state.getBlock().getRegistryName());
+        Material overrideMaterial = override == null ? null : this.renderPassConfiguration.getMaterialForRenderType(override);
         for (var range : this.foliageCapture.ranges) {
             if (range.startVertex() < startVertex || range.endVertex() > endVertex) {
                 continue;
             }
-            this.recordQuadRange(layer, startVertex, range.startVertex(), state, state, pos);
-            this.recordQuadRange(layer, range.startVertex(), range.endVertex(), range.state(), state, pos);
+            this.recordQuadRange(layer, startVertex, range.startVertex(), state, state, pos, overrideMaterial);
+            this.recordQuadRange(layer, range.startVertex(), range.endVertex(), range.state(), state, pos, overrideMaterial);
             startVertex = range.endVertex();
         }
-        this.recordQuadRange(layer, startVertex, endVertex, state, state, pos);
+        this.recordQuadRange(layer, startVertex, endVertex, state, state, pos, overrideMaterial);
     }
 
     private void recordQuadRange(BlockRenderLayer layer, int startVertex, int endVertex,
-                                 IBlockState materialState, IBlockState sourceState, BlockPos pos) {
+                                 IBlockState materialState, IBlockState sourceState, BlockPos pos, Material overrideMaterial) {
         int startQuad = startVertex / 4;
         int endQuad = endVertex / 4;
 
@@ -129,7 +134,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 pos.getX() - this.offX,
                 pos.getY() - this.offY,
                 pos.getZ() - this.offZ,
-                (byte) sourceState.getLightValue()));
+                (byte) sourceState.getLightValue(), overrideMaterial));
     }
 
     public void convertVanillaDataToCeleritasData(ChunkBuildBuffers buffers) {
@@ -223,8 +228,9 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 vertex.trueNormal = trueNormal;
             }
             ModelQuadFacing facing = QuadUtil.findNormalFace(trueNormal);
-            Material correctMaterial = selectMaterial(material, sprite);
             QuadMetadata metadata = findMetadata(quadMetadata, q, metadataIndex);
+            Material correctMaterial = metadata != null && metadata.overrideMaterial != null
+                    ? metadata.overrideMaterial : selectMaterial(material, sprite);
             if (metadata != null) {
                 while (metadataIndex + 1 < quadMetadata.size() && q >= quadMetadata.get(metadataIndex).endQuad) {
                     metadataIndex++;
@@ -411,6 +417,6 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     }
 
     private record QuadMetadata(int startQuad, int endQuad, int blockId, short renderType,
-                                int localX, int localY, int localZ, byte lightValue) {
+                                int localX, int localY, int localZ, byte lightValue, Material overrideMaterial) {
     }
 }

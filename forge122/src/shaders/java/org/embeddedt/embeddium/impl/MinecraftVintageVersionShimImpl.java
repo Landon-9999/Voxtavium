@@ -615,6 +615,7 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
     public void populateBlockIds(ShaderPack pack) {
         VintageWorldRenderingSettings.INSTANCE.setBlockStateIds(
                 VintageBlockMaterialMapping.createBlockStateIdMap(pack.getIdMap().getBlockProperties()));
+        VintageWorldRenderingSettings.INSTANCE.setBlockRenderLayers(pack.getIdMap().getBlockRenderTypeMap());
     }
 
     @Override

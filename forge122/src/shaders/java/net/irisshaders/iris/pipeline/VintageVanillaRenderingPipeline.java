@@ -5,9 +5,12 @@ import net.irisshaders.iris.IrisVintage;
 import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.properties.ParticleRenderingSettings;
 
+import java.util.Collections;
+
 public class VintageVanillaRenderingPipeline extends VanillaRenderingPipeline {
     public VintageVanillaRenderingPipeline() {
         VintageWorldRenderingSettings.INSTANCE.setBlockStateIds(Object2IntMaps.emptyMap());
+        VintageWorldRenderingSettings.INSTANCE.setBlockRenderLayers(Collections.emptyMap());
     }
 
     @Override
