@@ -46,7 +46,7 @@ public class MappedStagingBuffer implements StagingBuffer {
         GlBufferMapping map = commandList.mapBuffer(buffer, 0, capacity, MAP_FLAGS);
 
         this.mappedBuffer = new MappedBuffer(buffer, map);
-        this.fallbackStagingBuffer = new FallbackStagingBuffer(commandList);
+        this.fallbackStagingBuffer = new FallbackStagingBuffer(commandList, 0);
         this.capacity = capacity;
         this.remaining = this.capacity;
     }
