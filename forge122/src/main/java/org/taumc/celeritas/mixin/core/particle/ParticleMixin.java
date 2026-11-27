@@ -3,18 +3,24 @@
  */
 package org.taumc.celeritas.mixin.core.particle;
 
+import com.llamalad7.mixinextras.sugar.Local;
+import java.util.List;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.world.World;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.impl.render.particle.DynamicLightParticle;
@@ -41,6 +47,23 @@ public abstract class ParticleMixin implements DynamicLightParticle {
     @Shadow protected float particleAngle;
     @Shadow protected float prevParticleAngle;
     @Shadow protected World world;
+    @Shadow protected boolean onGround;
+    @Shadow public abstract AxisAlignedBB getBoundingBox();
+    @Shadow public abstract void setBoundingBox(AxisAlignedBB box);
+    @Shadow protected abstract void resetPositionToBB();
+
+    @Inject(method = "move", at = @At(value = "INVOKE_ASSIGN",
+            target = "Lnet/minecraft/world/World;getCollisionBoxes(Lnet/minecraft/entity/Entity;Lnet/minecraft/util/math/AxisAlignedBB;)Ljava/util/List;"),
+            cancellable = true)
+    private void celeritas$moveThroughEmptySpace(double x, double y, double z, CallbackInfo ci,
+                                                 @Local List<AxisAlignedBB> collisions) {
+        if (collisions.isEmpty()) {
+            this.setBoundingBox(this.getBoundingBox().offset(x, y, z));
+            this.resetPositionToBB();
+            this.onGround = false;
+            ci.cancel();
+        }
+    }
 
     /**
      * @author embeddedt
