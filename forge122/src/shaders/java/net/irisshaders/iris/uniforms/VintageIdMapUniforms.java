@@ -77,7 +77,7 @@ public class VintageIdMapUniforms implements IdMapUniforms {
             NamespacedId mappedName = name == null ? null : new NamespacedId(name.getNamespace(), name.getPath());
             this.itemId = mappedName != null && this.itemIdMap.containsKey(mappedName)
                     ? this.itemIdMap.getInt(mappedName)
-                    : -1;
+                    : Item.getIdFromItem(item);
             this.lightValue = getLightValue(item, stack);
             this.lightColor = WHITE_LIGHT;
         }

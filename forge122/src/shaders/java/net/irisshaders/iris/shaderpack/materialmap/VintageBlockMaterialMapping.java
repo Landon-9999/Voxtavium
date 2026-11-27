@@ -1,5 +1,6 @@
 package net.irisshaders.iris.shaderpack.materialmap;
 
+import com.google.common.primitives.Ints;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -21,6 +22,8 @@ import java.util.HashSet;
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public class VintageBlockMaterialMapping {
+    private enum MappingPass { NAMED, ALIAS, NUMERIC }
+
     public static Object2IntMap<IBlockState> createBlockStateIdMap(Int2ObjectMap<List<IBlockEntry>> blockPropertiesMap) {
         Object2IntMap<IBlockState> blockStateIds = new Object2IntOpenHashMap<>();
         blockStateIds.defaultReturnValue(-1);
@@ -29,22 +32,22 @@ public class VintageBlockMaterialMapping {
             blockPropertiesMap.values().forEach(entries -> entries.forEach(entry -> collectVariantFamilies(entry, expandedFamilies)));
         }
 
-
-        blockPropertiesMap.forEach((intId, entries) -> {
-            for (IBlockEntry entry : entries) {
-                addBlockStates(entry, blockStateIds, intId, false, expandedFamilies);
-            }
-        });
-
+        applyMappings(blockPropertiesMap, blockStateIds, MappingPass.NAMED, expandedFamilies);
         if (CeleritasVintage.options().advanced.useShaderStainedGlassAliases) {
-            blockPropertiesMap.forEach((intId, entries) -> {
-                for (IBlockEntry entry : entries) {
-                    addBlockStates(entry, blockStateIds, intId, true, expandedFamilies);
-                }
-            });
+            applyMappings(blockPropertiesMap, blockStateIds, MappingPass.ALIAS, expandedFamilies);
         }
+        applyMappings(blockPropertiesMap, blockStateIds, MappingPass.NUMERIC, expandedFamilies);
 
         return blockStateIds;
+    }
+
+    private static void applyMappings(Int2ObjectMap<List<IBlockEntry>> entriesByMaterial, Object2IntMap<IBlockState> idMap,
+                                      MappingPass pass, Set<String> expandedFamilies) {
+        entriesByMaterial.forEach((intId, entries) -> {
+            for (IBlockEntry entry : entries) {
+                addBlockStates(entry, idMap, intId, pass, expandedFamilies);
+            }
+        });
     }
 
     private static void collectVariantFamilies(IBlockEntry entry, Set<String> families) {
@@ -58,11 +61,27 @@ public class VintageBlockMaterialMapping {
         }
     }
 
-    private static void addBlockStates(IBlockEntry entry, Object2IntMap<IBlockState> idMap, int intId, boolean aliasesOnly, Set<String> expandedFamilies) {
+    private static void addBlockStates(IBlockEntry entry, Object2IntMap<IBlockState> idMap, int intId, MappingPass pass, Set<String> expandedFamilies) {
         if (entry.isTag()) {
-            entry.expandEntries().forEach(nested -> addBlockStates(nested, idMap, intId, aliasesOnly, expandedFamilies));
+            entry.expandEntries().forEach(nested -> addBlockStates(nested, idMap, intId, pass, expandedFamilies));
             return;
         }
+
+        NamespacedId id = entry.id();
+        String name = id.getName();
+        if ("minecraft".equals(id.getNamespace()) && !name.isEmpty() && name.charAt(0) >= '0' && name.charAt(0) <= '9') {
+            Integer rawId = Ints.tryParse(name);
+            if (rawId != null) {
+                if (pass == MappingPass.NUMERIC) {
+                    Block block = Block.getBlockById(rawId);
+                    if (block != null && Block.getIdFromBlock(block) == rawId) {
+                        addBlockStates(block, block.getRegistryName(), entry, idMap, intId);
+                    }
+                }
+                return;
+            }
+        }
+        if (pass == MappingPass.NUMERIC) return;
 
         List<LegacyBlockAliases.Target> aliases = CeleritasVintage.options().advanced.useShaderStainedGlassAliases
                 ? LegacyBlockAliases.resolve(entry.id().getNamespace(), entry.id().getName(), entry.propertyPredicates())
@@ -72,14 +91,14 @@ public class VintageBlockMaterialMapping {
                     entry.propertyPredicates(), !entry.metadataIds().isEmpty(), expandedFamilies);
         }
         if (aliases != null) {
-            if (aliasesOnly) {
+            if (pass == MappingPass.ALIAS) {
                 for (LegacyBlockAliases.Target alias : aliases) {
                     addAliasStates(alias, entry, idMap, intId);
                 }
             }
             return;
         }
-        if (aliasesOnly) {
+        if (pass == MappingPass.ALIAS) {
             return;
         }
 
