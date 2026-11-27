@@ -12,13 +12,9 @@ public sealed interface ChunkJobResult<OUTPUT> permits ChunkJobResult.Success, C
             Objects.requireNonNull(throwable);
         }
 
-        public void abort() {
-            if (this.throwable instanceof RuntimeException crashException) {
-                // Propagate RuntimeExceptions directly to provide extra information if they are a vanilla crash exception
-                throw crashException;
-            } else {
-                throw new RuntimeException("Exception thrown while executing job", this.throwable);
-            }
+        public RuntimeException asException() {
+            return this.throwable instanceof RuntimeException crashException ? crashException
+                    : new RuntimeException("Exception thrown while executing job", this.throwable);
         }
     }
 }
