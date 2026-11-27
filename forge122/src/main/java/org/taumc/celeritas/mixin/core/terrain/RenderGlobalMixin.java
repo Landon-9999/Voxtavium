@@ -68,15 +68,6 @@ import java.util.*;
 @Mixin(RenderGlobal.class)
 public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<CeleritasWorldRenderer> {
     @Unique
-    private static final int celeritas$MODERN_ENTITY_MATERIAL_RANGE_START = 50000;
-
-    @Unique
-    private static final int celeritas$MODERN_ENTITY_MATERIAL_RANGE_END = 50128;
-
-    @Unique
-    private static final NamespacedId celeritas$CHICKEN_ENTITY_ID = new NamespacedId("minecraft", "chicken");
-
-    @Unique
     private static final NamespacedId celeritas$ENDER_DRAGON_ENTITY_ID = new NamespacedId("minecraft", "ender_dragon");
 
     @Unique
@@ -455,42 +446,19 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     @Unique
     private int celeritas$getEntityShaderId(Entity entity) {
         Object2IntFunction<NamespacedId> entityIds = WorldRenderingSettings.INSTANCE.getEntityIds();
+        if (entityIds == null) return -1;
         ResourceLocation location = EntityList.getKey(entity);
         if (location == null) {
-            return this.celeritas$getUnknownEntityShaderId(entityIds);
+            return -1;
         }
 
         NamespacedId id = new NamespacedId(location.getNamespace(), location.getPath());
-        int shaderId = this.celeritas$getMappedEntityShaderId(entityIds, id);
-        if (shaderId >= 0) {
-            return shaderId;
+        if (entityIds.containsKey(id)) {
+            return entityIds.getInt(id);
         }
 
         NamespacedId modernAlias = this.celeritas$getModernEntityAlias(id);
-        if (modernAlias != null) {
-            shaderId = this.celeritas$getMappedEntityShaderId(entityIds, modernAlias);
-            if (shaderId >= 0) {
-                return shaderId;
-            }
-        }
-
-        return this.celeritas$getUnknownEntityShaderId(entityIds);
-    }
-
-    @Unique
-    private int celeritas$getMappedEntityShaderId(Object2IntFunction<NamespacedId> entityIds, NamespacedId id) {
-        return entityIds != null && entityIds.containsKey(id) ? entityIds.getInt(id) : -1;
-    }
-
-    @Unique
-    private int celeritas$getUnknownEntityShaderId(Object2IntFunction<NamespacedId> entityIds) {
-        return this.celeritas$usesModernEntityMaterialRange(entityIds) ? celeritas$MODERN_ENTITY_MATERIAL_RANGE_END : 0;
-    }
-
-    @Unique
-    private boolean celeritas$usesModernEntityMaterialRange(Object2IntFunction<NamespacedId> entityIds) {
-        int chickenId = this.celeritas$getMappedEntityShaderId(entityIds, celeritas$CHICKEN_ENTITY_ID);
-        return chickenId >= celeritas$MODERN_ENTITY_MATERIAL_RANGE_START && chickenId < celeritas$MODERN_ENTITY_MATERIAL_RANGE_END;
+        return modernAlias != null && entityIds.containsKey(modernAlias) ? entityIds.getInt(modernAlias) : -1;
     }
 
     @Unique
