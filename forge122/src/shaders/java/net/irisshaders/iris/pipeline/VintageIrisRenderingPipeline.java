@@ -139,6 +139,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     @Nullable
     private EntityProgram vintageTranslucentEntity;
     @Nullable
+    private Program vintageEntityOutlineProgram;
+    @Nullable
+    private WorldRenderingPhase vintageEntityOutlineParentPhase;
+    private int vintageEntityOutlinePreviousEntity;
+    @Nullable
     private EntityProgram vintageActiveEntity;
     private boolean vintageEntityOverlaySet;
     @Nullable
@@ -320,6 +325,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         if (programSet.getGbuffersEntitiesTrans().isPresent()) {
             this.vintageTranslucentEntity = this.createVintageEntityProgram(ProgramId.EntitiesTrans);
         }
+        programSet.getGbuffersEntitiesGlowing().ifPresent(this::createVintageEntityOutlineProgram);
         this.vintageEntityEyesProgram = this.celeritas$createVintageStageProgram(
                 ProgramId.SpiderEyes, FogMode.PER_VERTEX, true, false, AlphaTests.NON_ZERO_ALPHA);
         this.createVintageLightningProgram(ProgramId.Lightning);
@@ -861,20 +867,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         try {
             int[] drawBuffers = this.celeritas$drawBuffersOrDefault(source);
-            String vertex = this.celeritas$lineSource(source, ShaderType.VERTEX);
-            ProgramBuilder builder = ProgramBuilder.begin(
-                    source.getName() + "_celeritas_line",
-                    vertex, this.celeritas$lineSource(source, ShaderType.GEOMETRY),
-                    this.celeritas$lineSource(source, ShaderType.FRAGMENT),
-                    IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
-
-            CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, FogMode.PER_VERTEX);
-            this.customUniforms.assignTo(builder);
-            this.addGbufferOrShadowSamplers(builder, builder, () -> this.isBeforeTranslucent ? this.flippedAfterPrepare : this.flippedAfterTranslucent,
-                    false, true, true, false);
-
-            this.vintageLineProgram = builder.build();
-            this.customUniforms.mapholderToPass(builder, this.vintageLineProgram);
+            String vertex = this.celeritas$fixedFunctionSource(source, ShaderType.VERTEX);
+            this.vintageLineProgram = this.celeritas$buildFixedFunctionProgram(source,
+                    source.getName() + "_celeritas_line", vertex, this.celeritas$fixedFunctionSource(source, ShaderType.FRAGMENT));
             this.vintageLineFramebufferBeforeTranslucent = this.renderTargets.createGbufferFramebuffer(this.flippedAfterPrepare, drawBuffers);
             this.vintageLineFramebufferAfterTranslucent = this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers);
             this.vintageLineBlendOverride = source.getDirectives().getBlendModeOverride().orElse(id.getBlendModeOverride());
@@ -897,8 +892,36 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         }
     }
 
-    private String celeritas$lineSource(ProgramSource source, ShaderType stage) {
-        return TransformPatcherBridge.patchLegacyLineSource(
+    private void createVintageEntityOutlineProgram(ProgramSource source) {
+        try {
+            String fragment = TransformPatcherBridge.patchLegacyEntityOutlineFragment(
+                    this.celeritas$fixedFunctionSource(source, ShaderType.FRAGMENT));
+            this.vintageEntityOutlineProgram = this.celeritas$buildFixedFunctionProgram(source,
+                    source.getName() + "_celeritas_outline_mask", this.celeritas$fixedFunctionSource(source, ShaderType.VERTEX), fragment);
+        } catch (RuntimeException e) {
+            IRIS_LOGGER.warn("Cannot use {} on the entity outline mask; keeping the vanilla outline.", source.getName(), e);
+        }
+    }
+
+    private Program celeritas$buildFixedFunctionProgram(ProgramSource source, String name, String vertex, String fragment) {
+        ProgramBuilder builder = ProgramBuilder.begin(name, vertex, this.celeritas$fixedFunctionSource(source, ShaderType.GEOMETRY),
+                fragment, IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
+        CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, FogMode.PER_VERTEX);
+        this.customUniforms.assignTo(builder);
+        this.addGbufferOrShadowSamplers(builder, builder, () -> this.isBeforeTranslucent ? this.flippedAfterPrepare : this.flippedAfterTranslucent,
+                false, true, true, false);
+        Program program = builder.build();
+        try {
+            this.customUniforms.mapholderToPass(builder, program);
+            return program;
+        } catch (RuntimeException | Error failure) {
+            program.delete();
+            throw failure;
+        }
+    }
+
+    private String celeritas$fixedFunctionSource(ProgramSource source, ShaderType stage) {
+        return TransformPatcherBridge.patchLegacyFixedFunctionInputs(
                 celeritas$normalizeVintageShaderSource(source.getSourceNullable(stage), stage), stage);
     }
 
@@ -1282,7 +1305,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     public boolean beginVintageDamagedBlockRendering() {
         if (CommonShadowRenderer.ACTIVE || this.vintageDamagedBlockProgram == null
-                || this.vintageDamagedBlockParentPhase != null) return false;
+                || this.vintageDamagedBlockParentPhase != null || this.vintageEntityOutlineParentPhase != null) return false;
 
         this.vintageDamagedBlockParentPhase = this.getPhase();
         this.vintageDamagedBlockOwnsAlpha = !VintageAlphaTestStorage.isLocked();
@@ -1429,6 +1452,36 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         stage.program.use();
         GbufferPrograms.runFallbackEntityListener();
         this.customUniforms.push(stage.program);
+    }
+
+    public boolean beginVintageEntityOutlineRendering(int entityId) {
+        if (this.vintageEntityOutlineProgram == null || CommonShadowRenderer.ACTIVE || this.vintageEntityOutlineParentPhase != null
+                || GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) != 0) return false;
+        this.vintageEntityOutlineParentPhase = this.getPhase();
+        this.vintageEntityOutlinePreviousEntity = CapturedRenderingState.INSTANCE.getCurrentRenderedEntity();
+        try {
+            CapturedRenderingState.INSTANCE.setCurrentEntity(entityId);
+            this.setPhase(WorldRenderingPhase.ENTITIES);
+            this.vintageEntityOutlineProgram.use();
+            GbufferPrograms.runPhaseChangeNotifier();
+            GbufferPrograms.runFallbackEntityListener();
+            this.bindVintageEntityLightmap();
+            this.customUniforms.push(this.vintageEntityOutlineProgram);
+            return true;
+        } catch (RuntimeException | Error failure) {
+            this.endVintageEntityOutlineRendering();
+            throw failure;
+        }
+    }
+
+    public void endVintageEntityOutlineRendering() {
+        if (this.vintageEntityOutlineParentPhase == null) return;
+        Program.unbind();
+        CapturedRenderingState.INSTANCE.setCurrentEntity(this.vintageEntityOutlinePreviousEntity);
+        this.setPhase(this.vintageEntityOutlineParentPhase);
+        this.vintageEntityOutlineParentPhase = null;
+        GbufferPrograms.runPhaseChangeNotifier();
+        GbufferPrograms.runFallbackEntityListener();
     }
 
     public boolean beginVintageEntityRendering() {
@@ -3021,6 +3074,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         if (this.vintageTranslucentEntity != null) {
             this.celeritas$deleteVintageStage(this.vintageTranslucentEntity.stage);
             this.vintageTranslucentEntity = null;
+        }
+        if (this.vintageEntityOutlineProgram != null) {
+            this.vintageEntityOutlineProgram.delete();
+            this.vintageEntityOutlineProgram = null;
         }
 
         if (this.vintageLightningProgram != null) {

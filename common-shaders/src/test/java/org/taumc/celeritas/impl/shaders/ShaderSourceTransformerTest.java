@@ -189,6 +189,57 @@ class ShaderSourceTransformerTest {
     }
 
     @Test
+    void legacyEntityOutlineRunsPackCoverageBeforeReplacingOnlyPrimaryRgb(@TempDir Path directory) throws Exception {
+        for (String primary : List.of("gl_FragColor", "gl_FragData[0]", "mask", "soleOutput")) {
+            String header = "#version 120\n";
+            String declarations = "";
+            String secondaryWrite = "";
+            switch (primary) {
+                case "gl_FragData[0]" -> secondaryWrite = "gl_FragData[1]=vec4(0.5);";
+                case "mask" -> {
+                    header = "#version 330 core\n";
+                    declarations = "layout(location=2) out vec4 extra; layout(location=0) out vec4 mask;";
+                    secondaryWrite = "extra=vec4(0.5);";
+                }
+                case "soleOutput" -> {
+                    header = "#version 150\n";
+                    declarations = "out vec4 soleOutput;";
+                }
+            }
+            String body = "{vec4 texel=texture2D(diffuse,vec2(0.5));if(texel.a<0.25)discard;"
+                    + primary + "=texel;" + secondaryWrite + "if(texel.a<0.5)return;" + primary + ".a=1.0;}";
+            String patched = TransformPatcherBridge.patchLegacyEntityOutlineFragment(header + declarations
+                    + "uniform sampler2D diffuse;void main(void)" + body);
+            assertTrue(patched.contains("void celeritas_outline_fragment(void)" + body), patched);
+            assertTrue(patched.replaceAll("\\s+", "").endsWith("voidmain(){celeritas_outline_fragment();"
+                    + primary + ".rgb=gl_TextureEnvColor[0].rgb;}"), patched);
+            assertTrue(patched.startsWith(switch (primary) {
+                case "mask" -> "#version 330 compatibility\n";
+                case "soleOutput" -> "#version 150 compatibility\n";
+                default -> header;
+            }), patched);
+            Path file = directory.resolve("outline.frag");
+            Files.writeString(file, patched);
+            validateShader(file);
+        }
+    }
+
+    @Test
+    void legacyEntityOutlineRejectsMissingOrAmbiguousPrimaryOutput() {
+        for (String fragment : List.of(
+                "out vec4 a,b; void main(){a=b=vec4(1);}",
+                "out vec4 a; out vec4 b; void main(){a=b=vec4(1);}",
+                "layout(location=1) out vec4 a; void main(){a=vec4(1);}",
+                "layout(location=0) out ivec4 a; void main(){a=ivec4(1);}",
+                "layout(location=0) out vec4 a[2]; void main(){a[0]=vec4(1);}",
+                "void main(){/* gl_FragData[0] and gl_FragColor */ gl_FragData[1]=vec4(1);}",
+                "void main(){discard;}")) {
+            assertThrows(IllegalArgumentException.class, () -> TransformPatcherBridge.patchLegacyEntityOutlineFragment(
+                    "#version 330 compatibility\n" + fragment), fragment);
+        }
+    }
+
+    @Test
     void legacyLineColorReplacementPreservesOtherInputs(@TempDir Path directory) throws Exception {
         for (String declaration : List.of(
                 "in vec4 vaColor; in vec4 offset;",
@@ -199,7 +250,7 @@ class ShaderSourceTransformerTest {
                     + "flat out vec4 tint; void main(){tint=vaColor;gl_Position=gl_Vertex+offset;}";
             Path vertex = directory.resolve("line.vert");
             Path fragment = directory.resolve("line.frag");
-            Files.writeString(vertex, TransformPatcherBridge.patchLegacyLineSource(source, ShaderType.VERTEX));
+            Files.writeString(vertex, TransformPatcherBridge.patchLegacyFixedFunctionInputs(source, ShaderType.VERTEX));
             Files.writeString(fragment, "#version 400 compatibility\n"
                     + "flat in vec4 tint;void main(){gl_FragColor=tint;}");
             validateShader(vertex, fragment);
@@ -215,8 +266,8 @@ class ShaderSourceTransformerTest {
                     + "gl_Position=projectionMatrix*modelViewMatrix*vec4(vaPosition+vaNormal*(gl_VertexID&1),1);}";
             Path vsh = directory.resolve("outline.vert");
             Path fsh = directory.resolve("outline.frag");
-            Files.writeString(vsh, TransformPatcherBridge.patchLegacyLineSource(vertex, ShaderType.VERTEX));
-            Files.writeString(fsh, TransformPatcherBridge.patchLegacyLineSource(
+            Files.writeString(vsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(vertex, ShaderType.VERTEX));
+            Files.writeString(fsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(
                     "#version 400 core\nflat in vec4 tint;out vec4 color;void main(){color=tint;}", ShaderType.FRAGMENT));
             validateShader(vsh, fsh);
         }

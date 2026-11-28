@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.mixin.shaders.accessor.MixinRenderManagerAccessor;
 
 @Mixin(RenderDragon.class)
 public class MixinRenderDragon_Shaders {
@@ -44,7 +45,7 @@ public class MixinRenderDragon_Shaders {
             double crystalX, double crystalY, double crystalZ, int ticksExisted, double cameraX, double cameraY, double cameraZ,
             CallbackInfo ci) {
         VintageIrisRenderingPipeline pipeline = celeritas$getVintagePipeline();
-        if (pipeline == null) {
+        if (pipeline == null || ((MixinRenderManagerAccessor) Minecraft.getMinecraft().getRenderManager()).celeritas$isRenderingOutlines()) {
             return;
         }
 

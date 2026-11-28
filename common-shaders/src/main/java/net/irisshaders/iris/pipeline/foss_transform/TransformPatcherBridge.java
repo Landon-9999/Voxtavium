@@ -19,6 +19,8 @@ import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.taumc.glsl.ShaderParser;
 import org.taumc.glsl.Transformer;
+import org.taumc.glsl.grammar.GLSLParser;
+import org.taumc.glsl.shadowed.org.antlr.v4.runtime.Token;
 import org.taumc.celeritas.impl.shaders.ShaderSourceTransformer;
 
 import java.util.Map;
@@ -74,24 +76,27 @@ public class TransformPatcherBridge {
                 .replace("texture2DLod", "textureLod");
     }
 
-    private static final Map<String, String> LINE_VERTEX_INPUTS = Map.of(
+    private static final Map<String, String> FIXED_FUNCTION_VERTEX_INPUTS = Map.of(
             "vaPosition", "gl_Vertex.xyz", "vaNormal", "gl_Normal", "vaColor", "gl_Color",
             "vaUV0", "gl_MultiTexCoord0.xy", "vaUV2", "ivec2(gl_MultiTexCoord1.xy)",
             "modelViewMatrix", "gl_ModelViewMatrix", "projectionMatrix", "gl_ProjectionMatrix",
             "normalMatrix", "gl_NormalMatrix");
 
-    public static String patchLegacyLineSource(String source, ShaderType stage) {
-        if (source == null) return null;
+    private static String compatibilityProfile(String source) {
         Matcher version = GLSL_VERSION.matcher(source);
-        if (version.find() && Integer.parseInt(version.group(1)) >= 150) {
-            source = version.replaceFirst("#version $1 compatibility");
-        }
-        if (stage != ShaderType.VERTEX || LINE_VERTEX_INPUTS.keySet().stream().noneMatch(source::contains)) {
+        return version.find() && Integer.parseInt(version.group(1)) >= 150
+                ? version.replaceFirst("#version $1 compatibility") : source;
+    }
+
+    public static String patchLegacyFixedFunctionInputs(String source, ShaderType stage) {
+        if (source == null) return null;
+        source = compatibilityProfile(source);
+        if (stage != ShaderType.VERTEX || FIXED_FUNCTION_VERTEX_INPUTS.keySet().stream().noneMatch(source::contains)) {
             return source;
         }
         var parsed = ShaderParser.parseShader(source);
         var transformer = new ShaderSourceTransformer(parsed.full());
-        for (var input : LINE_VERTEX_INPUTS.entrySet()) {
+        for (var input : FIXED_FUNCTION_VERTEX_INPUTS.entrySet()) {
             if (source.contains(input.getKey())) {
                 transformer.removeVariable(input.getKey());
                 transformer.replaceExpression(input.getKey(), input.getValue());
@@ -101,6 +106,92 @@ public class TransformPatcherBridge {
         String[] result = new String[1];
         transformer.mutateTree(tree -> result[0] = ShaderTransformer.getFormattedShader(tree, header));
         return result[0];
+    }
+
+    public static String patchLegacyEntityOutlineFragment(String source) {
+        source = compatibilityProfile(source);
+        var parsed = ShaderParser.parseShader(source);
+        String output = outlineColorOutput(parsed);
+        for (var external : parsed.full().external_declaration()) {
+            var function = external.function_definition();
+            if (function == null) continue;
+            Token name = function.function_prototype().IDENTIFIER().getSymbol();
+            if (!"main".equals(name.getText())) continue;
+            int start = source.offsetByCodePoints(0, name.getStartIndex());
+            String helper = "celeritas_outline_fragment";
+            while (source.contains(helper)) helper += "_";
+            return new StringBuilder(source.length() + 128)
+                    .append(source, 0, start).append(helper).append(source, start + 4, source.length())
+                    .append("\nvoid main() {\n    ").append(helper).append("();\n    ")
+                    .append(output).append(".rgb = gl_TextureEnvColor[0].rgb;\n}\n").toString();
+        }
+        throw new IllegalArgumentException("Outline fragment has no main function");
+    }
+
+    private static String outlineColorOutput(ShaderParser.ParsedShader parsed) {
+        String explicit = null;
+        String implicit = null;
+        int outputCount = 0;
+        for (var external : parsed.full().external_declaration()) {
+            var declaration = external.declaration();
+            if (declaration == null) continue;
+            var list = declaration.init_declarator_list();
+            var first = list == null ? null : list.single_declaration();
+            var type = first == null ? null : first.fully_specified_type();
+            var qualifiers = type == null ? declaration.type_qualifier() : type.type_qualifier();
+            if (qualifiers == null || qualifiers.single_type_qualifier().stream().noneMatch(
+                    q -> q.storage_qualifier() != null && q.storage_qualifier().OUT() != null)) continue;
+            if (first == null) throw new IllegalArgumentException("Unsupported outline output declaration");
+            outputCount += 1 + list.typeless_declaration().size();
+            int location = -1;
+            for (var qualifier : qualifiers.single_type_qualifier()) {
+                var layout = qualifier.layout_qualifier();
+                if (layout == null) continue;
+                for (var id : layout.layout_qualifier_id_list().layout_qualifier_id()) {
+                    if (id.IDENTIFIER() == null || !"location".equals(id.IDENTIFIER().getText())
+                            || id.constant_expression() == null || location != -1) {
+                        throw new IllegalArgumentException("Unsupported outline output layout: " + layout.getText());
+                    }
+                    location = Integer.decode(id.constant_expression().getText());
+                    if (location < 0) throw new IllegalArgumentException("Negative outline output location");
+                }
+            }
+            if (location > 0) continue;
+            var variable = first.typeless_declaration();
+            String name = "vec4".equals(type.type_specifier().getText()) && variable != null
+                    && variable.array_specifier() == null ? variable.IDENTIFIER().getText() : null;
+            if (location == 0) {
+                if (explicit != null || name == null || !list.typeless_declaration().isEmpty()) {
+                    throw new IllegalArgumentException("Unsupported outline output at location zero");
+                }
+                explicit = name;
+            } else {
+                implicit = name;
+            }
+        }
+
+        boolean color = false, data = false, dataZero = false;
+        var tokens = parsed.parser().getTokenStream();
+        tokens.seek(0);
+        for (; tokens.LA(1) != Token.EOF; tokens.consume()) {
+            if (tokens.LA(1) != GLSLParser.IDENTIFIER) continue;
+            switch (tokens.LT(1).getText()) {
+                case "gl_FragColor" -> color = true;
+                case "gl_FragData" -> {
+                    data = true;
+                    dataZero |= tokens.LA(2) == GLSLParser.LEFT_BRACKET && "0".equals(tokens.LT(3).getText())
+                            && tokens.LA(4) == GLSLParser.RIGHT_BRACKET;
+                }
+            }
+        }
+        if (outputCount == 0) {
+            if (color && !data) return "gl_FragColor";
+            if (dataZero && !color) return "gl_FragData[0]";
+        } else if (!color && !data) {
+            if (explicit != null) return explicit;
+            if (outputCount == 1 && implicit != null) return implicit;
+        }
+        throw new IllegalArgumentException("No unambiguous vec4 outline output at location zero");
     }
 
     public static Map<ShaderType, String> patchLegacyShadowProgram(String vertex, String geometry, String fragment) {

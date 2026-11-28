@@ -7,6 +7,7 @@ import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.RenderLightningBolt;
 import net.minecraft.entity.effect.EntityLightningBolt;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.mixin.shaders.accessor.MixinRenderManagerAccessor;
 
 @Mixin(RenderLightningBolt.class)
 public class MixinRenderLightningBolt_Shaders {
@@ -30,7 +32,8 @@ public class MixinRenderLightningBolt_Shaders {
     private void celeritas$beginLightningShaderBridge(EntityLightningBolt entity, double x, double y, double z,
             float entityYaw, float partialTicks, CallbackInfo ci) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        if (!(pipeline instanceof VintageIrisRenderingPipeline vintagePipeline)) {
+        if (!(pipeline instanceof VintageIrisRenderingPipeline vintagePipeline)
+                || ((MixinRenderManagerAccessor) Minecraft.getMinecraft().getRenderManager()).celeritas$isRenderingOutlines()) {
             return;
         }
 

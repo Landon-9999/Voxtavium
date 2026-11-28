@@ -36,7 +36,17 @@ public final class EntityLayerShaderCheck {
                     static int assertions;
                     @interface Nullable {}
                     static class CommonShadowRenderer { static boolean ACTIVE; }
-                    static class GL11 { static final int GL_ONE = 1; }
+                    static class GL11 {
+                        static final int GL_ONE = 1;
+                        static int glGetInteger(int key) { return Program.active; }
+                    }
+                    static class GL20 { static final int GL_CURRENT_PROGRAM = 35725; }
+                    static class CapturedRenderingState {
+                        static final CapturedRenderingState INSTANCE = new CapturedRenderingState();
+                        int entity;
+                        int getCurrentRenderedEntity() { return entity; }
+                        void setCurrentEntity(int id) { entity = id; }
+                    }
                     record BlendMode(int srcRgb, int dstRgb, int srcAlpha, int dstAlpha) {}
                     static class CallbackInfo {
                         boolean cancelled;
@@ -168,7 +178,7 @@ public final class EntityLayerShaderCheck {
                         void doRenderLayer(E entity, float a, float b, float c, float d, float e, float f, float g);
                     }
                     interface Draw { void render(); }
-                    enum WorldRenderingPhase { NONE, DESTROY }
+                    enum WorldRenderingPhase { NONE, DESTROY, ENTITIES }
                     static class CeleritasVintage {
                         final CeleritasVintage advanced = this;
                         boolean useShaderSkyAlphaTest;
@@ -185,6 +195,9 @@ public final class EntityLayerShaderCheck {
                         record EntityProgram(VintageStageProgram stage) {}
                         EntityProgram vintageOpaqueEntity = new EntityProgram(new VintageStageProgram(11));
                         EntityProgram vintageTranslucentEntity = new EntityProgram(new VintageStageProgram(17));
+                        Program vintageEntityOutlineProgram = new Program(23);
+                        WorldRenderingPhase vintageEntityOutlineParentPhase;
+                        int vintageEntityOutlinePreviousEntity;
                         VintageStageProgram vintageDamagedBlockProgram = new VintageStageProgram(25);
                         VintageStageProgram vintageSkyBasicProgram, vintageSkyTexturedProgram;
                         boolean vintageDamagedBlockOwnsAlpha, vintageSkyAlphaTestOwned;
@@ -228,6 +241,7 @@ public final class EntityLayerShaderCheck {
                 """);
         for (String signature : new String[]{
                 "private EntityProgram celeritas$selectEntityProgram(",
+                "public boolean beginVintageEntityOutlineRendering(", "public void endVintageEntityOutlineRendering(",
                 "public boolean beginVintageDamagedBlockRendering(", "public void endVintageDamagedBlockRendering(",
                 "private boolean celeritas$bindVintageStage(", "private void celeritas$unbindVintageStage(",
                 "public int beginVintageEntityLayerRendering(", "public void endVintageEntityLayerRendering(",
@@ -269,7 +283,8 @@ public final class EntityLayerShaderCheck {
                         GlStateManager.blendState.dstFactor = GlStateManager.blendState.dstFactorAlpha = 0;
                         VintageAlphaTestStorage.locked = false;
                         var p = new VintageIrisRenderingPipeline();
-                        p.vintageActiveEntity = kind == 0 || kind == 4 ? p.celeritas$selectEntityProgram(kind == 4 ? 1 : 0) : null;
+                        p.vintageActiveEntity = kind == 0 || kind == 4
+                                ? p.celeritas$selectEntityProgram(kind == 4 ? 1 : 0) : null;
                         p.vintageEntityCompatRenderingActive = kind == 1;
                         p.vintageBlockEntityCompatRenderingActive = kind == 2 || kind == 3;
                         var mode = overridden ? new BlendModeOverride(new BlendMode(770, 771, 1, 0)) : null;
@@ -423,6 +438,36 @@ public final class EntityLayerShaderCheck {
                             var damage = new VintageIrisRenderingPipeline();
                             damage.isBeforeTranslucent = before;
                             VintageAlphaTestStorage.locked = !before;
+                            GlFramebuffer.active = 99;
+                            Program.active = 0;
+                            CapturedRenderingState.INSTANCE.setCurrentEntity(12);
+                            require(damage.beginVintageEntityOutlineRendering(34) && Program.active == 23
+                                            && GlFramebuffer.active == 99 && damage.vintageActiveEntity == null
+                                            && CapturedRenderingState.INSTANCE.getCurrentRenderedEntity() == 34,
+                                    "Glowing shader stole the mask framebuffer or world entity state");
+                            require(!damage.beginVintageDamagedBlockRendering() && damage.beginVintageEntityLayerRendering() < 0,
+                                    "A nested world stage entered the outline mask");
+                            damage.endVintageEntityOutlineRendering();
+                            require(Program.active == 0 && GlFramebuffer.active == 99 && damage.phase == WorldRenderingPhase.NONE
+                                            && CapturedRenderingState.INSTANCE.getCurrentRenderedEntity() == 12,
+                                    "Mask draw did not restore vanilla state");
+                            damage.vintageEntityOutlineProgram.fail = true;
+                            try {
+                                damage.beginVintageEntityOutlineRendering(34);
+                                throw new AssertionError("Mask bind failure swallowed");
+                            } catch (IllegalStateException bindFailure) {
+                                require(damage.vintageEntityOutlineParentPhase == null && GlFramebuffer.active == 99
+                                                && CapturedRenderingState.INSTANCE.getCurrentRenderedEntity() == 12,
+                                        "Failed mask bind leaked entity state");
+                            }
+                            Program.active = 51;
+                            require(!damage.beginVintageEntityOutlineRendering(34) && Program.active == 51
+                                            && GlFramebuffer.active == 99, "Outline draw displaced a foreign shader");
+                            Program.active = 0;
+                            damage.vintageEntityOutlineProgram = null;
+                            require(!damage.beginVintageEntityOutlineRendering(34) && Program.active == 0
+                                            && GlFramebuffer.active == 99, "Missing pack program changed the vanilla mask");
+                            damage.vintageEntityOutlineProgram = new Program(23);
                             require(damage.beginVintageDamagedBlockRendering() && Program.active == 25
                                             && GlFramebuffer.active == (before ? 25 : 26)
                                             && damage.phase == WorldRenderingPhase.DESTROY, "Wrong damage stage or target");
@@ -430,7 +475,8 @@ public final class EntityLayerShaderCheck {
                             require(Program.active == 0 && GlFramebuffer.active == 0 && damage.phase == WorldRenderingPhase.NONE
                                             && VintageAlphaTestStorage.locked == !before, "Damage draw leaked state");
                             CommonShadowRenderer.ACTIVE = true;
-                            require(!damage.beginVintageDamagedBlockRendering(), "Damage stage entered a shadow draw");
+                            require(!damage.beginVintageDamagedBlockRendering() && !damage.beginVintageEntityOutlineRendering(34),
+                                    "Damage or glowing stage entered a shadow draw");
                             CommonShadowRenderer.ACTIVE = false;
                             damage.vintageDamagedBlockProgram = null;
                             require(!damage.beginVintageDamagedBlockRendering() && Program.active == 0,
