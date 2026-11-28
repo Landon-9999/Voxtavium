@@ -297,7 +297,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private BlendModeOverride vintageLineBlendOverride;
     private List<BufferBlendOverride> vintageLineBufferBlendOverrides = Collections.emptyList();
     private boolean vintageLineRenderingActive;
-    private boolean vintageLineBridgeLogged;
+    private boolean vintageExpandedSelectionLines;
 
     public VintageIrisRenderingPipeline(ProgramSet programSet) {
         super(programSet);
@@ -841,19 +841,23 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     }
 
     private void createVintageLineProgram() {
-        ProgramSource source = this.resolver.resolve(ProgramId.Basic).orElse(null);
+        if (this.resolver.has(ProgramId.Line) && this.createVintageLineProgram(ProgramId.Line)) return;
+        this.createVintageLineProgram(ProgramId.Basic);
+    }
+
+    private boolean createVintageLineProgram(ProgramId id) {
+        ProgramSource source = this.resolver.resolveNullable(id);
         if (source == null || !source.isValid()) {
-            return;
+            return false;
         }
 
         try {
             int[] drawBuffers = this.celeritas$drawBuffersOrDefault(source);
+            String vertex = this.celeritas$lineSource(source, ShaderType.VERTEX);
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName() + "_celeritas_line",
-                    TransformPatcherBridge.patchLegacyLineVertex(celeritas$normalizeVintageShaderSource(
-                            source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX)),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY),
-                    celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT),
+                    vertex, this.celeritas$lineSource(source, ShaderType.GEOMETRY),
+                    this.celeritas$lineSource(source, ShaderType.FRAGMENT),
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
 
             CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, FogMode.PER_VERTEX);
@@ -865,8 +869,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             this.customUniforms.mapholderToPass(builder, this.vintageLineProgram);
             this.vintageLineFramebufferBeforeTranslucent = this.renderTargets.createGbufferFramebuffer(this.flippedAfterPrepare, drawBuffers);
             this.vintageLineFramebufferAfterTranslucent = this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers);
-            this.vintageLineBlendOverride = source.getDirectives().getBlendModeOverride().orElse(ProgramId.Basic.getBlendModeOverride());
+            this.vintageLineBlendOverride = source.getDirectives().getBlendModeOverride().orElse(id.getBlendModeOverride());
             this.vintageLineBufferBlendOverrides = this.celeritas$createBufferBlendOverrides(source);
+            this.vintageExpandedSelectionLines = id == ProgramId.Line && vertex.contains("gl_VertexID");
+            IRIS_LOGGER.info("Using {} for the 1.12 selection outline.", source.getName());
+            return true;
         } catch (RuntimeException e) {
             if (this.vintageLineProgram != null) {
                 this.vintageLineProgram.delete();
@@ -877,8 +884,18 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             this.vintageLineFramebufferAfterTranslucent = null;
             this.vintageLineBlendOverride = null;
             this.vintageLineBufferBlendOverrides = Collections.emptyList();
-            IRIS_LOGGER.warn("Failed to create the 1.12 selection outline shader bridge. Selection outlines will use the active vanilla render state.", e);
+            IRIS_LOGGER.warn("Failed to create the 1.12 selection outline program {}", source.getName(), e);
+            return false;
         }
+    }
+
+    private String celeritas$lineSource(ProgramSource source, ShaderType stage) {
+        return TransformPatcherBridge.patchLegacyLineSource(
+                celeritas$normalizeVintageShaderSource(source.getSourceNullable(stage), stage), stage);
+    }
+
+    public boolean usesExpandedSelectionLines() {
+        return this.vintageExpandedSelectionLines;
     }
 
     private void celeritas$addLegacyCompatibilityUniforms(ProgramBuilder builder) {
@@ -2633,11 +2650,6 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         if (framebuffer == null) {
             return false;
-        }
-
-        if (!this.vintageLineBridgeLogged) {
-            IRIS_LOGGER.info("Using the shader pack basic program for the 1.12 selection outline bridge.");
-            this.vintageLineBridgeLogged = true;
         }
 
         this.removePhaseIfNeeded();

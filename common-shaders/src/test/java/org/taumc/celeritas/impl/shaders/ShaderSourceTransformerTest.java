@@ -199,10 +199,26 @@ class ShaderSourceTransformerTest {
                     + "flat out vec4 tint; void main(){tint=vaColor;gl_Position=gl_Vertex+offset;}";
             Path vertex = directory.resolve("line.vert");
             Path fragment = directory.resolve("line.frag");
-            Files.writeString(vertex, TransformPatcherBridge.patchLegacyLineVertex(source));
+            Files.writeString(vertex, TransformPatcherBridge.patchLegacyLineSource(source, ShaderType.VERTEX));
             Files.writeString(fragment, "#version 400 compatibility\n"
                     + "flat in vec4 tint;void main(){gl_FragColor=tint;}");
             validateShader(vertex, fragment);
+        }
+    }
+
+    @Test
+    void legacyLineEndpointsLinkWithExplicitOrImplicitPackInputs(@TempDir Path directory) throws Exception {
+        for (String declarations : List.of("", "in vec3 vaNormal, vaPosition; in ivec2 vaUV2; in vec4 vaColor;"
+                + "uniform mat4 modelViewMatrix, projectionMatrix;")) {
+            String vertex = "#version 400 core\n" + declarations
+                    + "flat out vec4 tint; void main(){tint=vaColor+vec4(vaUV2,0,0);"
+                    + "gl_Position=projectionMatrix*modelViewMatrix*vec4(vaPosition+vaNormal*(gl_VertexID&1),1);}";
+            Path vsh = directory.resolve("outline.vert");
+            Path fsh = directory.resolve("outline.frag");
+            Files.writeString(vsh, TransformPatcherBridge.patchLegacyLineSource(vertex, ShaderType.VERTEX));
+            Files.writeString(fsh, TransformPatcherBridge.patchLegacyLineSource(
+                    "#version 400 core\nflat in vec4 tint;out vec4 color;void main(){color=tint;}", ShaderType.FRAGMENT));
+            validateShader(vsh, fsh);
         }
     }
 

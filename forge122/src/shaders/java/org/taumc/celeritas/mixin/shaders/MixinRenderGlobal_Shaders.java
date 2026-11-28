@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.VertexBuffer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.client.renderer.vertex.VertexFormat;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockRenderLayer;
@@ -50,7 +51,12 @@ public class MixinRenderGlobal_Shaders {
     private int cloudTickCounter;
 
     @Unique
-    private boolean celeritas$selectionOutlineShaderBridgeActive;
+    private static final VertexFormat celeritas$SELECTION_LINE_FORMAT = new VertexFormat()
+            .addElement(DefaultVertexFormats.POSITION_3F).addElement(DefaultVertexFormats.COLOR_4UB)
+            .addElement(DefaultVertexFormats.NORMAL_3B).addElement(DefaultVertexFormats.PADDING_1B);
+
+    @Unique
+    private VintageIrisRenderingPipeline celeritas$selectionOutlinePipeline;
 
     @Unique
     private boolean celeritas$skyShaderBridgeActive;
@@ -487,52 +493,67 @@ public class MixinRenderGlobal_Shaders {
     private void celeritas$beginSelectionOutlineShaderBridge(EntityPlayer player, RayTraceResult movingObjectPositionIn,
             int execute, float partialTicks, CallbackInfo ci) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        this.celeritas$selectionOutlineShaderBridgeActive = pipeline instanceof VintageIrisRenderingPipeline
-                && ((VintageIrisRenderingPipeline) pipeline).beginVintageLineRendering();
+        this.celeritas$selectionOutlinePipeline = pipeline instanceof VintageIrisRenderingPipeline vintage
+                && vintage.beginVintageLineRendering() ? vintage : null;
     }
 
     @WrapWithCondition(method = "drawSelectionBox", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/RenderGlobal;drawSelectionBoundingBox(Lnet/minecraft/util/math/AxisAlignedBB;FFFF)V"))
     private boolean celeritas$drawSelectionEdges(AxisAlignedBB box, float red, float green, float blue, float alpha) {
-        if (!this.celeritas$selectionOutlineShaderBridgeActive) {
+        if (this.celeritas$selectionOutlinePipeline == null) {
             return true;
         }
         Tessellator tessellator = Tessellator.getInstance();
         BufferBuilder buffer = tessellator.getBuffer();
-        buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        boolean expanded = this.celeritas$selectionOutlinePipeline.usesExpandedSelectionLines();
+        buffer.begin(expanded ? GL11.GL_TRIANGLES : GL11.GL_LINES,
+                expanded ? celeritas$SELECTION_LINE_FORMAT : DefaultVertexFormats.POSITION_COLOR);
         for (int corner = 0; corner < 4; corner++) {
             double x = (corner & 1) == 0 ? box.minX : box.maxX;
             double y = (corner & 1) == 0 ? box.minY : box.maxY;
             double z = (corner & 2) == 0 ? box.minZ : box.maxZ;
-            celeritas$selectionEdge(buffer, box.minX, y, z, box.maxX, y, z, red, green, blue, alpha);
-            celeritas$selectionEdge(buffer, x, box.minY, z, x, box.maxY, z, red, green, blue, alpha);
+            celeritas$selectionEdge(buffer, expanded, box.minX, y, z, box.maxX, y, z, 1, 0, 0, red, green, blue, alpha);
+            celeritas$selectionEdge(buffer, expanded, x, box.minY, z, x, box.maxY, z, 0, 1, 0, red, green, blue, alpha);
             y = (corner & 2) == 0 ? box.minY : box.maxY;
-            celeritas$selectionEdge(buffer, x, y, box.minZ, x, y, box.maxZ, red, green, blue, alpha);
+            celeritas$selectionEdge(buffer, expanded, x, y, box.minZ, x, y, box.maxZ, 0, 0, 1, red, green, blue, alpha);
         }
-        tessellator.draw();
+        if (expanded) {
+            GL11.glPushAttrib(GL11.GL_POLYGON_BIT);
+            try {
+                GL11.glDisable(GL11.GL_CULL_FACE);
+                tessellator.draw();
+            } finally {
+                GL11.glPopAttrib();
+            }
+        } else {
+            tessellator.draw();
+        }
         return false;
     }
 
     @Unique
-    private static void celeritas$selectionEdge(BufferBuilder buffer,
+    private static void celeritas$selectionEdge(BufferBuilder buffer, boolean expanded,
             double x0, double y0, double z0, double x1, double y1, double z1,
-            float red, float green, float blue, float alpha) {
-        buffer.pos(x0, y0, z0).color(red, green, blue, alpha).endVertex();
-        buffer.pos(x1, y1, z1).color(red, green, blue, alpha).endVertex();
+            float nx, float ny, float nz, float red, float green, float blue, float alpha) {
+        if (!expanded) {
+            buffer.pos(x0, y0, z0).color(red, green, blue, alpha).endVertex();
+            buffer.pos(x1, y1, z1).color(red, green, blue, alpha).endVertex();
+            return;
+        }
+        buffer.pos(x0, y0, z0).color(red, green, blue, alpha).normal(nx, ny, nz).endVertex();
+        buffer.pos(x0, y0, z0).color(red, green, blue, alpha).normal(nx, ny, nz).endVertex();
+        buffer.pos(x1, y1, z1).color(red, green, blue, alpha).normal(nx, ny, nz).endVertex();
+        buffer.pos(x1, y1, z1).color(red, green, blue, alpha).normal(nx, ny, nz).endVertex();
+        buffer.pos(x1, y1, z1).color(red, green, blue, alpha).normal(nx, ny, nz).endVertex();
+        buffer.pos(x0, y0, z0).color(red, green, blue, alpha).normal(nx, ny, nz).endVertex();
     }
 
     @Inject(method = "drawSelectionBox", at = @At("RETURN"))
     private void celeritas$endSelectionOutlineShaderBridge(EntityPlayer player, RayTraceResult movingObjectPositionIn,
             int execute, float partialTicks, CallbackInfo ci) {
-        if (!this.celeritas$selectionOutlineShaderBridgeActive) {
-            return;
+        if (this.celeritas$selectionOutlinePipeline != null) {
+            this.celeritas$selectionOutlinePipeline.endVintageLineRendering();
+            this.celeritas$selectionOutlinePipeline = null;
         }
-
-        WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        if (pipeline instanceof VintageIrisRenderingPipeline) {
-            ((VintageIrisRenderingPipeline) pipeline).endVintageLineRendering();
-        }
-
-        this.celeritas$selectionOutlineShaderBridgeActive = false;
     }
 }

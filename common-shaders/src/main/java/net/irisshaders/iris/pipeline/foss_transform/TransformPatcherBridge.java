@@ -20,7 +20,6 @@ import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.taumc.glsl.ShaderParser;
 import org.taumc.glsl.Transformer;
 import org.taumc.celeritas.impl.shaders.ShaderSourceTransformer;
-import org.taumc.glsl.grammar.GLSLLexer;
 
 import java.util.Map;
 import java.util.EnumMap;
@@ -75,18 +74,29 @@ public class TransformPatcherBridge {
                 .replace("texture2DLod", "textureLod");
     }
 
-    public static String patchLegacyLineVertex(String source) {
-        if (source == null || !source.contains("vaColor")) {
+    private static final Map<String, String> LINE_VERTEX_INPUTS = Map.of(
+            "vaPosition", "gl_Vertex.xyz", "vaNormal", "gl_Normal", "vaColor", "gl_Color",
+            "vaUV0", "gl_MultiTexCoord0.xy", "vaUV2", "ivec2(gl_MultiTexCoord1.xy)",
+            "modelViewMatrix", "gl_ModelViewMatrix", "projectionMatrix", "gl_ProjectionMatrix",
+            "normalMatrix", "gl_NormalMatrix");
+
+    public static String patchLegacyLineSource(String source, ShaderType stage) {
+        if (source == null) return null;
+        Matcher version = GLSL_VERSION.matcher(source);
+        if (version.find() && Integer.parseInt(version.group(1)) >= 150) {
+            source = version.replaceFirst("#version $1 compatibility");
+        }
+        if (stage != ShaderType.VERTEX || LINE_VERTEX_INPUTS.keySet().stream().noneMatch(source::contains)) {
             return source;
         }
         var parsed = ShaderParser.parseShader(source);
         var transformer = new ShaderSourceTransformer(parsed.full());
-        if (!transformer.findQualifiers(GLSLLexer.IN).containsKey("vaColor")
-                && !transformer.findQualifiers(GLSLLexer.ATTRIBUTE).containsKey("vaColor")) {
-            return source;
+        for (var input : LINE_VERTEX_INPUTS.entrySet()) {
+            if (source.contains(input.getKey())) {
+                transformer.removeVariable(input.getKey());
+                transformer.replaceExpression(input.getKey(), input.getValue());
+            }
         }
-        transformer.removeVariable("vaColor");
-        transformer.replaceExpression("vaColor", "gl_Color");
         String header = ShaderTransformer.getFormattedShader(parsed.pre(), "").trim();
         String[] result = new String[1];
         transformer.mutateTree(tree -> result[0] = ShaderTransformer.getFormattedShader(tree, header));
