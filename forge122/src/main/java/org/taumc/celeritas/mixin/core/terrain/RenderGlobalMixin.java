@@ -26,10 +26,12 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EntityList;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.ClassInheritanceMultiMap;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.World;
@@ -92,6 +94,12 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
     @Shadow
     protected abstract boolean isOutlineActive(Entity entityIn, Entity viewer, ICamera camera);
+
+    @Shadow
+    protected abstract void preRenderDamagedBlocks();
+
+    @Shadow
+    protected abstract void postRenderDamagedBlocks();
 
     @Shadow
     private WorldClient world;
@@ -380,9 +388,44 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             }
         }
 
+        if (!shadowPass && !this.damagedBlocks.isEmpty()) {
+            this.celeritas$renderDamagedTileEntities(camera, partialTicks);
+        }
+
         this.mc.entityRenderer.disableLightmap();
         this.mc.profiler.endSection();
         ci.cancel();
+    }
+
+    @Unique
+    private void celeritas$renderDamagedTileEntities(ICamera camera, float partialTicks) {
+        int pass = MinecraftForgeClient.getRenderPass();
+        boolean prepared = false;
+        try {
+            for (DestroyBlockProgress progress : this.damagedBlocks.values()) {
+                BlockPos pos = progress.getPosition();
+                if (!this.world.isBlockLoaded(pos, false)) continue;
+                IBlockState state = this.world.getBlockState(pos);
+                if (!state.getBlock().hasTileEntity(state)) continue;
+                TileEntity tile = this.world.getTileEntity(pos);
+                if (tile instanceof TileEntityChest chest) {
+                    if (chest.adjacentChestXNeg != null) tile = chest.adjacentChestXNeg;
+                    else if (chest.adjacentChestZNeg != null) tile = chest.adjacentChestZNeg;
+                }
+                if (tile == null || !(state.hasCustomBreakingProgress() || tile.canRenderBreaking())
+                        || !tile.shouldRenderInPass(pass)) continue;
+                AxisAlignedBB bounds = tile.getRenderBoundingBox();
+                if (camera != null && bounds != null && bounds != TileEntity.INFINITE_EXTENT_AABB
+                        && !camera.isBoundingBoxInFrustum(bounds)) continue;
+                if (!prepared) {
+                    this.preRenderDamagedBlocks();
+                    prepared = true;
+                }
+                TileEntityRendererDispatcher.instance.render(tile, partialTicks, progress.getPartialBlockDamage());
+            }
+        } finally {
+            if (prepared) this.postRenderDamagedBlocks();
+        }
     }
 
     @Redirect(method = "renderEntities", at = @At(value = "INVOKE",

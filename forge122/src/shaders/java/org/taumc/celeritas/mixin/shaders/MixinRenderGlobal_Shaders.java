@@ -2,6 +2,8 @@ package org.taumc.celeritas.mixin.shaders;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.compat.dh.DistantHorizonsDeferredRenderer;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
@@ -486,6 +488,19 @@ public class MixinRenderGlobal_Shaders {
                 && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()
                 && this.celeritas$getVintagePipeline() != null) {
             DistantHorizonsDeferredRenderer.render();
+        }
+    }
+
+    @WrapOperation(method = "drawBlockDamageTexture", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Tessellator;draw()V"))
+    private void celeritas$drawBlockDamage(Tessellator tessellator, Operation<Void> original) {
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        boolean active = pipeline != null && tessellator.getBuffer().getVertexCount() > 0
+                && !ShadowRenderingState.areShadowsCurrentlyBeingRendered() && pipeline.beginVintageDamagedBlockRendering();
+        try {
+            original.call(tessellator);
+        } finally {
+            if (active) pipeline.endVintageDamagedBlockRendering();
         }
     }
 

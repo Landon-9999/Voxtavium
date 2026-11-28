@@ -8,6 +8,7 @@ import net.irisshaders.iris.layer.GbufferPrograms;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.vertices.VintageFastBlockEntityBuffer;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -85,6 +86,15 @@ public class MixinTileEntityRendererDispatcher_Shaders {
     private void celeritas$renderWithBlockEntityId(TileEntitySpecialRenderer<?> renderer, TileEntity blockEntity,
             double x, double y, double z, float partialTicks, int destroyStage, float alpha, Operation<Void> original) {
         WorldRenderingPipeline current = IrisCommon.getPipelineManager().getPipelineNullable();
+        if (destroyStage >= 0 && current instanceof VintageIrisRenderingPipeline damagePipeline
+                && !ShadowRenderingState.areShadowsCurrentlyBeingRendered() && damagePipeline.beginVintageDamagedBlockRendering()) {
+            try {
+                original.call(renderer, blockEntity, x, y, z, partialTicks, destroyStage, alpha);
+            } finally {
+                damagePipeline.endVintageDamagedBlockRendering();
+            }
+            return;
+        }
         if (!(current instanceof VintageIrisRenderingPipeline pipeline) || !pipeline.isVintageBlockEntityRendering()) {
             original.call(renderer, blockEntity, x, y, z, partialTicks, destroyStage, alpha);
             return;

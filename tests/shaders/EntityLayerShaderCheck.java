@@ -136,6 +136,7 @@ public final class EntityLayerShaderCheck {
                         final GlFramebuffer framebufferAfterTranslucent;
                         BlendModeOverride blendOverride;
                         final List<BufferBlendOverride> bufferBlendOverrides = List.of();
+                        boolean alphaTestOff;
                         VintageStageProgram(int id) {
                             program = new Program(id);
                             framebufferBeforeTranslucent = new GlFramebuffer(id);
@@ -144,6 +145,7 @@ public final class EntityLayerShaderCheck {
                     }
                     static class CustomUniforms { void push(Program program) {} }
                     static class GbufferPrograms {
+                        static void runPhaseChangeNotifier() {}
                         static void runFallbackEntityListener() {}
                         static void runFallbackBlockEntityListener() {}
                     }
@@ -166,6 +168,12 @@ public final class EntityLayerShaderCheck {
                         void doRenderLayer(E entity, float a, float b, float c, float d, float e, float f, float g);
                     }
                     interface Draw { void render(); }
+                    enum WorldRenderingPhase { NONE, DESTROY }
+                    static class CeleritasVintage {
+                        final CeleritasVintage advanced = this;
+                        boolean useShaderSkyAlphaTest;
+                        static CeleritasVintage options() { return new CeleritasVintage(); }
+                    }
                     static class VintageIrisRenderingPipeline {
                         boolean vintageEntityCompatRenderingActive;
                         boolean vintageBlockEntityCompatRenderingActive, vintageShadowEntityRenderingActive;
@@ -177,6 +185,13 @@ public final class EntityLayerShaderCheck {
                         record EntityProgram(VintageStageProgram stage) {}
                         EntityProgram vintageOpaqueEntity = new EntityProgram(new VintageStageProgram(11));
                         EntityProgram vintageTranslucentEntity = new EntityProgram(new VintageStageProgram(17));
+                        VintageStageProgram vintageDamagedBlockProgram = new VintageStageProgram(25);
+                        VintageStageProgram vintageSkyBasicProgram, vintageSkyTexturedProgram;
+                        boolean vintageDamagedBlockOwnsAlpha, vintageSkyAlphaTestOwned;
+                        WorldRenderingPhase phase = WorldRenderingPhase.NONE, vintageDamagedBlockParentPhase;
+                        WorldRenderingPhase getPhase() { return phase; }
+                        void setPhase(WorldRenderingPhase value) { phase = value; }
+                        void bindDefault() { GlFramebuffer.active = 0; }
                         EntityProgram vintageActiveEntity;
                         Program vintageEntityCompatProgram = new Program(12);
                         Program vintageBlockEntityCompatProgram = new Program(13);
@@ -205,10 +220,6 @@ public final class EntityLayerShaderCheck {
                         }
                         void celeritas$applySourceAlphaTestOverride() { VintageAlphaTestStorage.overrideOff(); }
                         void celeritas$restoreSourceAlphaTest() { VintageAlphaTestStorage.restore(); }
-                        void celeritas$unbindVintageStage(VintageStageProgram stage) {
-                            Program.unbind();
-                            celeritas$restoreBlendOverrides(stage.blendOverride, stage.bufferBlendOverrides);
-                        }
                         void bindVintageEntityLightmap() {
                             OpenGlHelper.setLightmapTextureCoords(1, 240, 240);
                         }
@@ -217,6 +228,8 @@ public final class EntityLayerShaderCheck {
                 """);
         for (String signature : new String[]{
                 "private EntityProgram celeritas$selectEntityProgram(",
+                "public boolean beginVintageDamagedBlockRendering(", "public void endVintageDamagedBlockRendering(",
+                "private boolean celeritas$bindVintageStage(", "private void celeritas$unbindVintageStage(",
                 "public int beginVintageEntityLayerRendering(", "public void endVintageEntityLayerRendering(",
                 "public void updateVintageEntityLayerLightmap(", "public void updateVintageEntityLayerBlend(",
                 "private void celeritas$updateVintageEntityLayerEyes(", "public boolean setVintageEntityEyesRendering(",
@@ -406,6 +419,23 @@ public final class EntityLayerShaderCheck {
                             require(Program.active == 20, "Shaderless nested layer changed outer eye role");
                         });
                         require(Program.active == 11 && EntityLayerShaderState.getActivePipeline() == null, "Final shader context leaked");
+                        for (boolean before : new boolean[]{true, false}) {
+                            var damage = new VintageIrisRenderingPipeline();
+                            damage.isBeforeTranslucent = before;
+                            VintageAlphaTestStorage.locked = !before;
+                            require(damage.beginVintageDamagedBlockRendering() && Program.active == 25
+                                            && GlFramebuffer.active == (before ? 25 : 26)
+                                            && damage.phase == WorldRenderingPhase.DESTROY, "Wrong damage stage or target");
+                            damage.endVintageDamagedBlockRendering();
+                            require(Program.active == 0 && GlFramebuffer.active == 0 && damage.phase == WorldRenderingPhase.NONE
+                                            && VintageAlphaTestStorage.locked == !before, "Damage draw leaked state");
+                            CommonShadowRenderer.ACTIVE = true;
+                            require(!damage.beginVintageDamagedBlockRendering(), "Damage stage entered a shadow draw");
+                            CommonShadowRenderer.ACTIVE = false;
+                            damage.vintageDamagedBlockProgram = null;
+                            require(!damage.beginVintageDamagedBlockRendering() && Program.active == 0,
+                                    "Missing damage program changed the active shader");
+                        }
                         System.out.println("PASS: " + assertions + " shared layer classification, ownership, deferred blend and failure assertions");
                     }
                 }

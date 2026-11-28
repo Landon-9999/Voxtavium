@@ -128,6 +128,11 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private boolean vintageSkyCompatibilityRenderingActive;
     private boolean vintageCloudRenderingActive;
     private boolean vintageWeatherRenderingActive;
+    @Nullable
+    private final VintageStageProgram vintageDamagedBlockProgram;
+    @Nullable
+    private WorldRenderingPhase vintageDamagedBlockParentPhase;
+    private boolean vintageDamagedBlockOwnsAlpha;
 
     @Nullable
     private EntityProgram vintageOpaqueEntity;
@@ -308,6 +313,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.vintageSkyTexturedProgram = this.celeritas$createVintageStageProgram(ProgramId.SkyTextured, FogMode.OFF, true, false);
         this.vintageCloudProgram = this.celeritas$createVintageStageProgram(ProgramId.Clouds, FogMode.PER_VERTEX, true, false);
         this.vintageWeatherProgram = this.celeritas$createVintageStageProgram(ProgramId.Weather, FogMode.PER_VERTEX, true, true);
+        this.vintageDamagedBlockProgram = programSet.getGbuffersDamagedBlock().isPresent()
+                ? this.celeritas$createVintageStageProgram(ProgramId.DamagedBlock, FogMode.OFF, true, false,
+                        AlphaTests.ONE_TENTH_ALPHA) : null;
         this.vintageOpaqueEntity = this.createVintageEntityProgram(ProgramId.Entities);
         if (programSet.getGbuffersEntitiesTrans().isPresent()) {
             this.vintageTranslucentEntity = this.createVintageEntityProgram(ProgramId.EntitiesTrans);
@@ -1269,6 +1277,31 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.setPhase(WorldRenderingPhase.NONE);
         GbufferPrograms.runPhaseChangeNotifier();
         this.vintageWeatherRenderingActive = false;
+        this.bindDefault();
+    }
+
+    public boolean beginVintageDamagedBlockRendering() {
+        if (CommonShadowRenderer.ACTIVE || this.vintageDamagedBlockProgram == null
+                || this.vintageDamagedBlockParentPhase != null) return false;
+
+        this.vintageDamagedBlockParentPhase = this.getPhase();
+        this.vintageDamagedBlockOwnsAlpha = !VintageAlphaTestStorage.isLocked();
+        try {
+            if (this.vintageDamagedBlockOwnsAlpha) VintageAlphaTestStorage.overrideOff();
+            return this.celeritas$bindVintageStage(this.vintageDamagedBlockProgram, WorldRenderingPhase.DESTROY);
+        } catch (RuntimeException | Error failure) {
+            this.endVintageDamagedBlockRendering();
+            throw failure;
+        }
+    }
+
+    public void endVintageDamagedBlockRendering() {
+        if (this.vintageDamagedBlockParentPhase == null) return;
+        this.celeritas$unbindVintageStage(this.vintageDamagedBlockProgram);
+        if (this.vintageDamagedBlockOwnsAlpha) VintageAlphaTestStorage.restore();
+        this.setPhase(this.vintageDamagedBlockParentPhase);
+        this.vintageDamagedBlockParentPhase = null;
+        GbufferPrograms.runPhaseChangeNotifier();
         this.bindDefault();
     }
 
@@ -2927,6 +2960,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.celeritas$deleteVintageStage(this.vintageSkyTexturedProgram);
         this.celeritas$deleteVintageStage(this.vintageCloudProgram);
         this.celeritas$deleteVintageStage(this.vintageWeatherProgram);
+        this.celeritas$deleteVintageStage(this.vintageDamagedBlockProgram);
         this.celeritas$deleteVintageStage(this.vintageEntityEyesProgram);
         this.celeritas$deleteVintageStage(this.vintageHandSolidProgram);
         this.celeritas$deleteVintageStage(this.vintageHandTranslucentProgram);
