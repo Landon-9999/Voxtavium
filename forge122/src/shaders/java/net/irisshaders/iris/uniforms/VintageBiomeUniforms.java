@@ -28,7 +28,11 @@ public class VintageBiomeUniforms implements BiomeUniforms {
                     return biome.canRain() ? 1 : 0;
                 }))
                 .uniform1f(PER_TICK, "rainfall", playerF(player -> currentBiome(player).getRainfall()))
-                .uniform1f(PER_TICK, "temperature", playerF(player -> currentBiome(player).getDefaultTemperature()));
+                .uniform1f(PER_TICK, "temperature", playerF(player -> {
+                    BlockPos pos = player.getPosition();
+                    float temperature = player.world.getBiome(pos).getTemperature(pos);
+                    return player.world.getBiomeProvider().getTemperatureAtHeight(temperature, pos.getY());
+                }));
     }
 
     private static Biome currentBiome(EntityPlayerSP player) {

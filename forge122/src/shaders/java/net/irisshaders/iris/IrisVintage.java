@@ -105,8 +105,8 @@ public class IrisVintage implements CeleritasShaderVersionService {
         defineBiomeAlias(define, definedKeys, "SPARSE_JUNGLE", "jungle_edge");
         defineBiomeAlias(define, definedKeys, "BAMBOO_JUNGLE", "jungle");
         defineBiomeAlias(define, definedKeys, "NETHER_WASTES", "hell");
-        defineBiomeAlias(define, definedKeys, "PALE_GARDEN", "roofed_forest");
 
+        defineMissingBiome(define, definedKeys, "PALE_GARDEN");
         defineMissingBiome(define, definedKeys, "CRIMSON_FOREST");
         defineMissingBiome(define, definedKeys, "WARPED_FOREST");
         defineMissingBiome(define, definedKeys, "BASALT_DELTAS");
