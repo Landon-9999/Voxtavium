@@ -132,11 +132,15 @@ public final class EntityLayerShaderCheck {
                     }
                     static class VintageStageProgram {
                         final Program program;
-                        final GlFramebuffer framebufferBeforeTranslucent = new GlFramebuffer(20);
-                        final GlFramebuffer framebufferAfterTranslucent = new GlFramebuffer(21);
+                        final GlFramebuffer framebufferBeforeTranslucent;
+                        final GlFramebuffer framebufferAfterTranslucent;
                         BlendModeOverride blendOverride;
                         final List<BufferBlendOverride> bufferBlendOverrides = List.of();
-                        VintageStageProgram(int id) { program = new Program(id); }
+                        VintageStageProgram(int id) {
+                            program = new Program(id);
+                            framebufferBeforeTranslucent = new GlFramebuffer(id);
+                            framebufferAfterTranslucent = new GlFramebuffer(id + 1);
+                        }
                     }
                     static class CustomUniforms { void push(Program program) {} }
                     static class GbufferPrograms {
@@ -163,29 +167,30 @@ public final class EntityLayerShaderCheck {
                     }
                     interface Draw { void render(); }
                     static class VintageIrisRenderingPipeline {
-                        boolean vintageEntityRenderingActive, vintageEntityCompatRenderingActive;
+                        boolean vintageEntityCompatRenderingActive;
                         boolean vintageBlockEntityCompatRenderingActive, vintageShadowEntityRenderingActive;
                         boolean vintageShadowBlockRenderingActive, vintageEntityEyesRenderingActive;
                         boolean vintageEntityEyesAlphaLocked, vintageEntityLayerFullbright;
                         boolean vintageEntityLayerBlendObserved, vintageEntityLayerStateChanging;
                         boolean isBeforeTranslucent = true;
                         int vintageEntityLayerDepth, vintageEntityLayerEyesOwnerDepth;
-                        Program vintageEntityProgram = new Program(11);
+                        record EntityProgram(VintageStageProgram stage) {}
+                        EntityProgram vintageOpaqueEntity = new EntityProgram(new VintageStageProgram(11));
+                        EntityProgram vintageTranslucentEntity = new EntityProgram(new VintageStageProgram(17));
+                        EntityProgram vintageActiveEntity;
                         Program vintageEntityCompatProgram = new Program(12);
                         Program vintageBlockEntityCompatProgram = new Program(13);
                         Program vintageShadowEntityProgram = new Program(14);
                         Program vintageShadowBlockProgram = new Program(15);
-                        GlFramebuffer vintageEntityFramebuffer = new GlFramebuffer(11);
                         GlFramebuffer vintageEntityCompatFramebuffer = new GlFramebuffer(12);
                         GlFramebuffer vintageBlockEntityCompatFramebufferBeforeTranslucent = new GlFramebuffer(13);
                         GlFramebuffer vintageBlockEntityCompatFramebufferAfterTranslucent = new GlFramebuffer(13);
                         GlFramebuffer vintageShadowEntityFramebuffer = new GlFramebuffer(14);
                         GlFramebuffer vintageShadowBlockFramebuffer = new GlFramebuffer(15);
                         VintageStageProgram vintageEntityEyesProgram = new VintageStageProgram(20);
-                        BlendModeOverride vintageEntityBlendOverride, vintageEntityCompatBlendOverride;
+                        BlendModeOverride vintageEntityCompatBlendOverride;
                         BlendModeOverride vintageBlockEntityCompatBlendOverride, vintageShadowEntityBlendOverride;
                         BlendModeOverride vintageShadowBlockBlendOverride;
-                        List<BufferBlendOverride> vintageEntityBufferBlendOverrides = List.of();
                         List<BufferBlendOverride> vintageEntityCompatBufferBlendOverrides = List.of();
                         List<BufferBlendOverride> vintageBlockEntityCompatBufferBlendOverrides = List.of();
                         List<BufferBlendOverride> vintageShadowBlockBufferBlendOverrides = List.of();
@@ -211,6 +216,7 @@ public final class EntityLayerShaderCheck {
                         void celeritas$pushVintageShadowBlockEntityCustomUniforms() {}
                 """);
         for (String signature : new String[]{
+                "private EntityProgram celeritas$selectEntityProgram(",
                 "public int beginVintageEntityLayerRendering(", "public void endVintageEntityLayerRendering(",
                 "public void updateVintageEntityLayerLightmap(", "public void updateVintageEntityLayerBlend(",
                 "private void celeritas$updateVintageEntityLayerEyes(", "public boolean setVintageEntityEyesRendering(",
@@ -250,11 +256,12 @@ public final class EntityLayerShaderCheck {
                         GlStateManager.blendState.dstFactor = GlStateManager.blendState.dstFactorAlpha = 0;
                         VintageAlphaTestStorage.locked = false;
                         var p = new VintageIrisRenderingPipeline();
-                        p.vintageEntityRenderingActive = kind == 0;
+                        p.vintageActiveEntity = kind == 0 || kind == 4 ? p.celeritas$selectEntityProgram(kind == 4 ? 1 : 0) : null;
                         p.vintageEntityCompatRenderingActive = kind == 1;
-                        p.vintageBlockEntityCompatRenderingActive = kind >= 2;
+                        p.vintageBlockEntityCompatRenderingActive = kind == 2 || kind == 3;
                         var mode = overridden ? new BlendModeOverride(new BlendMode(770, 771, 1, 0)) : null;
-                        p.vintageEntityBlendOverride = p.vintageEntityCompatBlendOverride = mode;
+                        if (p.vintageActiveEntity != null) p.vintageActiveEntity.stage.blendOverride = mode;
+                        p.vintageEntityCompatBlendOverride = mode;
                         p.vintageBlockEntityCompatBlendOverride = mode;
                         p.vintageEntityEyesProgram.blendOverride = new BlendModeOverride(new BlendMode(770, 1, 1, 1));
                         if (kind == 3) {
@@ -263,7 +270,7 @@ public final class EntityLayerShaderCheck {
                             p.vintageSourceBlockEntityPrograms.push(block);
                             VintageAlphaTestStorage.locked = true;
                         }
-                        if (kind < 2) p.celeritas$resumeVintageEntityRendering();
+                        if (!p.vintageBlockEntityCompatRenderingActive) p.celeritas$resumeVintageEntityRendering();
                         else p.updateVintageBlockEntityUniforms();
                         IrisCommon.manager.pipeline = p;
                         return p;
@@ -276,10 +283,11 @@ public final class EntityLayerShaderCheck {
                         GlStateManager.blendFunc(1, 1);
                     }
                     public static void run() {
-                        for (int kind = 0; kind < 4; kind++) for (boolean overridden : new boolean[]{false, true})
+                        for (int kind = 0; kind < 5; kind++) for (boolean overridden : new boolean[]{false, true})
                         for (boolean packed : new boolean[]{false, true}) for (boolean lightFirst : new boolean[]{false, true}) {
                             var p = parent(kind, overridden);
                             int parentProgram = Program.active;
+                            if (kind == 4) require(parentProgram == 17, "Forge pass 1 did not select translucent entities");
                             boolean parentAlpha = VintageAlphaTestStorage.locked;
                             p.isBeforeTranslucent = !lightFirst;
                             render(() -> {
@@ -294,10 +302,16 @@ public final class EntityLayerShaderCheck {
                             });
                             require(Program.active == parentProgram && !p.vintageEntityEyesRenderingActive,
                                     "Layer cleanup failed to restore parent");
+                            if (kind == 4) require(GlFramebuffer.active == (lightFirst ? 18 : 17),
+                                    "Translucent parent restored the wrong framebuffer");
                             require(VintageAlphaTestStorage.locked == parentAlpha, "Parent alpha lock changed");
                             require(p.vintageEntityLayerDepth == 0 && EntityLayerShaderState.getActivePipeline() == null,
                                     "Layer context leaked");
                         }
+                        var missing = parent(0, false);
+                        missing.vintageTranslucentEntity = null;
+                        require(missing.celeritas$selectEntityProgram(1) == missing.vintageOpaqueEntity,
+                                "Missing translucent entity program did not fall back to ordinary entities");
                         parent(0, false);
                         render(() -> {
                             fullbright(true);
@@ -341,7 +355,7 @@ public final class EntityLayerShaderCheck {
                         render(() -> require(Program.active == 11, "Inherited state inferred an emissive layer"));
                         render(() -> { fullbright(true); require(Program.active == 11, "Untracked blend inferred eyes"); });
                         render(() -> { additive(); require(Program.active == 11, "Inherited lightmap inferred eyes"); });
-                        for (int kind = 0; kind < 4; kind++) {
+                        for (int kind = 0; kind < 5; kind++) {
                             var active = parent(kind, true);
                             int original = Program.active;
                             var error = new IllegalArgumentException("layer failure");
