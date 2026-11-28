@@ -29,7 +29,7 @@ public class IrisExclusiveUniforms {
 		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "relativeEyePosition", () -> CameraUniforms.getUnshiftedCameraPosition().sub(MINECRAFT_SHIM.getEyePosition()));
 		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "playerLookVector", MINECRAFT_SHIM::getPlayerLookVector);
 		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "playerBodyVector", MINECRAFT_SHIM::getPlayerBodyVector);
-		uniforms.uniform4f(UniformUpdateFrequency.PER_TICK, "lightningBoltPosition", MINECRAFT_SHIM::getLightningBoltPosition);
+		uniforms.uniform4f(UniformUpdateFrequency.PER_FRAME, "lightningBoltPosition", MINECRAFT_SHIM::getLightningBoltPosition);
 	}
 
 

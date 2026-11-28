@@ -15,6 +15,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.effect.EntityLightningBolt;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.MobEffects;
 import net.minecraft.launchwrapper.Launch;
@@ -57,6 +58,7 @@ import java.util.Locale;
 public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimService, PlatformUtilService {
     private static final Minecraft CLIENT = Minecraft.getMinecraft();
     private static final boolean DEVELOPMENT_ENVIRONMENT = Boolean.TRUE.equals(Launch.blackboard.get("fml.deobfuscatedEnvironment"));
+    private final Vector4f lightningBoltPosition = new Vector4f();
 
     @Override
     public boolean isOnOSX() {
@@ -232,6 +234,16 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
 
     @Override
     public Vector4f getLightningBoltPosition() {
+        WorldClient world = CLIENT.world;
+        if (world == null) return ZERO4F;
+
+        for (int i = 0, count = world.weatherEffects.size(); i < count; i++) {
+            if (world.weatherEffects.get(i) instanceof EntityLightningBolt bolt && !bolt.isDead && bolt.lightningState >= 0) {
+                Vector3d camera = CapturedRenderingState.INSTANCE.getCameraPosition();
+                return lightningBoltPosition.set((float) (bolt.posX - camera.x), (float) (bolt.posY - camera.y),
+                        (float) (bolt.posZ - camera.z), 1.0f);
+            }
+        }
         return ZERO4F;
     }
 
