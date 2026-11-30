@@ -36,7 +36,6 @@ import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix3f;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix4f;
 import org.embeddedt.embeddium.impl.gl.tessellation.GlPrimitiveType;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderInterface;
-import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderOptions;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderTextureSlot;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.jetbrains.annotations.Nullable;
@@ -73,12 +72,13 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
     private final boolean hasOverrides;
     private final boolean isTess;
     private final boolean isShadowPass;
+    private final GlFramebuffer framebuffer;
     private final CustomUniforms customUniforms;
     private final VintageTranslucentTerrainState translucentTerrainState = new VintageTranslucentTerrainState();
     private final ShaderCameraTransform cameraTransform = new ShaderCameraTransform();
 
     public IrisChunkShaderInterface(int handle, ShaderBindingContext contextExt, SodiumTerrainPipeline pipeline,
-                                    ChunkShaderOptions options, boolean isTess, boolean isShadowPass,
+                                    IrisTerrainPass pass, boolean isTess,
                                     BlendModeOverride blendModeOverride, List<BufferBlendOverride> bufferOverrides,
                                     float alpha, CustomUniforms customUniforms) {
         this.uniformModelViewMatrix = contextExt.bindUniformIfPresent("iris_ModelViewMatrix", GlUniformMatrix4f::new);
@@ -90,7 +90,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
         this.uniformBlockDrawParameters = contextExt.bindUniformBlockIfPresent("ubo_DrawParameters", 0);
         this.customUniforms = customUniforms;
         this.isTess = isTess;
-        this.isShadowPass = isShadowPass;
+        this.isShadowPass = pass.isShadow();
         this.alpha = alpha;
         this.blendModeOverride = blendModeOverride;
         this.bufferBlendOverrides = bufferOverrides;
@@ -102,6 +102,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
         this.irisProgramUniforms = builder.buildUniforms();
         this.irisProgramSamplers = isShadowPass ? pipeline.initShadowSamplers(handle) : pipeline.initTerrainSamplers(handle);
         this.irisProgramImages = isShadowPass ? pipeline.initShadowImages(handle) : pipeline.initTerrainImages(handle);
+        this.framebuffer = pipeline.framebufferForProgram(pass, handle);
     }
 
     @Override
@@ -114,7 +115,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
             VintageAlphaTestStorage.overrideOff();
         }
 
-        bindFramebuffer(pass);
+        if (framebuffer != null) framebuffer.bind();
         setRenderingPhase(pass);
 
         if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
@@ -246,35 +247,6 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
     private SodiumTerrainPipeline getSodiumTerrainPipeline() {
         WorldRenderingPipeline worldRenderingPipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         return worldRenderingPipeline == null ? null : worldRenderingPipeline.getSodiumTerrainPipeline();
-    }
-
-    private void bindFramebuffer(TerrainRenderPass pass) {
-        SodiumTerrainPipeline pipeline = getSodiumTerrainPipeline();
-
-        if (pipeline == null) {
-            return;
-        }
-
-        GlFramebuffer framebuffer;
-
-        if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
-            IrisTerrainPass shadowPass = pass.isReverseOrder()
-                    ? IrisTerrainPass.SHADOW_TRANSLUCENT
-                    : this.isShadowPass && pass.supportsFragmentDiscard()
-                            ? IrisTerrainPass.SHADOW_CUTOUT
-                            : IrisTerrainPass.SHADOW;
-            framebuffer = pipeline.getPassInfo(shadowPass).framebuffer();
-        } else if (pass.isReverseOrder()) {
-            framebuffer = pipeline.getPassInfo(IrisTerrainPass.GBUFFER_TRANSLUCENT).framebuffer();
-        } else if (pass.supportsFragmentDiscard()) {
-            framebuffer = pipeline.getPassInfo(IrisTerrainPass.GBUFFER_CUTOUT).framebuffer();
-        } else {
-            framebuffer = pipeline.getPassInfo(IrisTerrainPass.GBUFFER_SOLID).framebuffer();
-        }
-
-        if (framebuffer != null) {
-            framebuffer.bind();
-        }
     }
 
     private void unbindFramebuffer() {

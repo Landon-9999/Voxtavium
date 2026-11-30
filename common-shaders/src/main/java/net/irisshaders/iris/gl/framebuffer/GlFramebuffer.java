@@ -70,7 +70,7 @@ public class GlFramebuffer extends GlObject {
 				throw new IllegalArgumentException("Only " + maxColorAttachments + " color attachments are supported on this GPU, but an attempt was made to write to a color attachment with index " + buffer);
 			}
 
-			glBuffers[index++] = GL30C.GL_COLOR_ATTACHMENT0 + buffer;
+			glBuffers[index++] = buffer < 0 ? GL30C.GL_NONE : GL30C.GL_COLOR_ATTACHMENT0 + buffer;
 		}
 
 		IrisRenderSystem.drawBuffers(handle(), glBuffers);

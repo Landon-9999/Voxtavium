@@ -2,6 +2,8 @@ package net.irisshaders.iris.pipeline;
 
 import com.google.common.collect.ImmutableSet;
 import com.google.common.primitives.Ints;
+import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
+import org.lwjgl.opengl.GL30C;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 import net.irisshaders.iris.compat.sodium.impl.shader_overrides.IrisTerrainPass;
@@ -22,6 +24,7 @@ import net.irisshaders.iris.pipeline.transform.ShaderPrinter;
 import net.irisshaders.iris.shaderpack.loading.ProgramId;
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
+import net.irisshaders.iris.shadows.ShadowRenderTargets;
 import net.irisshaders.iris.targets.RenderTargets;
 import net.irisshaders.iris.uniforms.CommonUniforms;
 import net.irisshaders.iris.uniforms.builtin.BuiltinReplacementUniforms;
@@ -31,6 +34,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.IntFunction;
 
+import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINECRAFT_SHIM;
 
@@ -60,6 +64,8 @@ public class SodiumTerrainPipeline {
 
     private final Map<IrisTerrainPass, PassInfo> passInfoMap;
     private final Map<IrisTerrainPass, Optional<ProgramSource>> gbufferProgramSource;
+    private final ShadowRenderTargets shadowTargets;
+    private final Int2ObjectArrayMap<GlFramebuffer> solidShadowFramebuffers = new Int2ObjectArrayMap<>();
 
 	ProgramSet programSet;
 
@@ -67,11 +73,11 @@ public class SodiumTerrainPipeline {
 								 IntFunction<ProgramSamplers> createShadowSamplers, IntFunction<ProgramImages> createTerrainImages, IntFunction<ProgramImages> createShadowImages,
 								 RenderTargets targets,
 								 ImmutableSet<Integer> flippedAfterPrepare,
-								 ImmutableSet<Integer> flippedAfterTranslucent, GlFramebuffer shadowFramebuffer,
-								 GlFramebuffer shadowSolidFramebuffer, GlFramebuffer shadowTranslucentFramebuffer,
+								 ImmutableSet<Integer> flippedAfterTranslucent, ShadowRenderTargets shadowTargets,
 								 CustomUniforms customUniforms) {
 		this.parent = Objects.requireNonNull(parent);
 		this.customUniforms = customUniforms;
+        this.shadowTargets = shadowTargets;
 
         this.gbufferProgramSource = new EnumMap<>(IrisTerrainPass.class);
         gbufferProgramSource.put(IrisTerrainPass.GBUFFER_SOLID, first(programSet.getGbuffersTerrainSolid(), programSet.getGbuffersTerrain(), programSet.getGbuffersTexturedLit(), programSet.getGbuffersTextured(), programSet.getGbuffersBasic()));
@@ -89,13 +95,12 @@ public class SodiumTerrainPipeline {
             this.passInfoMap.put(pass, passInfo);
 
             if (pass.isShadow()) {
-                passInfo.framebuffer = switch (pass) {
-                    case SHADOW -> shadowSolidFramebuffer;
-                    case SHADOW_TRANSLUCENT -> shadowTranslucentFramebuffer;
-                    default -> shadowFramebuffer;
-                };
-                if (pass == IrisTerrainPass.SHADOW && shadowSolidFramebuffer != null) {
-                    IRIS_LOGGER.info("Using a depth-only framebuffer for solid terrain shadows.");
+                if (shadowTargets != null) {
+                    var source = pass == IrisTerrainPass.SHADOW_CUTOUT ? programSet.getShadow() : gbufferProgramSource.get(pass);
+                    int[] buffers = pass == IrisTerrainPass.SHADOW ? new int[0]
+                            : source.filter(s -> !s.getDirectives().hasUnknownDrawBuffers())
+                                    .map(s -> s.getDirectives().getDrawBuffers()).orElseGet(() -> new int[]{0, 1});
+                    passInfo.framebuffer = shadowTargets.createShadowFramebuffer(ImmutableSet.of(), buffers);
                 }
             } else {
                 var programSource = gbufferProgramSource.get(pass);
@@ -213,6 +218,33 @@ public class SodiumTerrainPipeline {
             throw new IllegalArgumentException("Unknown pass type " + pass);
         }
         return info;
+    }
+
+    public GlFramebuffer framebufferForProgram(IrisTerrainPass pass, int program) {
+        var info = getPassInfo(pass);
+        if (pass != IrisTerrainPass.SHADOW || shadowTargets == null) return info.framebuffer;
+
+        var directives = gbufferProgramSource.get(pass).orElseThrow().getDirectives();
+        int[] requested = directives.hasUnknownDrawBuffers() ? null : directives.getDrawBuffers();
+        int limit = shadowTargets.getRenderTargetCount();
+        int mask = SolidShadowOutputs.activeMask(program, info.sources.get(ShaderType.FRAGMENT).orElseThrow(),
+                requested == null ? limit : requested.length);
+        if (mask == 0) return info.framebuffer;
+        var framebuffer = solidShadowFramebuffers.get(mask);
+        if (framebuffer == null) {
+            int[] buffers = SolidShadowOutputs.drawBuffers(mask, requested, limit);
+            if (buffers.length == 0) return info.framebuffer;
+            int read = GL_STATE_MANAGER.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
+            int draw = GL_STATE_MANAGER.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
+            try {
+                framebuffer = shadowTargets.createShadowFramebuffer(ImmutableSet.of(), buffers);
+            } finally {
+                GL_STATE_MANAGER.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, read);
+                GL_STATE_MANAGER.glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, draw);
+            }
+            solidShadowFramebuffers.put(mask, framebuffer);
+        }
+        return framebuffer;
     }
 
 	public ProgramSamplers initTerrainSamplers(int programId) {

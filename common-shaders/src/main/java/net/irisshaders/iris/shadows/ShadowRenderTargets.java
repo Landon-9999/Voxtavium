@@ -291,13 +291,18 @@ public class ShadowRenderTargets {
 			throw new IllegalArgumentException("Framebuffer must have at least one color buffer");
 		}
 
+		int first = 0;
+		while (first < drawBuffers.length && drawBuffers[first] < 0) first++;
+		if (first == drawBuffers.length) return createEmptyFramebuffer();
+
 		GlFramebuffer framebuffer = new GlFramebuffer();
 		ownedFramebuffers.add(framebuffer);
 
 		int[] actualDrawBuffers = new int[drawBuffers.length];
 
 		for (int i = 0; i < drawBuffers.length; i++) {
-			actualDrawBuffers[i] = i;
+			actualDrawBuffers[i] = drawBuffers[i] < 0 ? -1 : i;
+			if (drawBuffers[i] < 0) continue;
 
 			if (drawBuffers[i] >= getRenderTargetCount()) {
 				// If a shader is using an invalid drawbuffer, they're most likely relying on the Optifine behavior of ignoring DRAWBUFFERS in the shadow pass.
@@ -316,7 +321,7 @@ public class ShadowRenderTargets {
 		}
 
 		framebuffer.drawBuffers(actualDrawBuffers);
-		framebuffer.readBuffer(0);
+		framebuffer.readBuffer(first);
 
 		int status = framebuffer.getStatus();
 		if (status != GL30C.GL_FRAMEBUFFER_COMPLETE) {

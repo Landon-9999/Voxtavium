@@ -1157,8 +1157,6 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
 
         // TODO: Create fallback Sodium shaders if the pack doesn't provide terrain shaders
         //       Currently we use Sodium's shaders but they don't support EXP2 fog underwater.
-        Optional<ProgramSource> shadowTranslucentSource = programSet.get(ProgramId.ShadowWater).or(programSet::getShadow);
-
         this.sodiumTerrainPipeline = new SodiumTerrainPipeline(
                 this,
                 programSet,
@@ -1169,16 +1167,7 @@ public abstract class CommonIrisRenderingPipeline implements WorldRenderingPipel
                 renderTargets,
                 flippedAfterPrepare,
                 flippedAfterTranslucent,
-                hasUsableShadowRenderer() ? shadowRenderTargets.createShadowFramebuffer(
-                        ImmutableSet.of(),
-                        programSet.getShadow().filter(source -> !source.getDirectives().hasUnknownDrawBuffers())
-                                .map(source -> source.getDirectives().getDrawBuffers()).orElse(new int[] { 0, 1 })) : null,
-                hasUsableShadowRenderer() ? shadowRenderTargets.createShadowFramebuffer(
-                        ImmutableSet.of(), new int[0]) : null,
-                hasUsableShadowRenderer() ? shadowRenderTargets.createShadowFramebuffer(
-                        ImmutableSet.of(),
-                        shadowTranslucentSource.filter(source -> !source.getDirectives().hasUnknownDrawBuffers())
-                                .map(source -> source.getDirectives().getDrawBuffers()).orElse(new int[] { 0, 1 })) : null,
+                hasUsableShadowRenderer() ? shadowRenderTargets : null,
                 customUniforms);
 
         this.setup = createSetupComputes(programSet.getSetup(), pendingPrograms, TextureStage.SETUP);
