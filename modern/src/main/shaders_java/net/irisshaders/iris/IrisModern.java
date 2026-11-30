@@ -81,6 +81,11 @@ public class IrisModern implements CeleritasShaderVersionService {
         );
     }
 
+    @Override
+    public boolean supportsBlockTags() {
+        return true;
+    }
+
     @NotNull
     @Override
     public IBlockEntry parseBlockEntry(@NotNull String entry) {

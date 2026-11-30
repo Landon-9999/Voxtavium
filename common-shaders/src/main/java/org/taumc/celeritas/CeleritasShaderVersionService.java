@@ -34,6 +34,10 @@ public interface CeleritasShaderVersionService {
 
     void processBiomeMap(BiConsumer<String, String> define);
 
+    default boolean supportsBlockTags() {
+        return false;
+    }
+
     /**
      * Parses a block ID entry.
      *

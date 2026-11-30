@@ -16,6 +16,7 @@ import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.texture.format.TextureFormat;
 import net.irisshaders.iris.texture.format.TextureFormatLoader;
+import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
@@ -44,8 +45,9 @@ public class StandardMacros {
 		define(standardDefines, "IS_IRIS");
 		define(standardDefines, "IRIS_FEATURE_CUSTOM_TEXTURE_NAME");
         define(standardDefines, "IRIS_HAS_TRANSLUCENCY_SORTING");
-        define(standardDefines, "IRIS_TAG_SUPPORT", "2");
-
+		if (CeleritasShaderVersionService.INSTANCE.supportsBlockTags()) {
+			define(standardDefines, "IRIS_TAG_SUPPORT", "2");
+		}
 
 		if (MINECRAFT_SHIM.isDHPresent() && DH_COMPAT.hasRenderingEnabled()) {
 			define(standardDefines, "DISTANT_HORIZONS");
