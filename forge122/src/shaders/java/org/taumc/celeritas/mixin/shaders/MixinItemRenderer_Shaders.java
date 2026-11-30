@@ -4,6 +4,7 @@ package org.taumc.celeritas.mixin.shaders;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.layer.GbufferPrograms;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
@@ -33,6 +34,15 @@ import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
 @Mixin(ItemRenderer.class)
 public abstract class MixinItemRenderer_Shaders {
+    @WrapOperation(method = "renderItemSide", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;depthMask(Z)V", ordinal = 0))
+    private void celeritas$keepShaderHandDepthWrites(boolean enabled, Operation<Void> original,
+            @Local(argsOnly = true) ItemCameraTransforms.TransformType transform) {
+        boolean firstPerson = transform == ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND
+                || transform == ItemCameraTransforms.TransformType.FIRST_PERSON_RIGHT_HAND;
+        original.call(enabled || firstPerson && VintageHandRenderer.getPhase() == VintageHandRenderer.Phase.TRANSLUCENT);
+    }
+
     @WrapOperation(method = "renderItemSide",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderItem;renderItem(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/client/renderer/block/model/ItemCameraTransforms$TransformType;Z)V"))
     private void celeritas$renderHeldItemMaterial(RenderItem renderer, ItemStack stack, EntityLivingBase entity,
