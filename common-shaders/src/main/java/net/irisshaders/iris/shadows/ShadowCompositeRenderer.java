@@ -123,8 +123,7 @@ public class ShadowCompositeRenderer {
 
 			// Flip the buffers that this shader wrote to
 			for (int buffer : drawBuffers) {
-				// compare with boxed Boolean objects to avoid NPEs
-				if (explicitFlips.get(buffer) == Boolean.FALSE) {
+				if (explicitFlips.containsKey(buffer)) {
 					continue;
 				}
 

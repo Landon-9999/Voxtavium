@@ -140,8 +140,7 @@ public class CompositeRenderer {
 				passWidth = target.getWidth();
 				passHeight = target.getHeight();
 
-				// compare with boxed Boolean objects to avoid NPEs
-				if (explicitFlips.get(buffer) == Boolean.FALSE) {
+				if (explicitFlips.containsKey(buffer)) {
 					continue;
 				}
 
