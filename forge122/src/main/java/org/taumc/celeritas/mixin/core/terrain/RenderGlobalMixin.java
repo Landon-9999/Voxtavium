@@ -59,6 +59,7 @@ import org.taumc.celeritas.impl.render.model.SrpModelSupport;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinRenderManagerAccessor;
+import org.taumc.celeritas.impl.render.entity.SmoothEntityLight;
 import org.joml.Vector3d;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
@@ -72,9 +73,6 @@ import java.util.*;
 public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<CeleritasWorldRenderer> {
     @Unique
     private static final NamespacedId celeritas$ENDER_DRAGON_ENTITY_ID = new NamespacedId("minecraft", "ender_dragon");
-
-    @Unique
-    private static final float celeritas$NO_SKYLIGHT_ENTITY_LIGHT_FLOOR = 160.0F;
 
     @Unique
     private static final int celeritas$IRIS_ENTITY_ATTRIBUTE_INDEX = 11;
@@ -633,26 +631,6 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         GL11.glMatrixMode(previousMatrixMode);
     }
 
-    @Unique
-    private void celeritas$prepareEntityLightmapCoordinates(Entity entity, boolean attenuateSkyLight, float partialTicks) {
-        int packedLight = entity.getBrightnessForRender();
-        float blockLight = packedLight & 0xFFFF;
-        float skyLight = packedLight >> 16;
-        if (this.celeritas$isNoSkylightDimension()) {
-            skyLight = Math.max(skyLight, celeritas$NO_SKYLIGHT_ENTITY_LIGHT_FLOOR);
-        }
-        if (attenuateSkyLight) {
-            skyLight *= this.celeritas$getDaylightFactor(partialTicks);
-        }
-        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, blockLight, skyLight);
-        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
-    }
-
-    @Unique
-    private boolean celeritas$isNoSkylightDimension() {
-        return this.world != null && this.world.provider != null && !this.world.provider.hasSkyLight();
-    }
-
     /**
      * @author embeddedt
      * @reason reimplement entity render loop because vanilla's relies on the renderInfos list
@@ -736,7 +714,6 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                     if (irisEntityRendering) {
                         this.celeritas$setIrisEntityAttribute(shaderEntityId);
                     }
-                    this.celeritas$prepareEntityLightmapCoordinates(entity, attenuateEntitySkyLight, partialTicks);
                     celeritas$recordEntityDraw(entity, shadowPass);
                     boolean maskShadowPlayerColor = shadowPass && entity == renderViewEntity;
                     if (maskShadowPlayerColor) {
@@ -766,6 +743,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                     }
 
                     if (this.renderManager.isRenderMultipass(entity)) {
+                        if (!shadowPass) SmoothEntityLight.rememberForMultipass(entity, partialTicks);
                         multipassEntityList.add(entity);
                     }
                 }
@@ -832,7 +810,6 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
             }
 
-            this.celeritas$prepareEntityLightmapCoordinates(entity, attenuateEntitySkyLight, partialTicks);
             celeritas$recordEntityDraw(entity, shadowPass);
             renderManager.renderMultipass(entity, partialTicks);
         } finally {

@@ -13,8 +13,10 @@ import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.pathways.VintageHandRenderer;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderItem;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
 import net.minecraft.entity.EntityLivingBase;
@@ -24,16 +26,38 @@ import net.minecraft.item.ItemBlock;
 import net.minecraft.util.EnumHand;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.event.ForgeEventFactory;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.render.entity.SmoothEntityLight;
 
 @Mixin(ItemRenderer.class)
 public abstract class MixinItemRenderer_Shaders {
+    @Shadow @Final private Minecraft mc;
+
+    @Unique
+    private final SmoothEntityLight celeritas$handLight = new SmoothEntityLight();
+
+    @WrapOperation(method = "renderItemInFirstPerson(F)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemRenderer;setLightmap()V"))
+    private void celeritas$applySmoothHandLight(ItemRenderer renderer, Operation<Void> original,
+            @Local(argsOnly = true) float partialTicks) {
+        if (CeleritasVintage.options().quality.smoothEntityLighting
+                && this.celeritas$handLight.sampleHand(this.mc.player, partialTicks)) {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,
+                    this.celeritas$handLight.blockLight(), this.celeritas$handLight.skyLight());
+        } else {
+            original.call(renderer);
+        }
+    }
+
     @WrapOperation(method = "renderItemSide", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/GlStateManager;depthMask(Z)V", ordinal = 0))
     private void celeritas$keepShaderHandDepthWrites(boolean enabled, Operation<Void> original,

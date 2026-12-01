@@ -64,6 +64,7 @@ public final class StandardOptions {
         public static final ResourceLocation LEAVES = ResourceLocationUtil.make("minecraft", "leaves");
         public static final ResourceLocation PARTICLES = ResourceLocationUtil.make("minecraft", "particles");
         public static final ResourceLocation SMOOTH_LIGHT = ResourceLocationUtil.make("minecraft", "smooth_lighting");
+        public static final ResourceLocation SMOOTH_ENTITY_LIGHTING = ResourceLocationUtil.make("celeritas", "smooth_entity_lighting");
         public static final ResourceLocation DYNAMIC_LIGHTING = ResourceLocationUtil.make("celeritas", "dynamic_lighting");
         public static final ResourceLocation DYNAMIC_LIGHT_LIMIT = ResourceLocationUtil.make("celeritas", "dynamic_light_limit");
         public static final ResourceLocation DYNAMIC_LIGHT_NON_ITEM_SOURCES = ResourceLocationUtil.make("celeritas", "dynamic_light_non_item_sources");

@@ -41,6 +41,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.gen.Invoker;
+import org.taumc.celeritas.impl.render.entity.SmoothEntityLight;
 
 import java.nio.FloatBuffer;
 import java.lang.reflect.Method;
@@ -253,6 +254,7 @@ public abstract class MixinEntityRenderer_Shaders {
         GpuProfiler.beginFrame(BenchmarkRecorder.getGpuFrameIndex());
         GpuProfiler.start(GpuProfiler.Section.GPU_FRAME);
         SystemTimeUniforms.COUNTER.beginFrame();
+        SmoothEntityLight.beginFrame();
         SystemTimeUniforms.TIMER.beginFrame(System.nanoTime());
     }
 

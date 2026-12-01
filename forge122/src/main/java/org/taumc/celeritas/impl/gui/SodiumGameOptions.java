@@ -349,6 +349,7 @@ public class SodiumGameOptions {
         public int legacyBiomeBlendRadius = 0;
         public GraphicsQuality weatherQuality;
         public boolean enableVignette;
+        public boolean smoothEntityLighting = false;
         public boolean dynamicLighting = false;
         public int dynamicLightLimit = DynamicLightFrame.DEFAULT_LIGHT_LIMIT;
         public boolean dynamicLightNonItemSources = true;
