@@ -94,6 +94,8 @@ public class ShaderProperties {
 	private OptionalBoolean shadowBlockEntities = OptionalBoolean.DEFAULT;
 	private OptionalBoolean shadowLightBlockEntities = OptionalBoolean.DEFAULT;
 	private OptionalBoolean underwaterOverlay = OptionalBoolean.DEFAULT;
+	private OptionalBoolean sky = OptionalBoolean.DEFAULT;
+	private OptionalBoolean stars = OptionalBoolean.DEFAULT;
 	private OptionalBoolean sun = OptionalBoolean.DEFAULT;
 	private OptionalBoolean weather = OptionalBoolean.DEFAULT;
 	private OptionalBoolean weatherParticles = OptionalBoolean.DEFAULT;
@@ -210,6 +212,8 @@ public class ShaderProperties {
 			handleBooleanDirective(key, value, "shadowBlockEntities", bool -> shadowBlockEntities = bool);
 			handleBooleanDirective(key, value, "shadowLightBlockEntities", bool -> shadowLightBlockEntities = bool);
 			handleBooleanDirective(key, value, "underwaterOverlay", bool -> underwaterOverlay = bool);
+			handleBooleanDirective(key, value, "sky", bool -> sky = bool);
+			handleBooleanDirective(key, value, "stars", bool -> stars = bool);
 			handleBooleanDirective(key, value, "sun", bool -> sun = bool);
 			handleBooleanDirective(key, value, "moon", bool -> moon = bool);
 			if ("weather".equals(key)) {
@@ -898,6 +902,14 @@ public class ShaderProperties {
 
 	public OptionalBoolean getUnderwaterOverlay() {
 		return underwaterOverlay;
+	}
+
+	public OptionalBoolean getSky() {
+		return sky;
+	}
+
+	public OptionalBoolean getStars() {
+		return stars;
 	}
 
 	public OptionalBoolean getSun() {

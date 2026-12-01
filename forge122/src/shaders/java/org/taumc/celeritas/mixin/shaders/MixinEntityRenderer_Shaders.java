@@ -1,5 +1,6 @@
 package org.taumc.celeritas.mixin.shaders;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -29,6 +30,9 @@ import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.ItemRenderer;
 import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.renderer.culling.ICamera;
+import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Vec3d;
@@ -63,6 +67,12 @@ public abstract class MixinEntityRenderer_Shaders {
 
     @Shadow
     private boolean renderHand;
+
+    @Shadow
+    private int frameCount;
+
+    @Shadow
+    protected abstract void setupFog(int mode, float partialTicks);
 
     @Invoker("renderHand")
     protected abstract void iris$invokeRenderHand(float partialTicks, int pass);
@@ -392,17 +402,31 @@ public abstract class MixinEntityRenderer_Shaders {
         }
     }
 
-    @Inject(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderGlobal;setupTerrain(Lnet/minecraft/entity/Entity;DLnet/minecraft/client/renderer/culling/ICamera;IZ)V", shift = At.Shift.AFTER))
-    private void iris$runPreparePass(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci) {
-        if (pass == 2 && this.iris$pipeline != null) {
+    @Inject(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/culling/ICamera;setPosition(DDD)V", shift = At.Shift.AFTER))
+    private void iris$prepareBeforeSky(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci,
+            @Local RenderGlobal renderer, @Local ICamera frustum, @Local Entity camera) {
+        if (this.iris$isVanillaPipeline()) return;
+
+        this.mc.profiler.startSection("terrain_setup");
+        try {
+            this.setupFog(0, partialTicks);
+            this.mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
+            RenderHelper.disableStandardItemLighting();
+            renderer.setupTerrain(camera, partialTicks, frustum, this.frameCount, this.mc.player.isSpectator());
             this.mc.profiler.endStartSection("shadows");
-            try {
-                this.iris$pipeline.renderShadows(null, null);
-                this.iris$bindDefaultFramebuffer();
-            } finally {
-                this.mc.profiler.endStartSection("terrain_setup");
-            }
+            this.iris$pipeline.renderShadows(null, null);
+            this.iris$bindDefaultFramebuffer();
+        } finally {
+            this.mc.profiler.endSection();
         }
+    }
+
+    @WrapWithCondition(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;setupTerrain(Lnet/minecraft/entity/Entity;DLnet/minecraft/client/renderer/culling/ICamera;IZ)V"))
+    private boolean iris$setupTerrainAtVanillaTime(RenderGlobal renderer, Entity camera, double ticks, ICamera frustum,
+            int frame, boolean spectator) {
+        return this.iris$isVanillaPipeline();
     }
 
     @WrapOperation(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",

@@ -1200,6 +1200,14 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         }
     }
 
+    public boolean shouldRenderSky() {
+        return this.packDirectives.shouldRenderSky();
+    }
+
+    public boolean shouldRenderStars() {
+        return this.packDirectives.shouldRenderStars();
+    }
+
     public boolean beginVintageSkyRendering() {
         this.removePhaseIfNeeded();
         if (!this.celeritas$bindVintageStage(this.vintageSkyBasicProgram, WorldRenderingPhase.CUSTOM_SKY)) {

@@ -65,6 +65,9 @@ public class MixinRenderGlobal_Shaders {
     private boolean celeritas$skyShaderBridgeActive;
 
     @Unique
+    private boolean celeritas$drawVanillaSky;
+
+    @Unique
     private boolean celeritas$cloudShaderBridgeActive;
 
     @Unique
@@ -87,11 +90,14 @@ public class MixinRenderGlobal_Shaders {
     private void celeritas$beginStandardSkyShaderPhase(float partialTicks, int pass, CallbackInfo ci) {
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
         boolean shaderSky = this.celeritas$skyShaderBridgeActive && pipeline != null;
+        boolean renderSky = pipeline == null || pipeline.shouldRenderSky();
+        boolean smooth = this.celeritas$useSmoothSky();
+        this.celeritas$drawVanillaSky = renderSky && !smooth;
         if (shaderSky) {
             pipeline.setVintageSkyPhase(WorldRenderingPhase.SKY);
         }
 
-        if (this.celeritas$useSmoothSky()) {
+        if (renderSky && smooth) {
             this.celeritas$renderSmoothSky(partialTicks, pass, shaderSky);
         }
     }
@@ -103,7 +109,7 @@ public class MixinRenderGlobal_Shaders {
             to = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F")))
     private void celeritas$replaceUpperSkyVbo(VertexBuffer vertexBuffer, int mode) {
-        if (!this.celeritas$useSmoothSky()) {
+        if (this.celeritas$drawVanillaSky) {
             vertexBuffer.drawArrays(mode);
         }
     }
@@ -115,7 +121,7 @@ public class MixinRenderGlobal_Shaders {
             to = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F")))
     private void celeritas$replaceUpperSkyList(int list) {
-        if (!this.celeritas$useSmoothSky()) {
+        if (this.celeritas$drawVanillaSky) {
             GlStateManager.callList(list);
         }
     }
@@ -140,7 +146,7 @@ public class MixinRenderGlobal_Shaders {
             to = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z")))
     private void celeritas$suppressLowerSkyVbo(VertexBuffer vertexBuffer, int mode) {
-        if (!this.celeritas$useSmoothSky()) {
+        if (this.celeritas$drawVanillaSky) {
             vertexBuffer.drawArrays(mode);
         }
     }
@@ -152,7 +158,7 @@ public class MixinRenderGlobal_Shaders {
             to = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z")))
     private void celeritas$suppressConditionalLowerSkyList(int list) {
-        if (!this.celeritas$useSmoothSky()) {
+        if (this.celeritas$drawVanillaSky) {
             GlStateManager.callList(list);
         }
     }
@@ -164,7 +170,7 @@ public class MixinRenderGlobal_Shaders {
             to = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z")))
     private void celeritas$suppressVanillaVoidBox(Tessellator tessellator) {
-        if (!this.celeritas$useSmoothSky()) {
+        if (this.celeritas$drawVanillaSky) {
             tessellator.draw();
         } else {
             this.celeritas$discardTessellator(tessellator);
@@ -177,18 +183,21 @@ public class MixinRenderGlobal_Shaders {
                     target = "Lnet/minecraft/world/WorldProvider;isSkyColored()Z"),
             to = @At("TAIL")))
     private void celeritas$suppressLowerSkyList(int list) {
-        if (!this.celeritas$useSmoothSky()) {
+        if (this.celeritas$drawVanillaSky) {
             GlStateManager.callList(list);
         }
     }
 
-    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+    @WrapOperation(method = "renderSky(FI)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F"))
-    private void celeritas$beginSunsetShaderPhase(float partialTicks, int pass, CallbackInfo ci) {
+    private float[] celeritas$sunsetColors(net.minecraft.world.WorldProvider provider, float angle,
+            float partialTicks, Operation<float[]> original) {
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (pipeline != null && !pipeline.shouldRenderSky()) return null;
         if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
             pipeline.beginVintageSunsetRendering();
         }
+        return original.call(provider, angle, partialTicks);
     }
 
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
@@ -304,13 +313,14 @@ public class MixinRenderGlobal_Shaders {
         }
     }
 
-    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+    @ModifyExpressionValue(method = "renderSky(FI)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/multiplayer/WorldClient;getStarBrightness(F)F"))
-    private void celeritas$beginStarShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
+    private float celeritas$starBrightness(float brightness) {
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
         if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
             pipeline.beginVintageSkyBasicRendering(WorldRenderingPhase.STARS);
         }
+        return pipeline == null || pipeline.shouldRenderStars() ? brightness : 0.0F;
     }
 
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",

@@ -43,11 +43,13 @@ public class RenderSystemImpl implements RenderSystemService {
     @Override
     public void enableBlend() {
         GL11.glEnable(GL11.GL_BLEND);
+        GlStateManager.blendState.blend.currentState = true;
     }
 
     @Override
     public void disableBlend() {
         GL11.glDisable(GL11.GL_BLEND);
+        GlStateManager.blendState.blend.currentState = false;
     }
 
     @Override

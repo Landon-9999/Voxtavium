@@ -35,6 +35,8 @@ public class PackDirectives {
 	private CloudSetting dhCloudSetting;
 	private boolean underwaterOverlay;
 	private boolean vignette;
+	private boolean sky;
+	private boolean stars;
 	private boolean sun;
 	private boolean weather;
 	private boolean weatherParticles;
@@ -75,6 +77,8 @@ public class PackDirectives {
 		dhCloudSetting = properties.getDHCloudSetting();
 		underwaterOverlay = properties.getUnderwaterOverlay().orElse(false);
 		vignette = properties.getVignette().orElse(false);
+		sky = properties.getSky().orElse(true);
+		stars = properties.getStars().orElse(true);
 		sun = properties.getSun().orElse(true);
 		weather = properties.getWeather().orElse(true);
 		weatherParticles = properties.getWeatherParticles().orElse(true);
@@ -101,6 +105,8 @@ public class PackDirectives {
 	PackDirectives(Set<Integer> supportedRenderTargets, PackDirectives directives) {
 		this(supportedRenderTargets, new PackShadowDirectives(directives.getShadowDirectives()));
 		cloudSetting = directives.cloudSetting;
+		sky = directives.sky;
+		stars = directives.stars;
 		separateAo = directives.separateAo;
 		voxelizeLightBlocks = directives.voxelizeLightBlocks;
 		separateEntityDraws = directives.separateEntityDraws;
@@ -161,6 +167,14 @@ public class PackDirectives {
 
 	public boolean vignette() {
 		return vignette;
+	}
+
+	public boolean shouldRenderSky() {
+		return sky;
+	}
+
+	public boolean shouldRenderStars() {
+		return stars;
 	}
 
 	public boolean shouldRenderSun() {
