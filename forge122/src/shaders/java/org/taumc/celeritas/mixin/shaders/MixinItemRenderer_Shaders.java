@@ -37,6 +37,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.impl.render.entity.SmoothEntityLight;
+import org.taumc.celeritas.impl.render.entity.VanillaHeldBlockLighting;
 
 @Mixin(ItemRenderer.class)
 public abstract class MixinItemRenderer_Shaders {
@@ -62,17 +63,24 @@ public abstract class MixinItemRenderer_Shaders {
             target = "Lnet/minecraft/client/renderer/GlStateManager;depthMask(Z)V", ordinal = 0))
     private void celeritas$keepShaderHandDepthWrites(boolean enabled, Operation<Void> original,
             @Local(argsOnly = true) ItemCameraTransforms.TransformType transform) {
-        boolean firstPerson = transform == ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND
-                || transform == ItemCameraTransforms.TransformType.FIRST_PERSON_RIGHT_HAND;
-        original.call(enabled || firstPerson && VintageHandRenderer.getPhase() == VintageHandRenderer.Phase.TRANSLUCENT);
+        original.call(enabled || celeritas$isFirstPerson(transform)
+                && VintageHandRenderer.getPhase() == VintageHandRenderer.Phase.TRANSLUCENT);
     }
 
     @WrapOperation(method = "renderItemSide",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderItem;renderItem(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/client/renderer/block/model/ItemCameraTransforms$TransformType;Z)V"))
     private void celeritas$renderHeldItemMaterial(RenderItem renderer, ItemStack stack, EntityLivingBase entity,
             ItemCameraTransforms.TransformType transform, boolean leftHand, Operation<Void> original) {
-        if (!CeleritasVintage.options().advanced.useShaderHandMaterials
-                || !CeleritasShadersApi.getInstance().isShaderPackInUse()) {
+        if (!CeleritasShadersApi.getInstance().isShaderPackInUse()) {
+            if (CeleritasVintage.options().quality.smoothEntityLighting
+                    && celeritas$isFirstPerson(transform) && stack.getItem() instanceof ItemBlock) {
+                VanillaHeldBlockLighting.render(renderer, stack, entity, transform, leftHand, original);
+            } else {
+                original.call(renderer, stack, entity, transform, leftHand);
+            }
+            return;
+        }
+        if (!CeleritasVintage.options().advanced.useShaderHandMaterials) {
             original.call(renderer, stack, entity, transform, leftHand);
             return;
         }
@@ -103,6 +111,12 @@ public abstract class MixinItemRenderer_Shaders {
             GbufferPrograms.runFallbackBlockEntityListener();
             GbufferPrograms.runFallbackItemListener();
         }
+    }
+
+    @Unique
+    private static boolean celeritas$isFirstPerson(ItemCameraTransforms.TransformType transform) {
+        return transform == ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND
+                || transform == ItemCameraTransforms.TransformType.FIRST_PERSON_RIGHT_HAND;
     }
 
     @Redirect(
