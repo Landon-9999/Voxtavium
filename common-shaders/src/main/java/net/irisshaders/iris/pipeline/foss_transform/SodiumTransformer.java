@@ -28,7 +28,7 @@ public class SodiumTransformer {
             translationUnit.rename("vaNormal", "iris_Normal");
             translationUnit.replaceExpression("vaUV0", "_vert_tex_diffuse_coord");
             translationUnit.replaceExpression("vaUV1", "ivec2(0, 10)");
-            translationUnit.rename("vaUV2", "_vert_tex_light_coord");
+            translationUnit.replaceExpression("vaUV2", "_vert_tex_light_coord");
 
             translationUnit.replaceExpression("textureMatrix", "mat4(1.0f)");
             replaceMidTexCoord(translationUnit, MID_TEX_SCALE);
