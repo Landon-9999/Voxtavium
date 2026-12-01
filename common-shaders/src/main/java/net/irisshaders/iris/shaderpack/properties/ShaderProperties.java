@@ -121,11 +121,12 @@ public class ShaderProperties {
 	private Integer mainScreenColumnCount = null;
     private int fallbackTex = 0;
 	private String noiseTexturePath = null;
-	private List<String> requiredFeatureFlags = new ArrayList<>();
-	private List<String> optionalFeatureFlags = new ArrayList<>();
+	private final List<String> requiredFeatureFlags;
+	private final List<String> optionalFeatureFlags;
 
 	private ShaderProperties() {
-		// empty
+		requiredFeatureFlags = List.of();
+		optionalFeatureFlags = List.of();
 	}
 
 	// TODO: Is there a better solution than having ShaderPack pass a root path to ShaderProperties to be able to read textures?
@@ -140,7 +141,6 @@ public class ShaderProperties {
 				throw new RuntimeException(e);
 			}
 		}
-
 		Properties preprocessed = new OrderBackedProperties();
 		Properties original = new OrderBackedProperties();
 		try {
@@ -149,6 +149,9 @@ public class ShaderProperties {
 		} catch (IOException e) {
 			IRIS_LOGGER.error("Error loading shaders.properties!", e);
 		}
+
+		requiredFeatureFlags = featureList(preprocessed, "iris.features.required");
+		optionalFeatureFlags = featureList(preprocessed, "iris.features.optional");
 
 		preprocessed.forEach((keyObject, valueObject) -> {
 			String key = (String) keyObject;
@@ -566,9 +569,6 @@ public class ShaderProperties {
 			String key = (String) keyObject;
 			String value = (String) valueObject;
 
-			handleWhitespacedListDirective(key, value, "iris.features.required", options -> requiredFeatureFlags = options);
-			handleWhitespacedListDirective(key, value, "iris.features.optional", options -> optionalFeatureFlags = options);
-
 			// Defining "sliders" multiple times in the properties file will only result in
 			// the last definition being used, should be tested if behavior matches OptiFine
 			handleWhitespacedListDirective(key, value, "sliders", sliders -> sliderOptions = sliders);
@@ -585,6 +585,11 @@ public class ShaderProperties {
 			handleWhitespacedListDirective(key, value, "screen", options -> mainScreenOptions = options);
 			handlePrefixedWhitespacedListDirective("screen.", key, value, subScreenOptions::put);
 		});
+	}
+
+	private static List<String> featureList(Properties properties, String key) {
+		String value = properties.getProperty(key, "").trim();
+		return value.isEmpty() ? List.of() : Arrays.asList(value.split("\\s+"));
 	}
 
 	private static void handleBooleanValue(String key, String value, BooleanConsumer handler) {

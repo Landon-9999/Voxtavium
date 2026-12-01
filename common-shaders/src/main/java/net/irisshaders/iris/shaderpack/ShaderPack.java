@@ -35,7 +35,6 @@ import net.irisshaders.iris.shaderpack.texture.TextureFilteringData;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import org.taumc.celeritas.CeleritasShaderVersionService;
-import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -48,8 +47,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,9 +58,9 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
@@ -169,8 +168,10 @@ public class ShaderPack {
 		graph = this.shaderPackOptions.getIncludes();
 
 		List<StringPair> finalEnvironmentDefines = new ArrayList<>(List.copyOf(environmentDefines));
+		Set<FeatureFlags> supportedFeatures = EnumSet.noneOf(FeatureFlags.class);
 		for (FeatureFlags flag : FeatureFlags.values()) {
 			if (flag.isUsable()) {
+				supportedFeatures.add(flag);
 				if (flag == FeatureFlags.TESSELLATION_SHADERS) {
 					finalEnvironmentDefines.add(new StringPair("IRIS_FEATURE_TESSELATION_SHADERS", ""));
 				}
@@ -181,29 +182,7 @@ public class ShaderPack {
 			.map(source -> new ShaderProperties(source, shaderPackOptions, finalEnvironmentDefines))
 			.orElseGet(ShaderProperties::empty);
 
-		activeFeatures = new HashSet<>();
-		for (int i = 0; i < shaderProperties.getRequiredFeatureFlags().size(); i++) {
-			activeFeatures.add(FeatureFlags.getValue(shaderProperties.getRequiredFeatureFlags().get(i)));
-		}
-		for (int i = 0; i < shaderProperties.getOptionalFeatureFlags().size(); i++) {
-			activeFeatures.add(FeatureFlags.getValue(shaderProperties.getOptionalFeatureFlags().get(i)));
-		}
-
-		if (!activeFeatures.contains(FeatureFlags.SSBO) && !shaderProperties.getBufferObjects().isEmpty()) {
-			throw new IllegalStateException("An SSBO is being used, but the feature flag for SSBO's hasn't been set! Please set either a requirement or check for the SSBO feature using \"iris.features.required/optional = ssbo\".");
-		}
-
-		if (!activeFeatures.contains(FeatureFlags.CUSTOM_IMAGES) && !shaderProperties.getIrisCustomImages().isEmpty()) {
-			throw new IllegalStateException("Custom images are being used, but the feature flag for custom images hasn't been set! Please set either a requirement or check for custom images' feature flag using \"iris.features.required/optional = CUSTOM_IMAGES\".");
-		}
-
-		List<FeatureFlags> invalidFlagList = shaderProperties.getRequiredFeatureFlags().stream().filter(FeatureFlags::isInvalid).map(FeatureFlags::getValue).collect(Collectors.toList());
-		List<String> invalidFeatureFlags = invalidFlagList.stream().map(FeatureFlags::getHumanReadableName).toList();
-
-		if (!invalidFeatureFlags.isEmpty()) {
-            CeleritasShaderVersionService.INSTANCE.handleUnsupportedFeatureFlags(invalidFlagList, invalidFeatureFlags);
-            CeleritasShadersApi.getInstance().getConfig().setShadersEnabledAndApply(false);
-		}
+		activeFeatures = resolveFeatures(shaderProperties, supportedFeatures, CeleritasShaderVersionService.INSTANCE::handleUnsupportedFeatureFlags);
 		List<StringPair> newEnvDefines = new ArrayList<>(environmentDefines);
 
 		if (shaderProperties.supportsColorCorrection().orElse(false)) {
@@ -212,11 +191,10 @@ public class ShaderPack {
 			}
 		}
 
-		List<String> optionalFeatureFlags = shaderProperties.getOptionalFeatureFlags().stream().filter(flag -> !FeatureFlags.isInvalid(flag)).toList();
-
-		if (!optionalFeatureFlags.isEmpty()) {
-			optionalFeatureFlags.forEach(flag -> IRIS_LOGGER.warn("Found flag " + flag));
-			optionalFeatureFlags.forEach(flag -> newEnvDefines.add(new StringPair("IRIS_FEATURE_" + flag, "")));
+		for (String name : shaderProperties.getOptionalFeatureFlags()) {
+			if (activeFeatures.contains(FeatureFlags.getValue(name))) {
+				newEnvDefines.add(new StringPair("IRIS_FEATURE_" + name, ""));
+			}
 		}
 
 		environmentDefines = ImmutableList.copyOf(newEnvDefines);
@@ -330,6 +308,30 @@ public class ShaderPack {
 				IRIS_LOGGER.error("Unable to read the custom texture at " + texture.getName(), e);
 			}
 		});
+	}
+
+	static Set<FeatureFlags> resolveFeatures(ShaderProperties properties, Set<FeatureFlags> supported,
+											BiConsumer<List<FeatureFlags>, List<String>> reportMissing) throws IOException {
+		List<String> required = properties.getRequiredFeatureFlags();
+		List<String> missing = required.stream().filter(name -> !supported.contains(FeatureFlags.getValue(name))).toList();
+		if (!missing.isEmpty()) {
+			reportMissing.accept(missing.stream().map(FeatureFlags::getValue).toList(), missing);
+			throw new IOException("Missing required shader pack features: " + String.join(", ", missing));
+		}
+
+		Set<FeatureFlags> declared = EnumSet.noneOf(FeatureFlags.class);
+		required.forEach(name -> declared.add(FeatureFlags.getValue(name)));
+		properties.getOptionalFeatureFlags().forEach(name -> declared.add(FeatureFlags.getValue(name)));
+		if (!properties.getBufferObjects().isEmpty() && !declared.contains(FeatureFlags.SSBO)) {
+			throw new IllegalStateException("Shader storage buffers require iris.features.required or iris.features.optional to declare SSBO");
+		}
+		if (!properties.getIrisCustomImages().isEmpty() && !declared.contains(FeatureFlags.CUSTOM_IMAGES)) {
+			throw new IllegalStateException("Custom images require iris.features.required or iris.features.optional to declare CUSTOM_IMAGES");
+		}
+		declared.retainAll(supported);
+		if (!declared.contains(FeatureFlags.SSBO)) properties.getBufferObjects().clear();
+		if (!declared.contains(FeatureFlags.CUSTOM_IMAGES)) properties.getIrisCustomImages().clear();
+		return declared;
 	}
 
 	// TODO: Copy-paste from IdMap, find a way to deduplicate this

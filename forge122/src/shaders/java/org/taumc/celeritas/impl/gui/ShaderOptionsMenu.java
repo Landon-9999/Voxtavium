@@ -65,6 +65,7 @@ public final class ShaderOptionsMenu {
                 text("global_options"), ImmutableList.copyOf(SodiumGameOptionPages.shaderGlobalGroups()));
         this.cacheLoadedSettings();
         this.viewedSettings = this.settings.get(this.selectedPack);
+        if (this.hasLoadFailed()) this.showLoadFailure();
     }
 
     public OptionPage globals() { return this.globals; }
@@ -512,7 +513,7 @@ public final class ShaderOptionsMenu {
         }
         this.refreshSettings();
         this.rebuild();
-        if (reload && this.hasLoadFailed()) this.showStatus("load_failed");
+        if (reload && this.hasLoadFailed()) this.showLoadFailure();
     }
 
     private void refreshSettings() {
@@ -540,6 +541,15 @@ public final class ShaderOptionsMenu {
     }
 
     public void rebuild() { this.scrollOffset.set(0); this.owner.rebuildUI(); }
+    private void showLoadFailure() {
+        this.showStatus("load_failed");
+        String missing = IrisVintage.getMissingShaderFeatures();
+        if (missing != null) {
+            this.statusMessage.appendText("\n" + missing);
+            this.statusExpiresAt = Long.MAX_VALUE;
+        }
+    }
+
     public void showStatus(String key) {
         this.statusMessage = text(key);
         this.statusLines = List.of();

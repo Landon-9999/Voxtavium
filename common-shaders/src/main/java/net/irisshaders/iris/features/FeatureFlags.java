@@ -12,7 +12,7 @@ import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINE
 public enum FeatureFlags {
 	SEPARATE_HARDWARE_SAMPLERS(() -> true, () -> true),
 	HIGHER_SHADOWCOLOR(() -> true, () -> true),
-	CUSTOM_IMAGES(() -> true, IrisRenderSystem::supportsImageLoadStore),
+	CUSTOM_IMAGES(() -> true, IrisRenderSystem::supportsCustomImages),
 	PER_BUFFER_BLENDING(() -> true, IrisRenderSystem::supportsBufferBlending),
 	COMPUTE_SHADERS(() -> true, IrisRenderSystem::supportsCompute),
 	TESSELLATION_SHADERS(() -> true, IrisRenderSystem::supportsTesselation),
@@ -53,17 +53,13 @@ public enum FeatureFlags {
 	}
 
 	public static boolean isInvalid(String name) {
-		try {
-			return !FeatureFlags.valueOf(name.toUpperCase(Locale.US)).isUsable();
-		} catch (IllegalArgumentException e) {
-			return true;
-		}
+		return !getValue(name).isUsable();
 	}
 
 	public static FeatureFlags getValue(String value) {
-        if(value.equalsIgnoreCase("TESSELATION_SHADERS")) {
-            value = "TESSELLATION_SHADERS";
-        }
+		if (value.equalsIgnoreCase("TESSELATION_SHADERS")) {
+			return TESSELLATION_SHADERS;
+		}
 
 		try {
 			return FeatureFlags.valueOf(value.toUpperCase(Locale.US));

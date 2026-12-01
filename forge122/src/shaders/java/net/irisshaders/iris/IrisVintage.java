@@ -53,6 +53,7 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public class IrisVintage implements CeleritasShaderVersionService {
     private static boolean renderSystemInitialized;
+    private static String missingShaderFeatures;
 
     @Override
     public void reloadIris() throws IOException {
@@ -66,7 +67,11 @@ public class IrisVintage implements CeleritasShaderVersionService {
 
     @Override
     public void handleUnsupportedFeatureFlags(List<FeatureFlags> invalidFlagList, List<String> invalidFeatureFlags) {
-        // TODO: show a 1.12-compatible error screen once shader selection UI is ported.
+        missingShaderFeatures = String.join(", ", invalidFeatureFlags);
+    }
+
+    public static String getMissingShaderFeatures() {
+        return missingShaderFeatures;
     }
 
     @Override
@@ -266,6 +271,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
     public void onRenderSystemInit() {
         installVanillaStateResetter();
         ensureRenderSystemInitialized();
+        missingShaderFeatures = null;
         IrisCommon.loadShaderpack();
     }
 
@@ -326,6 +332,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
     }
 
     private void reload(boolean reusePack) {
+        missingShaderFeatures = null;
         BenchmarkRecorder.markRendererReload();
         try {
             IrisCommon.reloadShaderpack(reusePack);

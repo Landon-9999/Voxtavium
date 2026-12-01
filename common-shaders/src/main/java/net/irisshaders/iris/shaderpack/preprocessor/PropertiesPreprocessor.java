@@ -11,16 +11,17 @@ import org.anarres.cpp.Token;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 public class PropertiesPreprocessor {
+	private static final Pattern FEATURE_LIST = Pattern.compile("iris\\.features\\.(?:required|optional)(?=[\\s:=]|$)");
+
 	// Derived from ShaderProcessor.glslPreprocessSource, which is derived from GlShader from Canvas, licenced under LGPL
 	public static String preprocessSource(String source, ShaderPackOptions shaderPackOptions, Iterable<StringPair> environmentDefines) {
 		if (source.contains(PropertyCollectingListener.PROPERTY_MARKER) || source.contains("IRIS_PASSTHROUGHBACKSLASH")) {
@@ -81,21 +82,33 @@ public class PropertiesPreprocessor {
 		// Not super efficient, but this removes trailing whitespace on lines, fixing an issue with whitespace after
 		// line continuations (see PreprocessorTest#testWeirdPropertiesLineContinuation)
 		// Required for Voyager Shader
-		source = Arrays.stream(source.split("\\R")).map(String::trim).filter(s -> !s.isBlank())
-			.map(line -> {
-				if (line.startsWith("#")) {
-					for (PreprocessorCommand command : PreprocessorCommand.values()) {
-						if (line.startsWith("#" + (command.name().replace("PP_", "").toLowerCase(Locale.ROOT)))) {
-							return line;
-						}
+		StringBuilder lines = new StringBuilder(source.length());
+		boolean continued = false;
+		boolean literal = false;
+		for (String rawLine : source.split("\\R")) {
+			String line = rawLine.trim();
+			if (line.isEmpty()) continue;
+			if (line.startsWith("#")) {
+				for (PreprocessorCommand command : PreprocessorCommand.values()) {
+					if (line.startsWith("#" + command.name().replace("PP_", "").toLowerCase(Locale.ROOT))) {
+						lines.append(line);
+						break;
 					}
-					return "";
 				}
-				// In PropertyCollectingListener we suppress "unknown preprocessor directive errors" and
-				// assume the line to be a comment, since in .properties files `#` also functions as a comment
-				// marker.
-				return line.replace("#", "");
-			}).collect(Collectors.joining("\n")) + "\n";
+				lines.append('\n');
+				continued = false;
+				continue;
+			}
+			if (!continued) {
+				literal = line.startsWith("iris.features.") && FEATURE_LIST.matcher(line).lookingAt();
+			}
+			if (literal) lines.append(PropertyCollectingListener.PROPERTY_MARKER);
+			lines.append(line.replace("#", "")).append('\n');
+			int end = line.length();
+			while (end > 0 && line.charAt(end - 1) == '\\') end--;
+			continued = ((line.length() - end) & 1) != 0;
+		}
+		source = lines.toString();
 		// TODO: This is a horrible fix to trick the preprocessor into not seeing the backslashes during processing. We need a better way to do this.
 		source = source.replace("\\", "IRIS_PASSTHROUGHBACKSLASH");
 

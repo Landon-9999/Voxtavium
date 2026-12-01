@@ -232,29 +232,45 @@ public class IrisRenderSystem {
 
 	public static void bindImageTexture(int unit, int texture, int level, boolean layered, int layer, int access, int format) {
 		RENDER_SYSTEM.assertOnRenderThreadOrInit();
-		if (GL.getCapabilities().OpenGL42 || GL.getCapabilities().GL_ARB_shader_image_load_store) {
+		ImageBinding binding = imageBinding(GL.getCapabilities());
+		if (binding == ImageBinding.CORE_OR_ARB) {
 			GL42C.glBindImageTexture(unit, texture, level, layered, layer, access, format);
-		} else {
+		} else if (binding == ImageBinding.EXT) {
 			EXTShaderImageLoadStore.glBindImageTextureEXT(unit, texture, level, layered, layer, access, format);
+		} else {
+			throw new IllegalStateException("Image load/store is not supported");
 		}
 	}
 
 	public static int getMaxImageUnits() {
-		if (GL.getCapabilities().OpenGL42 || GL.getCapabilities().GL_ARB_shader_image_load_store) {
-			return GL_STATE_MANAGER.glGetInteger(GL42C.GL_MAX_IMAGE_UNITS);
-		} else if (GL.getCapabilities().GL_EXT_shader_image_load_store) {
-			return GL_STATE_MANAGER.glGetInteger(EXTShaderImageLoadStore.GL_MAX_IMAGE_UNITS_EXT);
-		} else {
-			return 0;
-		}
+		return imageBinding(GL.getCapabilities()) == ImageBinding.NONE ? 0 : GL_STATE_MANAGER.glGetInteger(GL42C.GL_MAX_IMAGE_UNITS);
 	}
 
 	public static boolean supportsSSBO() {
 		return GL.getCapabilities().OpenGL44 || (GL.getCapabilities().GL_ARB_shader_storage_buffer_object && GL.getCapabilities().GL_ARB_buffer_storage);
 	}
 
-	public static boolean supportsImageLoadStore() {
-		return GL.getCapabilities().glBindImageTexture != 0L || GL.getCapabilities().OpenGL42 || ((GL.getCapabilities().GL_ARB_shader_image_load_store || GL.getCapabilities().GL_EXT_shader_image_load_store) && GL.getCapabilities().GL_ARB_buffer_storage);
+	public static boolean supportsCustomImages() {
+		GLCapabilities caps = GL.getCapabilities();
+		return imageBinding(caps).supportsCustomImages(caps.OpenGL44, caps.GL_ARB_clear_texture, caps.glClearTexImage);
+	}
+
+	private static ImageBinding imageBinding(GLCapabilities caps) {
+		return ImageBinding.select(caps.OpenGL42, caps.GL_ARB_shader_image_load_store, caps.GL_EXT_shader_image_load_store,
+			caps.glBindImageTexture, caps.glBindImageTextureEXT);
+	}
+
+	enum ImageBinding {
+		NONE, CORE_OR_ARB, EXT;
+
+		static ImageBinding select(boolean gl42, boolean arb, boolean ext, long bind, long bindExt) {
+			if ((gl42 || arb) && bind != 0L) return CORE_OR_ARB;
+			return ext && bindExt != 0L ? EXT : NONE;
+		}
+
+		boolean supportsCustomImages(boolean gl44, boolean arbClearTexture, long clearTexImage) {
+			return this != NONE && (gl44 || arbClearTexture) && clearTexImage != 0L;
+		}
 	}
 
 	public static void genBuffers(int[] buffers) {
