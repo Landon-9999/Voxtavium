@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.state.StateUpdateNotifiers;
+import net.irisshaders.iris.gl.state.ValueUpdateNotifier;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import org.embeddedt.embeddium.compat.mc.MCAbstractTexture;
@@ -14,9 +15,16 @@ public class TextureTracker {
 	public static final TextureTracker INSTANCE = new TextureTracker();
 
 	private static Runnable bindTextureListener;
+	private static Runnable atlasBindListener;
+
+	public static final ValueUpdateNotifier ATLAS_BIND_NOTIFIER = listener -> atlasBindListener = listener;
 
 	static {
 		StateUpdateNotifiers.bindTextureNotifier = listener -> bindTextureListener = listener;
+	}
+
+	public static void notifyAtlasBindingChanged() {
+		if (atlasBindListener != null) atlasBindListener.run();
 	}
 
 	private final Int2ObjectMap<MCAbstractTexture> textures = new Int2ObjectOpenHashMap<>();

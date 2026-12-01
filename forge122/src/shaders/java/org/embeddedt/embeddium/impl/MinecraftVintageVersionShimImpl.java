@@ -6,6 +6,7 @@ import net.irisshaders.iris.shaderpack.materialmap.VintageBlockMaterialMapping;
 import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.VintageShadowRenderer;
+import net.irisshaders.iris.texture.TextureTracker;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
@@ -45,6 +46,7 @@ import org.joml.Vector4f;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import org.taumc.celeritas.impl.extensions.TextureMapExtension;
+import org.taumc.celeritas.impl.shader.pbr.VintageAtlasTexture;
 import org.taumc.celeritas.interfaces.IRenderTargetExt;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 
@@ -55,10 +57,13 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
+
 public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimService, PlatformUtilService {
     private static final Minecraft CLIENT = Minecraft.getMinecraft();
     private static final boolean DEVELOPMENT_ENVIRONMENT = Boolean.TRUE.equals(Launch.blackboard.get("fml.deobfuscatedEnvironment"));
     private final Vector4f lightningBoltPosition = new Vector4f();
+    private final Vector2i atlasSize = new Vector2i();
 
     @Override
     public boolean isOnOSX() {
@@ -449,8 +454,11 @@ public class MinecraftVintageVersionShimImpl implements MinecraftVersionShimServ
 
     @Override
     public Vector2i getAtlasSize() {
-        TextureMapExtension atlas = (TextureMapExtension) CLIENT.getTextureMapBlocks();
-        return new Vector2i(atlas.celeritas$getWidth(), atlas.celeritas$getHeight());
+        if (!(TextureTracker.INSTANCE.getTexture(GL_STATE_MANAGER.getBoundTexture(0)) instanceof VintageAtlasTexture texture)) {
+            return ZERO2I;
+        }
+        TextureMapExtension atlas = (TextureMapExtension) texture.getAtlas();
+        return this.atlasSize.set(atlas.celeritas$getWidth(), atlas.celeritas$getHeight());
     }
 
     @Override

@@ -14,6 +14,7 @@ import net.irisshaders.iris.gl.uniform.UniformHolder;
 import net.irisshaders.iris.layer.GbufferPrograms;
 import net.irisshaders.iris.shaderpack.IdMap;
 import net.irisshaders.iris.shaderpack.properties.PackDirectives;
+import net.irisshaders.iris.texture.TextureTracker;
 import net.irisshaders.iris.uniforms.transforms.SmoothedFloat;
 import net.irisshaders.iris.uniforms.transforms.SmoothedVec2f;
 import org.joml.*;
@@ -41,14 +42,7 @@ public final class CommonUniforms {
 		uniforms.uniform1i("blockEntityId", CapturedRenderingState.INSTANCE::getCurrentRenderedBlockEntity, StateUpdateNotifiers.fallbackBlockEntityNotifier);
 		uniforms.uniform1i("currentRenderedItemId", CapturedRenderingState.INSTANCE::getCurrentRenderedItem, StateUpdateNotifiers.fallbackItemNotifier);
 
-		// TODO: OptiFine doesn't think that atlasSize is a "dynamic" uniform,
-		//       but we do. How will custom uniforms depending on atlasSize work?
-		//
-		// Note: on 1.17+ we don't need to reset this when textures are bound, since
-		// the shader will always be setup (and therefore uniforms will be re-uploaded)
-		// after the texture is changed and before rendering starts.
-		uniforms.uniform2i("atlasSize", MINECRAFT_SHIM::getAtlasSize, listener -> {});
-
+		uniforms.uniform2i("atlasSize", MINECRAFT_SHIM::getAtlasSize, TextureTracker.ATLAS_BIND_NOTIFIER);
 		uniforms.uniform2i("gtextureSize", MINECRAFT_SHIM::getTextureSize, StateUpdateNotifiers.bindTextureNotifier);
 
 		uniforms.uniform4i("blendFunc", () -> {
