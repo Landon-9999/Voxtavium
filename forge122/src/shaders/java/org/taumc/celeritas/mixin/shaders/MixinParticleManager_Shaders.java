@@ -1,6 +1,10 @@
 package org.taumc.celeritas.mixin.shaders;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.fantastic.ParticleRenderingPhase;
+import net.irisshaders.iris.fantastic.PhasedParticleEngine;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.minecraft.client.particle.ParticleManager;
@@ -10,9 +14,24 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.impl.shaders.LegacyParticleOrder;
 
 @Mixin(ParticleManager.class)
-public class MixinParticleManager_Shaders {
+public class MixinParticleManager_Shaders implements PhasedParticleEngine {
+    @Unique
+    private ParticleRenderingPhase iris$particlePhase = ParticleRenderingPhase.EVERYTHING;
+
+    @Override
+    public void setParticleRenderingPhase(ParticleRenderingPhase phase) {
+        this.iris$particlePhase = phase;
+    }
+
+    @ModifyExpressionValue(method = "renderParticles", at = @At(value = "INVOKE",
+            target = "Ljava/util/ArrayDeque;isEmpty()Z", remap = false))
+    private boolean iris$skipParticleBucket(boolean empty, @Local(ordinal = 2) int depthBucket) {
+        return empty || !LegacyParticleOrder.rendersBucket(this.iris$particlePhase, depthBucket == 1);
+    }
+
     @Unique
     private boolean celeritas$particlesActive;
 

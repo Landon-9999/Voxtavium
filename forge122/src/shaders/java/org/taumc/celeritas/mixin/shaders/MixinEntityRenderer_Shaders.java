@@ -2,21 +2,28 @@ package org.taumc.celeritas.mixin.shaders;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.IrisConstants;
 import net.irisshaders.iris.IrisVintage;
 import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.compat.dh.DistantHorizonsEventBridge;
+import net.irisshaders.iris.fantastic.ParticleRenderingPhase;
+import net.irisshaders.iris.fantastic.PhasedParticleEngine;
 import net.irisshaders.iris.pathways.VintageHandRenderer;
 import net.irisshaders.iris.pipeline.CommonIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.pipeline.VanillaRenderingPipeline;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
+import net.irisshaders.iris.shaderpack.properties.ParticleRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.uniforms.IrisTimeUniforms;
 import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.particle.ParticleManager;
 import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
@@ -260,7 +267,7 @@ public abstract class MixinEntityRenderer_Shaders {
     private void celeritas$applyWeatherDepthDirective(int pass, float partialTicks, long finishTimeNano,
             CallbackInfo ci) {
         VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
-        if (pass == 2 && pipeline != null && pipeline.shouldRenderParticlesBeforeDeferred()) {
+        if (pass == 2 && pipeline != null && pipeline.getPendingParticleOrder() != ParticleRenderingSettings.AFTER) {
             pipeline.beginTranslucents();
         }
         if (pipeline != null && pipeline.shouldWriteRainAndSnowToDepthBuffer()) {
@@ -271,10 +278,21 @@ public abstract class MixinEntityRenderer_Shaders {
     @Inject(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/particle/ParticleManager;renderLitParticles(Lnet/minecraft/entity/Entity;F)V"))
     private void iris$beginTranslucentStageBeforeParticles(int pass, float partialTicks, long finishTimeNano,
-            CallbackInfo ci) {
+            CallbackInfo ci, @Local ParticleManager particles, @Local Entity camera,
+            @Share("mixedParticles") LocalBooleanRef mixedParticles) {
         if (pass == 2 && this.iris$pipeline != null) {
             if (this.iris$pipeline instanceof VintageIrisRenderingPipeline vintagePipeline) {
                 vintagePipeline.renderOpaqueFbpPlacements();
+                if (vintagePipeline.getPendingParticleOrder() == ParticleRenderingSettings.MIXED) {
+                    PhasedParticleEngine phased = (PhasedParticleEngine) particles;
+                    phased.setParticleRenderingPhase(ParticleRenderingPhase.OPAQUE);
+                    try {
+                        particles.renderParticles(camera, partialTicks);
+                    } finally {
+                        phased.setParticleRenderingPhase(ParticleRenderingPhase.EVERYTHING);
+                    }
+                    mixedParticles.set(true);
+                }
             }
             if (this.iris$pipeline instanceof VintageIrisRenderingPipeline vintagePipeline
                     && vintagePipeline.usesSplitHandRendering()) {
@@ -298,9 +316,26 @@ public abstract class MixinEntityRenderer_Shaders {
                 }
             }
             if (!(this.iris$pipeline instanceof VintageIrisRenderingPipeline vintagePipeline)
-                    || !vintagePipeline.shouldRenderParticlesBeforeDeferred()) {
+                    || vintagePipeline.getPendingParticleOrder() != ParticleRenderingSettings.BEFORE) {
                 this.iris$pipeline.beginTranslucents();
             }
+        }
+    }
+
+    @WrapOperation(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/particle/ParticleManager;renderParticles(Lnet/minecraft/entity/Entity;F)V"))
+    private void iris$renderRemainingParticles(ParticleManager particles, Entity camera, float partialTicks,
+            Operation<Void> original, @Share("mixedParticles") LocalBooleanRef mixedParticles) {
+        if (!mixedParticles.get()) {
+            original.call(particles, camera, partialTicks);
+            return;
+        }
+        PhasedParticleEngine phased = (PhasedParticleEngine) particles;
+        phased.setParticleRenderingPhase(ParticleRenderingPhase.TRANSLUCENT);
+        try {
+            original.call(particles, camera, partialTicks);
+        } finally {
+            phased.setParticleRenderingPhase(ParticleRenderingPhase.EVERYTHING);
         }
     }
 

@@ -25,6 +25,7 @@ import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
 import net.irisshaders.iris.shaderpack.properties.PackDirectives;
+import net.irisshaders.iris.shaderpack.properties.ParticleRenderingSettings;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowCompositeRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderTargets;
@@ -256,6 +257,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private VintageStageProgram vintageEndPortalProgram;
     private boolean vintageEndPortalRenderingActive;
 
+    private final ParticleRenderingSettings vintageParticleOrder;
     @Nullable
     private Program vintageParticleCompatProgram;
     private VintageStageProgram vintageTranslucentParticleProgram;
@@ -368,10 +370,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         ProgramSource terrainSource = this.resolver.resolve(ProgramId.Terrain).orElse(null);
         boolean hasDeferred = java.util.Arrays.stream(programSet.getDeferred())
                 .anyMatch(source -> source != null && source.isValid());
-        if (particleSource != null && terrainSource != null && LegacyParticleOrder.beforeDeferred(
+        this.vintageParticleOrder = LegacyParticleOrder.resolve(
                 this.packDirectives.getParticleRenderingSettings().orElse(null), hasDeferred,
-                this.resolver.has(ProgramId.ParticlesTrans), particleSource.getDirectives().getDrawBuffers(),
-                terrainSource.getDirectives().getDrawBuffers())) {
+                this.resolver.has(ProgramId.ParticlesTrans),
+                particleSource == null ? null : particleSource.getDirectives().getDrawBuffers(),
+                terrainSource == null ? null : terrainSource.getDirectives().getDrawBuffers());
+        if (this.vintageParticleOrder != ParticleRenderingSettings.AFTER) {
             this.vintageOpaqueParticleProgram = this.celeritas$createVintageStageProgram(
                     ProgramId.Particles, FogMode.PER_VERTEX, true, true, AlphaTests.ONE_TENTH_ALPHA);
         }
@@ -2582,11 +2586,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     public boolean beginVintageParticleRendering(boolean ordinaryParticles) {
         VintageStageProgram particleProgram = this.isBeforeTranslucent
-                ? this.shouldRenderParticlesBeforeDeferred() ? this.vintageOpaqueParticleProgram : null
+                ? this.vintageOpaqueParticleProgram
                 : this.vintageTranslucentParticleProgram;
         if (ordinaryParticles
                 && CeleritasVintage.options().advanced.useShaderParticlePrograms
-                && particleProgram != null) {
+                && particleProgram != null
+                && (!this.isBeforeTranslucent || CeleritasVintage.options().advanced.useShaderLegacyParticleOrder)) {
             this.removePhaseIfNeeded();
             if (this.celeritas$bindVintageStage(particleProgram, WorldRenderingPhase.PARTICLES)) {
                 this.vintageActiveParticleProgram = particleProgram;
@@ -2639,10 +2644,13 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.bindDefault();
     }
 
-    public boolean shouldRenderParticlesBeforeDeferred() {
-        return CeleritasVintage.options().advanced.useShaderParticlePrograms
-                && CeleritasVintage.options().advanced.useShaderLegacyParticleOrder
-                && this.vintageOpaqueParticleProgram != null;
+    public ParticleRenderingSettings getPendingParticleOrder() {
+        if (!this.isBeforeTranslucent || !CeleritasVintage.options().advanced.useShaderParticlePrograms
+                || !CeleritasVintage.options().advanced.useShaderLegacyParticleOrder
+                || (this.vintageParticleOrder == ParticleRenderingSettings.BEFORE && this.vintageOpaqueParticleProgram == null)) {
+            return ParticleRenderingSettings.AFTER;
+        }
+        return this.vintageParticleOrder;
     }
 
     public boolean usesSplitHandRendering() {
