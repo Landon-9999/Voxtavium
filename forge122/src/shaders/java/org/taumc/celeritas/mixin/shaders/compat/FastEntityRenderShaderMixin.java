@@ -2,6 +2,7 @@ package org.taumc.celeritas.mixin.shaders.compat;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.irisshaders.iris.pathways.VintageHandRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -65,7 +66,7 @@ public abstract class FastEntityRenderShaderMixin implements FastEntityRenderSha
         if (celeritas$shaderBatchActive) {
             try {
                 celeritas$shaderBatch.draw(CeleritasVintage.options().advanced.useShaderEntityTangents
-                        ? EntityMaterialProgramAttributes.current() : 0);
+                        ? EntityMaterialProgramAttributes.current() : 0, VintageHandRenderer.isTessellating());
             } finally {
                 celeritas$shaderBatchActive = false;
             }

@@ -38,17 +38,35 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 		return finish(submit(name, vertexSource, geometrySource, fragmentSource), reservedTextureUnits);
 	}
 
+	public static ProgramBuilder begin(String name, @Nullable String vertexSource, @Nullable String controlSource,
+									   @Nullable String evaluationSource, @Nullable String geometrySource,
+									   @Nullable String fragmentSource, ImmutableSet<Integer> reservedTextureUnits) {
+		return finish(submit(name, vertexSource, controlSource, evaluationSource, geometrySource, fragmentSource), reservedTextureUnits);
+	}
+
 	public static ProgramBuilder beginCompute(String name, @Nullable String source, ImmutableSet<Integer> reservedTextureUnits) {
 		return finish(submitCompute(name, source), reservedTextureUnits);
 	}
 
 	public static ProgramCreator.Submitted submit(String name, @Nullable String vertexSource, @Nullable String geometrySource,
 												 @Nullable String fragmentSource) {
+		return submit(name, vertexSource, null, null, geometrySource, fragmentSource);
+	}
+
+	private static ProgramCreator.Submitted submit(String name, @Nullable String vertexSource, @Nullable String controlSource,
+												   @Nullable String evaluationSource, @Nullable String geometrySource,
+												   @Nullable String fragmentSource) {
 		RENDER_SYSTEM.assertOnRenderThread();
 
-		List<GlShader.Deferred> shaders = new ArrayList<>(3);
+		List<GlShader.Deferred> shaders = new ArrayList<>(evaluationSource == null ? 3 : 5);
 		try {
 			shaders.add(buildShader(ShaderType.VERTEX, name + ".vsh", vertexSource));
+			if (controlSource != null) {
+				shaders.add(buildShader(ShaderType.TESS_CTRL, name + ".tcs", controlSource));
+			}
+			if (evaluationSource != null) {
+				shaders.add(buildShader(ShaderType.TESS_EVALUATE, name + ".tes", evaluationSource));
+			}
 			if (geometrySource != null) {
 				shaders.add(buildShader(ShaderType.GEOMETRY, name + ".gsh", geometrySource));
 			}

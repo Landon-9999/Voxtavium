@@ -6,6 +6,8 @@ import net.minecraft.block.Block;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.BlockRenderLayer;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 
 public final class VintageHandRenderer {
     public enum Phase {
@@ -16,6 +18,7 @@ public final class VintageHandRenderer {
     }
 
     private static Phase phase = Phase.NONE;
+    private static int tessellationProgram;
 
     private VintageHandRenderer() {
     }
@@ -30,6 +33,14 @@ public final class VintageHandRenderer {
 
     public static void clearPhase() {
         phase = Phase.NONE;
+    }
+
+    public static void setTessellationProgram(int program) {
+        tessellationProgram = program;
+    }
+
+    public static boolean isTessellating() {
+        return tessellationProgram != 0 && GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) == tessellationProgram;
     }
 
     public static boolean shouldRender(ItemStack stack) {

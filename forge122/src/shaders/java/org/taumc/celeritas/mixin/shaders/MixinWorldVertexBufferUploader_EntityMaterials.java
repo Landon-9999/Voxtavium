@@ -4,11 +4,14 @@ package org.taumc.celeritas.mixin.shaders;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import net.irisshaders.iris.pathways.VintageHandRenderer;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.WorldVertexBufferUploader;
+import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.impl.shaders.EntityMaterialVertexUploader;
+import org.taumc.celeritas.impl.shaders.HandPatchDraw;
 
 @Mixin(WorldVertexBufferUploader.class)
 public abstract class MixinWorldVertexBufferUploader_EntityMaterials {
@@ -18,7 +21,11 @@ public abstract class MixinWorldVertexBufferUploader_EntityMaterials {
                                                @Local(argsOnly = true) BufferBuilder buffer) {
         boolean extended = EntityMaterialVertexUploader.begin(buffer);
         try {
-            original.call(mode, first, count);
+            if ((mode == GL11.GL_QUADS || mode == GL11.GL_TRIANGLES) && VintageHandRenderer.isTessellating()) {
+                HandPatchDraw.draw(mode, first, count);
+            } else {
+                original.call(mode, first, count);
+            }
         } finally {
             if (extended) EntityMaterialVertexUploader.end();
         }

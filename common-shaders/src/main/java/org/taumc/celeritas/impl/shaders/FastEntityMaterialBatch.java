@@ -38,7 +38,7 @@ public final class FastEntityMaterialBatch {
         vertices.put((byte) normal).put((byte) (normal >>> 8)).put((byte) (normal >>> 16)).put((byte) 0);
     }
 
-    public void draw(int mask) {
+    public void draw(int mask, boolean tessellating) {
         int count = vertices.position() / VERTEX_STRIDE;
         if (count == 0) return;
         vertices.flip();
@@ -93,7 +93,11 @@ public final class FastEntityMaterialBatch {
             } else {
                 GL20.glDisableVertexAttribArray(13);
             }
-            GL11.glDrawArrays(GL11.GL_QUADS, 0, count);
+            if (tessellating) {
+                HandPatchDraw.draw(GL11.GL_QUADS, 0, count);
+            } else {
+                GL11.glDrawArrays(GL11.GL_QUADS, 0, count);
+            }
         } finally {
             GL30.glBindVertexArray(vao);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);

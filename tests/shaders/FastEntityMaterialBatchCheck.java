@@ -42,7 +42,7 @@ public final class FastEntityMaterialBatchCheck {
                 for (int repeat = 0; repeat < 8; repeat++) {
                     batch.begin();
                     quad(batch, 127 << 16);
-                    batch.draw(mask);
+                    batch.draw(mask, false);
                     pixel((mask & 1) != 0 ? 102 : 32, (mask & 1) != 0 ? 153 : 64,
                             (mask & 2) != 0 ? 255 : 128, 143);
                     check(GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING) == vao, "VAO restored");
@@ -61,15 +61,15 @@ public final class FastEntityMaterialBatchCheck {
             }
             batch.begin();
             for (int i = 0; i < 2049; i++) quad(batch, 127 << 16);
-            batch.draw(3);
+            batch.draw(3, false);
             pixel(102, 153, 255, 143);
             batch.begin();
             quad(batch, 0);
-            batch.draw(3);
+            batch.draw(3, false);
             pixel(32, 64, 128, 0);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
             batch.begin();
-            batch.draw(3);
+            batch.draw(3, false);
             pixel(0, 0, 0, 0);
             int clientDepth = GL11.glGetInteger(GL11.GL_CLIENT_ATTRIB_STACK_DEPTH);
             int clientMax = GL11.glGetInteger(GL11.GL_MAX_CLIENT_ATTRIB_STACK_DEPTH);
@@ -79,7 +79,7 @@ public final class FastEntityMaterialBatchCheck {
             for (int i = serverDepth; i < serverMax; i++) GL11.glPushAttrib(GL11.GL_CURRENT_BIT);
             batch.begin();
             quad(batch, 127 << 16);
-            batch.draw(3);
+            batch.draw(3, false);
             check(GL11.glGetError() == GL11.GL_NO_ERROR, "draw with full attribute stacks");
             check(GL11.glGetInteger(GL11.GL_CLIENT_ATTRIB_STACK_DEPTH) == clientMax, "caller client stack preserved");
             check(GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH) == serverMax, "caller server stack preserved");
@@ -89,7 +89,7 @@ public final class FastEntityMaterialBatchCheck {
             GL30.glBindVertexArray(0);
             batch.begin();
             quad(batch, 127 << 16);
-            batch.draw(3);
+            batch.draw(3, false);
             pixel(102, 153, 255, 143);
             check(GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING) == 0, "default VAO restored");
             check(GL20.glGetVertexAttribi(12, GL20.GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING) == vbo, "default VAO pointers preserved");
@@ -97,7 +97,7 @@ public final class FastEntityMaterialBatchCheck {
             batch.delete();
             batch.begin();
             quad(batch, 127 << 16);
-            batch.draw(3);
+            batch.draw(3, false);
             pixel(102, 153, 255, 143);
             batch.delete();
             GL20.glUseProgram(0);

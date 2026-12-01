@@ -64,15 +64,6 @@ public abstract class MixinEntityRenderer_Shaders {
     private WorldRenderingPipeline iris$pipeline;
 
     @Unique
-    private boolean iris$handBridgeActive;
-
-    @Unique
-    private boolean iris$handProjectionActive;
-
-    @Unique
-    private boolean iris$automaticHandPhase;
-
-    @Unique
     private boolean iris$weatherBridgeActive;
 
     @Unique
@@ -391,48 +382,42 @@ public abstract class MixinEntityRenderer_Shaders {
         pipeline.renderVintageWorldLast(() -> original.call(renderer, partialTicks));
     }
 
-    @Inject(method = "renderHand(FI)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItemInFirstPerson(F)V"))
-    private void iris$beginHandShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
+    @WrapOperation(method = "renderHand(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItemInFirstPerson(F)V"))
+    private void iris$renderShaderHand(ItemRenderer renderer, float partialTicks, Operation<Void> original) {
         VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
         if (pipeline == null) {
+            original.call(renderer, partialTicks);
             return;
         }
 
         VintageHandRenderer.Phase phase = VintageHandRenderer.getPhase();
-        if (phase == VintageHandRenderer.Phase.NONE) {
+        boolean automaticPhase = phase == VintageHandRenderer.Phase.NONE;
+        if (automaticPhase) {
             phase = pipeline.usesSplitHandRendering()
                     ? VintageHandRenderer.Phase.TRANSLUCENT
                     : VintageHandRenderer.Phase.LEGACY;
             VintageHandRenderer.setPhase(phase);
-            this.iris$automaticHandPhase = true;
         }
 
-        this.iris$handBridgeActive = pipeline.beginVintageHandRendering(phase);
-        if (this.iris$handBridgeActive && CeleritasVintage.options().advanced.useShaderHandDepth) {
-            this.iris$pushHandProjection();
-            this.iris$handProjectionActive = true;
-        }
-    }
-
-    @Inject(method = "renderHand(FI)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItemInFirstPerson(F)V", shift = At.Shift.AFTER))
-    private void iris$endHandShaderBridge(float partialTicks, int pass, CallbackInfo ci) {
-        if (this.iris$handBridgeActive) {
-            VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
-            if (pipeline != null) {
+        boolean active = pipeline.beginVintageHandRendering(phase);
+        boolean projection = active && CeleritasVintage.options().advanced.useShaderHandDepth;
+        try {
+            if (projection) {
+                this.iris$pushHandProjection();
+            }
+            original.call(renderer, partialTicks);
+        } finally {
+            if (active) {
                 pipeline.endVintageHandRendering();
             }
-
-            if (this.iris$handProjectionActive) {
+            if (projection) {
                 this.iris$popHandProjection();
-                this.iris$handProjectionActive = false;
+            }
+            if (automaticPhase) {
+                VintageHandRenderer.clearPhase();
             }
         }
-
-        if (this.iris$automaticHandPhase) {
-            VintageHandRenderer.clearPhase();
-            this.iris$automaticHandPhase = false;
-        }
-        this.iris$handBridgeActive = false;
     }
 
     @Redirect(method = "renderHand(FI)V", at = @At(value = "INVOKE",

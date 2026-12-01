@@ -89,16 +89,18 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         private final BlendModeOverride blendOverride;
         private final List<BufferBlendOverride> bufferBlendOverrides;
         private final boolean alphaTestOff;
+        private final boolean tessellated;
 
         private VintageStageProgram(Program program, GlFramebuffer framebufferBeforeTranslucent,
                 GlFramebuffer framebufferAfterTranslucent, @Nullable BlendModeOverride blendOverride,
-                List<BufferBlendOverride> bufferBlendOverrides, boolean alphaTestOff) {
+                List<BufferBlendOverride> bufferBlendOverrides, boolean alphaTestOff, boolean tessellated) {
             this.program = program;
             this.framebufferBeforeTranslucent = framebufferBeforeTranslucent;
             this.framebufferAfterTranslucent = framebufferAfterTranslucent;
             this.blendOverride = blendOverride;
             this.bufferBlendOverrides = bufferBlendOverrides;
             this.alphaTestOff = alphaTestOff;
+            this.tessellated = tessellated;
         }
     }
 
@@ -472,9 +474,17 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                 geometrySource = stages.get(ShaderType.GEOMETRY);
                 fragmentSource = stages.get(ShaderType.FRAGMENT);
             }
+            boolean hand = (programId == ProgramId.Hand || programId == ProgramId.HandWater)
+                    && IrisRenderSystem.supportsTesselation();
+            String controlSource = hand ? celeritas$normalizeVintageShaderSource(
+                    source.getSourceNullable(ShaderType.TESS_CTRL), ShaderType.TESS_CTRL) : null;
+            String evaluationSource = hand ? celeritas$normalizeVintageShaderSource(
+                    source.getSourceNullable(ShaderType.TESS_EVALUATE), ShaderType.TESS_EVALUATE) : null;
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName() + (placement ? "_celeritas_fbp_placement" : fastBlockEntities ? "_celeritas_fast_block" : ""),
                     vertexSource,
+                    controlSource,
+                    evaluationSource,
                     geometrySource,
                     fragmentSource,
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
@@ -497,7 +507,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                             : this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers),
                     source.getDirectives().getBlendModeOverride().orElse(programId.getBlendModeOverride()),
                     this.celeritas$createBufferBlendOverrides(source),
-                    AlphaTest.ALWAYS.equals(source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha)));
+                    AlphaTest.ALWAYS.equals(source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha)),
+                    evaluationSource != null);
         } catch (RuntimeException e) {
             if (program != null) {
                 program.delete();
@@ -2664,6 +2675,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             }
             this.celeritas$applySourceAlphaTestOverride();
             this.vintageActiveHandProgram = program;
+            if (program.tessellated) {
+                VintageHandRenderer.setTessellationProgram(program.program.getProgramId());
+            }
             this.celeritas$prepareVintageHandDepthState();
             return true;
         }
@@ -2704,6 +2718,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     public void endVintageHandRendering() {
         if (this.vintageActiveHandProgram != null) {
+            VintageHandRenderer.setTessellationProgram(0);
             this.celeritas$unbindVintageStage(this.vintageActiveHandProgram);
             this.celeritas$restoreSourceAlphaTest();
             this.vintageActiveHandProgram = null;
@@ -3047,6 +3062,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.vintageWeatherProgram = null;
         this.vintageEntityEyesProgram = null;
         this.vintageEntityEyesRenderingActive = false;
+        if (this.vintageActiveHandProgram != null) {
+            VintageHandRenderer.setTessellationProgram(0);
+        }
+        org.taumc.celeritas.impl.shaders.HandPatchDraw.destroy();
         this.vintageHandSolidProgram = null;
         this.vintageHandTranslucentProgram = null;
         this.vintageActiveHandProgram = null;
