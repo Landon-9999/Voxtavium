@@ -80,7 +80,7 @@ public class TransformPatcherBridge {
             "vaPosition", "gl_Vertex.xyz", "vaNormal", "gl_Normal", "vaColor", "gl_Color",
             "vaUV0", "gl_MultiTexCoord0.xy", "vaUV2", "ivec2(gl_MultiTexCoord1.xy)",
             "modelViewMatrix", "gl_ModelViewMatrix", "projectionMatrix", "gl_ProjectionMatrix",
-            "normalMatrix", "gl_NormalMatrix");
+            "normalMatrix", "gl_NormalMatrix", "textureMatrix", "gl_TextureMatrix[0]");
 
     private static String compatibilityProfile(String source) {
         Matcher version = GLSL_VERSION.matcher(source);
@@ -89,6 +89,10 @@ public class TransformPatcherBridge {
     }
 
     public static String patchLegacyFixedFunctionInputs(String source, ShaderType stage) {
+        return patchLegacyFixedFunctionInputs(source, stage, false);
+    }
+
+    public static String patchLegacyFixedFunctionInputs(String source, ShaderType stage, boolean entityShadow) {
         if (source == null) return null;
         source = compatibilityProfile(source);
         if (stage != ShaderType.VERTEX || FIXED_FUNCTION_VERTEX_INPUTS.keySet().stream().noneMatch(source::contains)) {

@@ -448,16 +448,13 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program program = null;
         try {
-            String fragmentSource = celeritas$normalizeVintageShaderSource(
-                    source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT);
+            String fragmentSource = this.celeritas$stageSource(programId, source, ShaderType.FRAGMENT);
             if (fallbackAlpha != null) {
                 fragmentSource = TransformPatcherBridge.patchAlphaTest(
                         fragmentSource, source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha));
             }
-            String vertexSource = celeritas$normalizeVintageShaderSource(
-                    source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX);
-            String geometrySource = celeritas$normalizeVintageShaderSource(
-                    source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY);
+            String vertexSource = this.celeritas$stageSource(programId, source, ShaderType.VERTEX);
+            String geometrySource = this.celeritas$stageSource(programId, source, ShaderType.GEOMETRY);
             if (CeleritasVintage.options().advanced.useShaderEntityIdCompatibility
                     && (programId == ProgramId.Block || programId == ProgramId.BlockTrans || programId == ProgramId.ShadowBlock)) {
                 vertexSource = LegacyEntityIdShaderPatcher.patch(vertexSource);
@@ -480,10 +477,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             }
             boolean hand = (programId == ProgramId.Hand || programId == ProgramId.HandWater)
                     && IrisRenderSystem.supportsTesselation();
-            String controlSource = hand ? celeritas$normalizeVintageShaderSource(
-                    source.getSourceNullable(ShaderType.TESS_CTRL), ShaderType.TESS_CTRL) : null;
-            String evaluationSource = hand ? celeritas$normalizeVintageShaderSource(
-                    source.getSourceNullable(ShaderType.TESS_EVALUATE), ShaderType.TESS_EVALUATE) : null;
+            String controlSource = hand ? this.celeritas$fixedFunctionSource(source, ShaderType.TESS_CTRL) : null;
+            String evaluationSource = hand ? this.celeritas$fixedFunctionSource(source, ShaderType.TESS_EVALUATE) : null;
             ProgramBuilder builder = ProgramBuilder.begin(
                     source.getName() + (placement ? "_celeritas_fbp_placement" : fastBlockEntities ? "_celeritas_fast_block" : ""),
                     vertexSource,
@@ -584,9 +579,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program program = null;
         try {
-            String vertexSource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX);
-            String geometrySource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY);
-            String fragmentSource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT);
+            String vertexSource = this.celeritas$stageSource(programId, source, ShaderType.VERTEX);
+            String geometrySource = this.celeritas$stageSource(programId, source, ShaderType.GEOMETRY);
+            String fragmentSource = this.celeritas$stageSource(programId, source, ShaderType.FRAGMENT);
             if (shadow) {
                 var stages = TransformPatcherBridge.patchLegacyShadowProgram(vertexSource, geometrySource, fragmentSource);
                 vertexSource = stages.get(ShaderType.VERTEX);
@@ -735,9 +730,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program program = null;
         try {
-            String vertexSource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.VERTEX), ShaderType.VERTEX);
-            String geometrySource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.GEOMETRY), ShaderType.GEOMETRY);
-            String fragmentSource = celeritas$normalizeVintageShaderSource(source.getSourceNullable(ShaderType.FRAGMENT), ShaderType.FRAGMENT);
+            String vertexSource = this.celeritas$stageSource(programId, source, ShaderType.VERTEX);
+            String geometrySource = this.celeritas$stageSource(programId, source, ShaderType.GEOMETRY);
+            String fragmentSource = this.celeritas$stageSource(programId, source, ShaderType.FRAGMENT);
             if (fastBlockEntities) {
                 vertexSource = FastBlockEntityShaderPatcher.patch(vertexSource,
                         FastBlockEntityShaderPatcher.Stage.VERTEX, geometrySource != null);
@@ -933,6 +928,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
             program.delete();
             throw failure;
         }
+    }
+
+    private String celeritas$stageSource(ProgramId id, ProgramSource source, ShaderType stage) {
+        boolean entityShadow = id == ProgramId.ShadowEntities || id == ProgramId.ShadowBlock || id == ProgramId.ShadowLightning;
+        return TransformPatcherBridge.patchLegacyFixedFunctionInputs(
+                celeritas$normalizeVintageShaderSource(source.getSourceNullable(stage), stage), stage, entityShadow);
     }
 
     private String celeritas$fixedFunctionSource(ProgramSource source, ShaderType stage) {
