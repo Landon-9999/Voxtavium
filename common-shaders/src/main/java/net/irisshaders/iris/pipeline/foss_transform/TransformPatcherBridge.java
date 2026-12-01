@@ -100,10 +100,19 @@ public class TransformPatcherBridge {
         }
         var parsed = ShaderParser.parseShader(source);
         var transformer = new ShaderSourceTransformer(parsed.full());
+        boolean posedPosition = entityShadow && source.contains("vaPosition");
         for (var input : FIXED_FUNCTION_VERTEX_INPUTS.entrySet()) {
             if (source.contains(input.getKey())) {
                 transformer.removeVariable(input.getKey());
-                transformer.replaceExpression(input.getKey(), input.getValue());
+                String replacement = input.getValue();
+                if (posedPosition && input.getKey().equals("vaPosition")) {
+                    ShaderTransformer.addIfNotExistsType(transformer, "shadowModelViewInverse", "uniform mat4");
+                    replacement = "(shadowModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).xyz";
+                } else if (posedPosition && input.getKey().equals("modelViewMatrix")) {
+                    ShaderTransformer.addIfNotExistsType(transformer, "shadowModelView", "uniform mat4");
+                    replacement = "shadowModelView";
+                }
+                transformer.replaceExpression(input.getKey(), replacement);
             }
         }
         String header = ShaderTransformer.getFormattedShader(parsed.pre(), "").trim();
