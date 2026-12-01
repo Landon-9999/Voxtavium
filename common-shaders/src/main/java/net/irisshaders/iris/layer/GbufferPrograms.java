@@ -117,6 +117,10 @@ public class GbufferPrograms {
 		}
 	}
 
+	public static boolean hasFallbackItemListener() {
+		return fallbackItemListener != null;
+	}
+
 	public static void runFallbackItemListener() {
 		if (fallbackItemListener != null) {
 			fallbackItemListener.run();

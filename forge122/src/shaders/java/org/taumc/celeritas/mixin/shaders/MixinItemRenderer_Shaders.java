@@ -7,9 +7,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.layer.GbufferPrograms;
-import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
-import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings;
-import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.pathways.VintageHandRenderer;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
@@ -38,6 +35,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.impl.render.entity.SmoothEntityLight;
 import org.taumc.celeritas.impl.render.entity.VanillaHeldBlockLighting;
+import org.taumc.celeritas.impl.shaders.RenderedItemMaterial;
 
 @Mixin(ItemRenderer.class)
 public abstract class MixinItemRenderer_Shaders {
@@ -87,18 +85,9 @@ public abstract class MixinItemRenderer_Shaders {
         var captured = CapturedRenderingState.INSTANCE;
         int previousItem = captured.getCurrentRenderedItem();
         int previousBlock = captured.getCurrentRenderedBlockEntity();
-        int itemId = 0;
-        var item = stack.getItem();
-        if (item instanceof ItemBlock blockItem) {
-            var state = blockItem.getBlock().getStateFromMeta(item.getMetadata(stack.getMetadata()));
-            itemId = VintageWorldRenderingSettings.INSTANCE.getBlockStateIds().getOrDefault(state, 0);
+        int itemId = RenderedItemMaterial.id(stack);
+        if (stack.getItem() instanceof ItemBlock) {
             captured.setCurrentBlockEntity(1);
-        } else {
-            var name = item.getRegistryName();
-            var ids = WorldRenderingSettings.INSTANCE.getItemIds();
-            if (name != null && ids != null) {
-                itemId = ids.getInt(new NamespacedId(name.getNamespace(), name.getPath()));
-            }
         }
         captured.setCurrentRenderedItem(itemId);
         try {
