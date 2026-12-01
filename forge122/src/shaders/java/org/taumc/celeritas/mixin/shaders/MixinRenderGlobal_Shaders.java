@@ -345,6 +345,11 @@ public class MixinRenderGlobal_Shaders {
         CloudGeometryRenderer.destroy();
     }
 
+    @Inject(method = "onResourceManagerReload", at = @At("RETURN"))
+    private void celeritas$reloadCloudTexture(CallbackInfo ci) {
+        CloudGeometryRenderer.reloadShaderCloudTexture();
+    }
+
     @ModifyExpressionValue(method = {"renderClouds", "renderCloudsFancy"}, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/WorldProvider;getCloudHeight()F"), require = 2)
     private float celeritas$adjustCloudHeight(float height) {
@@ -369,26 +374,34 @@ public class MixinRenderGlobal_Shaders {
             target = "Lnet/minecraft/client/renderer/RenderGlobal;renderCloudsFancy(FIDDD)V"), cancellable = true)
     private void celeritas$renderCachedFancyClouds(float partialTicks, int pass, double x, double y, double z,
             CallbackInfo ci) {
-        if (!CeleritasVintage.options().quality.useFastCloudCache
-                || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline)) {
-            return;
-        }
-
-        CloudGeometryRenderer.renderFancy(partialTicks, pass, x, y, z, this.cloudTickCounter);
-        this.celeritas$finishCloudShaderBridge();
-        ci.cancel();
+        this.celeritas$renderCachedClouds(true, partialTicks, pass, x, y, z, ci);
     }
 
     @Inject(method = "renderClouds", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/GlStateManager;disableCull()V", ordinal = 0), cancellable = true)
     private void celeritas$renderCachedFastClouds(float partialTicks, int pass, double x, double y, double z,
             CallbackInfo ci) {
-        if (!CeleritasVintage.options().quality.useFastCloudCache
-                || !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline)) {
+        this.celeritas$renderCachedClouds(false, partialTicks, pass, x, y, z, ci);
+    }
+
+    @Unique
+    private void celeritas$renderCachedClouds(boolean fancy, float partialTicks, int pass, double x, double y, double z,
+            CallbackInfo ci) {
+        if (!CeleritasVintage.options().quality.useFastCloudCache) return;
+
+        if (this.celeritas$cloudShaderBridgeActive) {
+            if (!CloudGeometryRenderer.renderShaderClouds(fancy, partialTicks, pass, x, y, z, this.cloudTickCounter)) {
+                return;
+            }
+        } else if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline) {
+            if (fancy) {
+                CloudGeometryRenderer.renderFancy(partialTicks, pass, x, y, z, this.cloudTickCounter);
+            } else {
+                CloudGeometryRenderer.renderFast(partialTicks, pass, x, y, z, this.cloudTickCounter);
+            }
+        } else {
             return;
         }
-
-        CloudGeometryRenderer.renderFast(partialTicks, pass, x, y, z, this.cloudTickCounter);
         this.celeritas$finishCloudShaderBridge();
         ci.cancel();
     }
