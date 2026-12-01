@@ -2,6 +2,7 @@ package org.taumc.celeritas.mixin.shaders.compat;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraftforge.client.CloudRenderer;
@@ -9,7 +10,9 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = CloudRenderer.class, remap = false)
 public class MixinForgeCloudRenderer {
@@ -18,6 +21,13 @@ public class MixinForgeCloudRenderer {
 
     @Unique
     private int celeritas$lastCloudColor;
+
+    @Inject(method = "render(IF)Z", at = @At("HEAD"), cancellable = true)
+    private void celeritas$useVanillaCloudVerticesWithShaders(CallbackInfoReturnable<Boolean> cir) {
+        if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
+            cir.setReturnValue(false);
+        }
+    }
 
     @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/WorldProvider;getCloudHeight()F", remap = true), remap = false)

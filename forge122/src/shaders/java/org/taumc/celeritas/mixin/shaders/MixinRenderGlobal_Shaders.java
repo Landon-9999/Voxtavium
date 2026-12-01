@@ -16,6 +16,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.VertexBuffer;
@@ -390,6 +391,24 @@ public class MixinRenderGlobal_Shaders {
         CloudGeometryRenderer.renderFast(partialTicks, pass, x, y, z, this.cloudTickCounter);
         this.celeritas$finishCloudShaderBridge();
         ci.cancel();
+    }
+
+    @WrapOperation(method = {"renderClouds", "renderCloudsFancy"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Tessellator;draw()V"), require = 2)
+    private void celeritas$drawCloudsWithSkyLight(Tessellator tessellator, Operation<Void> original) {
+        if (!this.celeritas$cloudShaderBridgeActive) {
+            original.call(tessellator);
+            return;
+        }
+
+        float blockLight = OpenGlHelper.lastBrightnessX;
+        float skyLight = OpenGlHelper.lastBrightnessY;
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 0.0F, 240.0F);
+        try {
+            original.call(tessellator);
+        } finally {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, blockLight, skyLight);
+        }
     }
 
     @Inject(method = "renderClouds", at = @At("RETURN"))
