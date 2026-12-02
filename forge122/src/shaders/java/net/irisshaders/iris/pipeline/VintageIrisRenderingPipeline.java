@@ -2065,6 +2065,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.customUniforms.push(stage.program);
     }
 
+    public boolean shouldWriteBeaconBeamDepth() {
+        return this.packDirectives.beaconBeamDepth();
+    }
+
     public int beginVintageBeaconBeamRendering() {
         if (CommonShadowRenderer.ACTIVE || !this.vintageBlockEntityCompatRenderingActive
                 || !CeleritasVintage.options().advanced.useShaderBlockEntityPrograms) {

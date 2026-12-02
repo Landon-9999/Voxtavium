@@ -42,6 +42,7 @@ public class PackDirectives {
 	private boolean weatherParticles;
 	private boolean moon;
 	private boolean rainDepth;
+	private boolean beaconBeamDepth;
 	private boolean separateAo;
 	private boolean voxelizeLightBlocks;
 	private boolean separateEntityDraws;
@@ -84,6 +85,7 @@ public class PackDirectives {
 		weatherParticles = properties.getWeatherParticles().orElse(true);
 		moon = properties.getMoon().orElse(true);
 		rainDepth = properties.getRainDepth().orElse(false);
+		beaconBeamDepth = properties.getBeaconBeamDepth().orElse(false);
 		separateAo = properties.getSeparateAo().orElse(false);
 		voxelizeLightBlocks = properties.getVoxelizeLightBlocks().orElse(false);
 		separateEntityDraws = properties.getSeparateEntityDraws().orElse(false);
@@ -107,6 +109,7 @@ public class PackDirectives {
 		cloudSetting = directives.cloudSetting;
 		sky = directives.sky;
 		stars = directives.stars;
+		beaconBeamDepth = directives.beaconBeamDepth;
 		separateAo = directives.separateAo;
 		voxelizeLightBlocks = directives.voxelizeLightBlocks;
 		separateEntityDraws = directives.separateEntityDraws;
@@ -199,6 +202,10 @@ public class PackDirectives {
 
 	public boolean rainDepth() {
 		return rainDepth;
+	}
+
+	public boolean beaconBeamDepth() {
+		return beaconBeamDepth;
 	}
 
 	public boolean shouldUseSeparateAo() {

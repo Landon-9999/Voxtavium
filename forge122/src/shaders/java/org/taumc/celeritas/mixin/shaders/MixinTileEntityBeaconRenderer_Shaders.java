@@ -13,10 +13,21 @@ import org.taumc.celeritas.CeleritasVintage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(TileEntityBeaconRenderer.class)
 public class MixinTileEntityBeaconRenderer_Shaders {
+    @ModifyArg(method = "renderBeamSegment(DDDDDDII[FDD)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GlStateManager;depthMask(Z)V", ordinal = 0))
+    private static boolean celeritas$innerBeamDepth(boolean vanilla) {
+        if (!CommonShadowRenderer.ACTIVE
+                && IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline pipeline) {
+            return pipeline.shouldWriteBeaconBeamDepth();
+        }
+        return vanilla;
+    }
+
     @WrapOperation(method = "renderBeamSegment(DDDDDDII[FDD)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/Tessellator;draw()V"))
     private static void celeritas$drawWithBeaconProgram(Tessellator tessellator, Operation<Void> original) {
