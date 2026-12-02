@@ -304,9 +304,9 @@ public class ShaderTransformer {
                 transformer.removeVariable("mc_chunkFade");
                 String fade = "(-1.0)";
                 if (parameters instanceof SodiumParameters terrain) {
-                    if (terrain.chunkFadeDurationMs > 0) {
-                        transformer.injectVariable("uniform float celeritas_ChunkAges[REGION_SIZE];");
-                        fade = "clamp(celeritas_ChunkAges[_draw_id] / " + terrain.chunkFadeDurationMs + ".0, 0.0, 1.0)";
+                    if (terrain.chunkFadeEnabled) {
+                        transformer.injectVariable("uniform float celeritas_SectionFade[REGION_SIZE];");
+                        fade = "celeritas_SectionFade[_draw_id]";
                     } else {
                         fade = "1.0";
                     }

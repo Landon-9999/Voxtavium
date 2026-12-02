@@ -33,12 +33,12 @@ import org.taumc.celeritas.impl.render.terrain.ShaderCameraTransform;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderBindingContext;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformBlock;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloat3v;
-import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloatArray;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix3f;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix4f;
 import org.embeddedt.embeddium.impl.gl.tessellation.GlPrimitiveType;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderInterface;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderTextureSlot;
+import org.embeddedt.embeddium.impl.render.chunk.shader.SectionFadeUniform;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
@@ -49,7 +49,7 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL32C;
 
 public class IrisChunkShaderInterface implements ChunkShaderInterface {
-    @Getter private final GlUniformFloatArray uniformChunkAges;
+    @Getter private final SectionFadeUniform sectionFade;
     @Nullable
     private final GlUniformMatrix4f uniformModelViewMatrix;
     @Nullable
@@ -84,7 +84,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
                                     IrisTerrainPass pass, boolean isTess,
                                     BlendModeOverride blendModeOverride, List<BufferBlendOverride> bufferOverrides,
                                     float alpha, CustomUniforms customUniforms) {
-        this.uniformChunkAges = contextExt.bindUniformIfPresent("celeritas_ChunkAges", GlUniformFloatArray::new);
+        this.sectionFade = SectionFadeUniform.bind(contextExt);
         this.uniformModelViewMatrix = contextExt.bindUniformIfPresent("iris_ModelViewMatrix", GlUniformMatrix4f::new);
         this.uniformModelViewMatrixInverse = contextExt.bindUniformIfPresent("iris_ModelViewMatrixInverse", GlUniformMatrix4f::new);
         this.uniformProjectionMatrix = contextExt.bindUniformIfPresent("iris_ProjectionMatrix", GlUniformMatrix4f::new);

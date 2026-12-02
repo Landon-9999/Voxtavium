@@ -21,6 +21,10 @@ public record ChunkShaderOptions(List<ChunkShaderComponent.Factory<?>> component
             constants.add("CELERITAS_NO_LIGHTMAP");
         }
 
+        if (this.pass.chunkFadeDurationMs() > 0) {
+            constants.add("USE_CHUNK_FADE");
+        }
+
         constants.addAll(pass.extraDefines());
 
         var vertexType = pass.vertexType();

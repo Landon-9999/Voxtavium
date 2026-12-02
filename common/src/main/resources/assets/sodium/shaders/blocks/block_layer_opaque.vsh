@@ -10,7 +10,7 @@ out vec4 v_RdhFactor;
 out vec2 v_QuadCoord;
 out vec2 v_TexCoord;
 
-#if CHUNK_FADE_IN_DURATION_MS > 0
+#ifdef USE_CHUNK_FADE
 flat out float v_ChunkFade;
 #endif
 
@@ -72,8 +72,8 @@ float celeritas_dynamic_block_light(vec3 position, float blockLight) {
 #endif
 #endif
 
-#if CHUNK_FADE_IN_DURATION_MS > 0
-uniform float celeritas_ChunkAges[REGION_SIZE];
+#ifdef USE_CHUNK_FADE
+uniform float celeritas_SectionFade[REGION_SIZE];
 #endif
 
 void main() {
@@ -119,7 +119,7 @@ void main() {
 #ifdef USE_FRAGMENT_DISCARD
     v_MaterialAlphaCutoff = _material_alpha_cutoff(_material_params);
 #endif
-#if CHUNK_FADE_IN_DURATION_MS > 0
-    v_ChunkFade = clamp(celeritas_ChunkAges[_draw_id] / float(CHUNK_FADE_IN_DURATION_MS), 0.0, 1.0);
+#ifdef USE_CHUNK_FADE
+    v_ChunkFade = celeritas_SectionFade[_draw_id];
 #endif
 }

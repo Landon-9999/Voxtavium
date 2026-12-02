@@ -53,6 +53,9 @@ public class TerrainRenderPass {
      */
     private final boolean hasNoLightmap;
 
+    @Getter
+    private final int chunkFadeDurationMs;
+
     private final @NotNull ChunkPrimitiveType primitiveType;
     private final @NotNull ChunkVertexType vertexType;
 
@@ -65,6 +68,7 @@ public class TerrainRenderPass {
                              boolean fragmentDiscard,
                              boolean useTranslucencySorting,
                              boolean hasNoLightmap,
+                             int chunkFadeDurationMs,
                              @NotNull ChunkVertexType vertexType,
                              @NotNull ChunkPrimitiveType primitiveType,
                              @Singular Map<String, String> extraDefines) {
@@ -80,6 +84,7 @@ public class TerrainRenderPass {
         this.fragmentDiscard = fragmentDiscard;
         this.useTranslucencySorting = useTranslucencySorting;
         this.hasNoLightmap = hasNoLightmap;
+        this.chunkFadeDurationMs = Math.max(0, chunkFadeDurationMs);
         this.primitiveType = primitiveType;
         this.vertexType = vertexType;
         this.extraDefines = Map.copyOf(extraDefines);

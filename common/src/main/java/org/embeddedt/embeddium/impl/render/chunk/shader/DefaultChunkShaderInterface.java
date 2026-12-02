@@ -3,7 +3,6 @@ package org.embeddedt.embeddium.impl.render.chunk.shader;
 import lombok.Getter;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderBindingContext;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloat3v;
-import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloatArray;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformInt;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix4f;
 import org.embeddedt.embeddium.impl.gl.tessellation.GlPrimitiveType;
@@ -19,7 +18,7 @@ import java.util.Map;
  * A forward-rendering shader program for chunks.
  */
 public class DefaultChunkShaderInterface implements ChunkShaderInterface {
-    @Getter private final GlUniformFloatArray uniformChunkAges;
+    @Getter private final SectionFadeUniform sectionFade;
     private final Map<ChunkShaderTextureSlot, GlUniformInt> uniformTextures;
 
     private final GlUniformMatrix4f uniformModelViewMatrix;
@@ -32,7 +31,7 @@ public class DefaultChunkShaderInterface implements ChunkShaderInterface {
     private GlPrimitiveType primitiveType;
 
     public DefaultChunkShaderInterface(ShaderBindingContext context, ChunkShaderOptions options) {
-        this.uniformChunkAges = context.bindUniformIfPresent("celeritas_ChunkAges", GlUniformFloatArray::new);
+        this.sectionFade = SectionFadeUniform.bind(context);
         this.uniformModelViewMatrix = context.bindUniform("u_ModelViewMatrix", GlUniformMatrix4f::new);
         this.uniformProjectionMatrix = context.bindUniform("u_ProjectionMatrix", GlUniformMatrix4f::new);
         this.uniformRegionOffset = context.bindUniform("u_RegionOffset", GlUniformFloat3v::new);

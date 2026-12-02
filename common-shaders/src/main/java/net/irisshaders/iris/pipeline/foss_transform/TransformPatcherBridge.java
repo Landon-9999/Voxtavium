@@ -311,7 +311,7 @@ public class TransformPatcherBridge {
                                                       AlphaTest alpha, ShaderAttributeInputs inputs,
                                                       Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap, TerrainRenderPass pass) {
         var parameters = new SodiumParameters(Patch.SODIUM, textureMap, alpha, inputs, pass.vertexType());
-        parameters.chunkFadeDurationMs = Integer.parseInt(pass.extraDefines().getOrDefault("CHUNK_FADE_IN_DURATION_MS", "0"));
+        parameters.chunkFadeEnabled = pass.chunkFadeDurationMs() > 0;
         return transform(name, sources, parameters);
     }
 

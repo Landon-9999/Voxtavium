@@ -15,7 +15,7 @@ public class SodiumParameters extends Parameters {
 	public final ShaderAttributeInputs inputs;
 	public final AlphaTest alpha;
     public final ChunkVertexType vertexType;
-    public int chunkFadeDurationMs;
+    public boolean chunkFadeEnabled;
 
 	public SodiumParameters(Patch patch,
                             Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap,

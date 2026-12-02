@@ -96,7 +96,9 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
 
             this.configureShaderInterface(shader);
 
-            long timestamp = System.nanoTime();
+            var fade = shader.getSectionFade();
+            long timestamp = fade == null ? 0 : System.nanoTime();
+            long fadeDurationNanos = renderPass.chunkFadeDurationMs() * 1_000_000L;
 
             useBlockFaceCulling = useBlockFaceCulling && !renderPass.isSorted();
             boolean mergeAdjacentFacings = this.useOptimizedTerrainBatching();
@@ -136,7 +138,7 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
                     var tessellation = this.prepareTessellation(commandList, region);
 
                     setModelMatrixUniforms(shader, region, camera);
-                    shader.setSectionAges(timestamp, region.getSectionLoadTimes());
+                    if (fade != null) fade.upload(region, timestamp, fadeDurationNanos);
                     batch.execute(commandList, tessellation, primitiveType);
                     this.recordTerrainSubmission(renderPass, batch.getTotalElementCount(), renderList, storage);
                 }

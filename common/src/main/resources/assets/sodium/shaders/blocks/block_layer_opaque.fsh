@@ -7,7 +7,7 @@ in vec4 v_RdhFactor;
 in vec2 v_QuadCoord;
 in vec2 v_TexCoord;
 
-#if CHUNK_FADE_IN_DURATION_MS > 0
+#ifdef USE_CHUNK_FADE
 flat in float v_ChunkFade;
 #endif
 
@@ -59,7 +59,7 @@ void main() {
     }
 #endif
 
-#if CHUNK_FADE_IN_DURATION_MS > 0
+#ifdef USE_CHUNK_FADE
     if (v_ChunkFade < 1.0) {
         float threshold = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
         if (v_ChunkFade <= threshold) discard;
