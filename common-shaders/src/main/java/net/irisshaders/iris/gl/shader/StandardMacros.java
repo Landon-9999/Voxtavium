@@ -43,6 +43,8 @@ public class StandardMacros {
 		define(standardDefines, getVendor());
 		define(standardDefines, getRenderer());
 		define(standardDefines, "IS_IRIS");
+		define(standardDefines, "IRIS_VERSION", "10700");
+		define(standardDefines, "VOXTAVIUM_FEATURE_SPLIT_CAMERA_POSITION");
 		define(standardDefines, "IRIS_FEATURE_CUSTOM_TEXTURE_NAME");
         define(standardDefines, "IRIS_HAS_TRANSLUCENCY_SORTING");
 		if (CeleritasShaderVersionService.INSTANCE.supportsBlockTags()) {
