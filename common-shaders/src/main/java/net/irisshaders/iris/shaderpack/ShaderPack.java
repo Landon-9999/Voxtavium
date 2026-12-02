@@ -182,7 +182,11 @@ public class ShaderPack {
 			.map(source -> new ShaderProperties(source, shaderPackOptions, finalEnvironmentDefines))
 			.orElseGet(ShaderProperties::empty);
 
-		activeFeatures = resolveFeatures(shaderProperties, supportedFeatures, CeleritasShaderVersionService.INSTANCE::handleUnsupportedFeatureFlags);
+		ProfileSet profiles = ProfileSet.fromTree(shaderProperties.getProfiles(), this.shaderPackOptions.getOptionSet());
+		this.profile = profiles.scan(this.shaderPackOptions.getOptionSet(), this.shaderPackOptions.getOptionValues());
+
+		activeFeatures = resolveFeatures(shaderProperties, supportedFeatures, getCurrentProfileName(),
+			CeleritasShaderVersionService.INSTANCE::handleUnsupportedFeatureFlags);
 		List<StringPair> newEnvDefines = new ArrayList<>(environmentDefines);
 
 		if (shaderProperties.supportsColorCorrection().orElse(false)) {
@@ -198,9 +202,6 @@ public class ShaderPack {
 		}
 
 		environmentDefines = ImmutableList.copyOf(newEnvDefines);
-
-		ProfileSet profiles = ProfileSet.fromTree(shaderProperties.getProfiles(), this.shaderPackOptions.getOptionSet());
-		this.profile = profiles.scan(this.shaderPackOptions.getOptionSet(), this.shaderPackOptions.getOptionValues());
 
 		// Get programs that should be disabled from the detected profile
 		List<String> disabledPrograms = new ArrayList<>();
@@ -310,7 +311,7 @@ public class ShaderPack {
 		});
 	}
 
-	static Set<FeatureFlags> resolveFeatures(ShaderProperties properties, Set<FeatureFlags> supported,
+	static Set<FeatureFlags> resolveFeatures(ShaderProperties properties, Set<FeatureFlags> supported, String profile,
 											BiConsumer<List<FeatureFlags>, List<String>> reportMissing) throws IOException {
 		List<String> required = properties.getRequiredFeatureFlags();
 		List<String> missing = required.stream().filter(name -> !supported.contains(FeatureFlags.getValue(name))).toList();
@@ -328,8 +329,19 @@ public class ShaderPack {
 		if (!properties.getIrisCustomImages().isEmpty() && !declared.contains(FeatureFlags.CUSTOM_IMAGES)) {
 			throw new IllegalStateException("Custom images require iris.features.required or iris.features.optional to declare CUSTOM_IMAGES");
 		}
+		if (!properties.getBufferObjects().isEmpty() && !supported.contains(FeatureFlags.SSBO)) {
+			var message = new StringBuilder("SSBO is unavailable, but shader profile ").append(profile)
+				.append(" still requests storage after preprocessing:");
+			properties.getBufferObjects().forEach((index, buffer) -> {
+				message.append(" bufferObject.").append(index).append('=').append(buffer.size());
+				if (buffer.relative()) {
+					message.append(" true ").append(buffer.scaleX()).append(' ').append(buffer.scaleY());
+				}
+			});
+			reportMissing.accept(List.of(FeatureFlags.SSBO), List.of("SSBO"));
+			throw new IOException(message.toString());
+		}
 		declared.retainAll(supported);
-		if (!declared.contains(FeatureFlags.SSBO)) properties.getBufferObjects().clear();
 		if (!declared.contains(FeatureFlags.CUSTOM_IMAGES)) properties.getIrisCustomImages().clear();
 		return declared;
 	}
