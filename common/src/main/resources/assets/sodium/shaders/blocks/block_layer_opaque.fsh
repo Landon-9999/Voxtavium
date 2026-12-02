@@ -7,8 +7,8 @@ in vec4 v_RdhFactor;
 in vec2 v_QuadCoord;
 in vec2 v_TexCoord;
 
-#if defined(USE_FOG) && defined(CHUNK_FADE_IN_DURATION_MS) && CHUNK_FADE_IN_DURATION_MS > 0
-in float v_ChunkAgeMs;
+#if CHUNK_FADE_IN_DURATION_MS > 0
+flat in float v_ChunkFade;
 #endif
 
 in float v_MaterialMipBias;
@@ -56,6 +56,13 @@ void main() {
 #ifdef USE_FRAGMENT_DISCARD
     if (diffuseColor.a < v_MaterialAlphaCutoff) {
         discard;
+    }
+#endif
+
+#if CHUNK_FADE_IN_DURATION_MS > 0
+    if (v_ChunkFade < 1.0) {
+        float threshold = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+        if (v_ChunkFade <= threshold) discard;
     }
 #endif
 

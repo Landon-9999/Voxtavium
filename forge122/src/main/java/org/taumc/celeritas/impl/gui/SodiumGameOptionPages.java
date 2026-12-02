@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.util.text.ITextComponent;
+import net.minecraftforge.fml.common.Loader;
 import org.embeddedt.embeddium.impl.gl.arena.staging.MappedStagingBuffer;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
 import org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkBuilder;
@@ -307,6 +308,18 @@ public class SodiumGameOptionPages {
                                         : ComponentUtil.translatable("options.chunks", value)))
                         .setBinding((opts, value) -> opts.quality.terrainFogDistance = value,
                                 opts -> opts.quality.terrainFogDistance)
+                        .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setId(StandardOptions.Option.CHUNK_FADE_IN_DURATION)
+                        .setName(ComponentUtil.translatable("celeritas.options.chunk_fade_in_duration.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.chunk_fade_in_duration.tooltip"))
+                        .setControl(option -> new SliderControl(option, 0, 2000, 100,
+                                value -> value == 0 ? ComponentUtil.translatable("options.off")
+                                        : ComponentUtil.translatable("celeritas.options.chunk_fade_in_duration.value", value)))
+                        .setBinding((opts, value) -> opts.quality.chunkFadeInDuration = value, opts -> opts.quality.chunkFadeInDuration)
+                        .setImpact(OptionImpact.LOW)
+                        .setEnabled(!Loader.isModLoaded("distanthorizons"))
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
                 .build());
 

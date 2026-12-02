@@ -80,7 +80,8 @@ public class TransformPatcherBridge {
             "vaPosition", "gl_Vertex.xyz", "vaNormal", "gl_Normal", "vaColor", "gl_Color",
             "vaUV0", "gl_MultiTexCoord0.xy", "vaUV2", "ivec2(gl_MultiTexCoord1.xy)",
             "modelViewMatrix", "gl_ModelViewMatrix", "projectionMatrix", "gl_ProjectionMatrix",
-            "normalMatrix", "gl_NormalMatrix", "textureMatrix", "gl_TextureMatrix[0]");
+            "normalMatrix", "gl_NormalMatrix", "textureMatrix", "gl_TextureMatrix[0]",
+            "mc_chunkFade", "(-1.0)");
 
     private static String compatibilityProfile(String source) {
         Matcher version = GLSL_VERSION.matcher(source);
@@ -309,8 +310,9 @@ public class TransformPatcherBridge {
     public static Map<ShaderType, String> patchSodium(String name, Map<ShaderType, String> sources,
                                                       AlphaTest alpha, ShaderAttributeInputs inputs,
                                                       Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap, TerrainRenderPass pass) {
-        return transform(name, sources,
-                new SodiumParameters(Patch.SODIUM, textureMap, alpha, inputs, pass.vertexType()));
+        var parameters = new SodiumParameters(Patch.SODIUM, textureMap, alpha, inputs, pass.vertexType());
+        parameters.chunkFadeDurationMs = Integer.parseInt(pass.extraDefines().getOrDefault("CHUNK_FADE_IN_DURATION_MS", "0"));
+        return transform(name, sources, parameters);
     }
 
     public static Map<ShaderType, String> patchComposite(

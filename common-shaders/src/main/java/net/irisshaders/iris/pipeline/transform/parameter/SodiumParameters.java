@@ -8,7 +8,6 @@ import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.helpers.Tri;
 import net.irisshaders.iris.pipeline.transform.Patch;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
-import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 
 @EqualsAndHashCode(callSuper = true)
@@ -16,6 +15,7 @@ public class SodiumParameters extends Parameters {
 	public final ShaderAttributeInputs inputs;
 	public final AlphaTest alpha;
     public final ChunkVertexType vertexType;
+    public int chunkFadeDurationMs;
 
 	public SodiumParameters(Patch patch,
                             Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap,

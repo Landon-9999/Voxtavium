@@ -5,6 +5,7 @@ import java.util.List;
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static com.mitchej123.glsm.RenderSystemService.RENDER_SYSTEM;
 
+import lombok.Getter;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
@@ -26,6 +27,7 @@ import org.embeddedt.embeddium.impl.gl.buffer.GlMutableBuffer;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderBindingContext;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformBlock;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloat3v;
+import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloatArray;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix3f;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix4f;
 import org.embeddedt.embeddium.impl.gl.tessellation.GlPrimitiveType;
@@ -40,6 +42,7 @@ import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL32C;
 
 public class IrisChunkShaderInterface implements ChunkShaderInterface {
+    @Getter private final GlUniformFloatArray uniformChunkAges;
     private final GlFramebuffer framebuffer;
 	@Nullable
 	private final GlUniformMatrix4f uniformModelViewMatrix;
@@ -69,6 +72,7 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
 
 	public IrisChunkShaderInterface(int handle, ShaderBindingContext contextExt, SodiumTerrainPipeline pipeline, IrisTerrainPass pass,
 									boolean isTess, BlendModeOverride blendModeOverride, List<BufferBlendOverride> bufferOverrides, float alpha, CustomUniforms customUniforms) {
+		this.uniformChunkAges = contextExt.bindUniformIfPresent("celeritas_ChunkAges", GlUniformFloatArray::new);
 		this.uniformModelViewMatrix = contextExt.bindUniformIfPresent("iris_ModelViewMatrix", GlUniformMatrix4f::new);
 		this.uniformModelViewMatrixInverse = contextExt.bindUniformIfPresent("iris_ModelViewMatrixInverse", GlUniformMatrix4f::new);
 		this.uniformProjectionMatrix = contextExt.bindUniformIfPresent("iris_ProjectionMatrix", GlUniformMatrix4f::new);

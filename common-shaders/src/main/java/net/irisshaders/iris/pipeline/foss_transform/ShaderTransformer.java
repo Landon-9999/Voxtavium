@@ -300,6 +300,19 @@ public class ShaderTransformer {
             var translationUnit = parsedShader.full();
 
             var transformer = new ShaderSourceTransformer(translationUnit);
+            if (type == ShaderType.VERTEX && input.contains("mc_chunkFade")) {
+                transformer.removeVariable("mc_chunkFade");
+                String fade = "(-1.0)";
+                if (parameters instanceof SodiumParameters terrain) {
+                    if (terrain.chunkFadeDurationMs > 0) {
+                        transformer.injectVariable("uniform float celeritas_ChunkAges[REGION_SIZE];");
+                        fade = "clamp(celeritas_ChunkAges[_draw_id] / " + terrain.chunkFadeDurationMs + ".0, 0.0, 1.0)";
+                    } else {
+                        fade = "1.0";
+                    }
+                }
+                transformer.replaceExpression("mc_chunkFade", fade);
+            }
             if (Objects.requireNonNull(parameters.patch) == Patch.COMPUTE) {
                 // Always core profile
                 if (Integer.parseInt(versionString) < 330) {

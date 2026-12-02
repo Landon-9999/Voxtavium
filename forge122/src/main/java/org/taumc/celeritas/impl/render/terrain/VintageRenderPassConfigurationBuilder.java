@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.util.BlockRenderLayer;
+import net.minecraftforge.fml.common.Loader;
 import org.embeddedt.embeddium.impl.render.chunk.RenderPassConfiguration;
 import org.embeddedt.embeddium.impl.render.chunk.compile.sorting.QuadPrimitiveType;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
@@ -37,8 +38,9 @@ public class VintageRenderPassConfigurationBuilder {
     private static TerrainRenderPass.TerrainRenderPassBuilder builderForRenderType(BlockRenderLayer chunkRenderType, ChunkVertexType vertexType) {
         var extraDefines = new HashMap<String, String>();
 
-        if (CeleritasVintage.options().quality.chunkFadeInDuration > 0) {
-            extraDefines.put("CHUNK_FADE_IN_DURATION_MS", String.valueOf(CeleritasVintage.options().quality.chunkFadeInDuration));
+        int fadeDuration = CeleritasVintage.options().quality.chunkFadeInDuration;
+        if (fadeDuration > 0 && !Loader.isModLoaded("distanthorizons")) {
+            extraDefines.put("CHUNK_FADE_IN_DURATION_MS", String.valueOf(fadeDuration));
         }
 
         return TerrainRenderPass.builder().extraDefines(extraDefines).pipelineState(MIPMAP_CONTROLLED_STATE).vertexType(vertexType).primitiveType(QuadPrimitiveType.TRIANGULATED);

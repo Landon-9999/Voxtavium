@@ -57,6 +57,7 @@ public final class StandardOptions {
         public static final ResourceLocation CLOUD_HEIGHT = ResourceLocationUtil.make("celeritas", "cloud_height");
         public static final ResourceLocation TERRAIN_FOG = ResourceLocationUtil.make("celeritas", "terrain_fog");
         public static final ResourceLocation TERRAIN_FOG_DISTANCE = ResourceLocationUtil.make("celeritas", "terrain_fog_distance");
+        public static final ResourceLocation CHUNK_FADE_IN_DURATION = ResourceLocationUtil.make("celeritas", "chunk_fade_in_duration");
         public static final ResourceLocation FAST_CLOUD_CACHE = ResourceLocationUtil.make("celeritas", "fast_cloud_cache");
         public static final ResourceLocation PROVIDER_SHADER_DIMENSIONS = ResourceLocationUtil.make("celeritas", "provider_shader_dimensions");
         public static final ResourceLocation SHADOW_FALLBACK_FRAMEBUFFER = ResourceLocationUtil.make("celeritas", "shadow_fallback_framebuffer");
