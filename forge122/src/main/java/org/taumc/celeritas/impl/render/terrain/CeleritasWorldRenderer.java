@@ -137,7 +137,8 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         boolean reuseDispatcherLightmap = CeleritasVintage.options().advanced.useBlockEntityOptimizations
                 && !CeleritasShadersApi.getInstance().isShaderPackInUse();
 
-        for (TileEntity tileEntity : list) {
+        for (int index = 0, count = list.size(); index < count; index++) {
+            TileEntity tileEntity = list.get(index);
             if (TileEntityRenderToggle.isDisabled(tileEntity))
                 continue;
             if(!tileEntity.shouldRenderInPass(pass))
