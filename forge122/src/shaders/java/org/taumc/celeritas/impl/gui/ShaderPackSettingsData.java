@@ -97,10 +97,7 @@ record ShaderPackSettingsData(ShaderPackOptions options, OptionMenuContainer men
         List<StringPair> defines = new ArrayList<>(environmentDefines);
         for (FeatureFlags flag : FeatureFlags.values()) {
             if (!flag.isUsable()) continue;
-            defines.add(new StringPair("IRIS_FEATURE_" + flag.name(), ""));
-            if (flag == FeatureFlags.TESSELLATION_SHADERS) {
-                defines.add(new StringPair("IRIS_FEATURE_TESSELATION_SHADERS", ""));
-            }
+            flag.addDefines(defines);
         }
         String propertySource = readText(root.resolve("shaders.properties"));
         ShaderProperties properties = propertySource == null ? ShaderProperties.empty()

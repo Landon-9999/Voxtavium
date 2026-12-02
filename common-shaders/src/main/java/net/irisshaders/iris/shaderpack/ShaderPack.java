@@ -172,10 +172,7 @@ public class ShaderPack {
 		for (FeatureFlags flag : FeatureFlags.values()) {
 			if (flag.isUsable()) {
 				supportedFeatures.add(flag);
-				if (flag == FeatureFlags.TESSELLATION_SHADERS) {
-					finalEnvironmentDefines.add(new StringPair("IRIS_FEATURE_TESSELATION_SHADERS", ""));
-				}
-				finalEnvironmentDefines.add(new StringPair("IRIS_FEATURE_" + flag.name(), ""));
+				flag.addDefines(finalEnvironmentDefines);
 			}
 		}
 		this.shaderProperties = loadProperties(root, "shaders.properties")
@@ -195,11 +192,8 @@ public class ShaderPack {
 			}
 		}
 
-		for (String name : shaderProperties.getOptionalFeatureFlags()) {
-			if (activeFeatures.contains(FeatureFlags.getValue(name))) {
-				newEnvDefines.add(new StringPair("IRIS_FEATURE_" + name, ""));
-			}
-		}
+		shaderProperties.getOptionalFeatureFlags().stream().map(FeatureFlags::getValue).distinct()
+			.filter(activeFeatures::contains).forEach(flag -> flag.addDefines(newEnvDefines));
 
 		environmentDefines = ImmutableList.copyOf(newEnvDefines);
 

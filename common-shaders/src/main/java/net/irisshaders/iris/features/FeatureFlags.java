@@ -1,6 +1,7 @@
 package net.irisshaders.iris.features;
 
 import net.irisshaders.iris.gl.IrisRenderSystem;
+import net.irisshaders.iris.helpers.StringPair;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -23,6 +24,8 @@ public enum FeatureFlags {
 	CAN_DISABLE_WEATHER(() -> true, () -> true),
 	SSBO(() -> true, IrisRenderSystem::supportsSSBO),
 	UNKNOWN(() -> false, () -> false);
+
+	private static final String LEGACY_TESSELLATION = "TESSELATION_SHADERS";
 
 	private final BooleanSupplier irisRequirement;
 	private final BooleanSupplier hardwareRequirement;
@@ -58,7 +61,7 @@ public enum FeatureFlags {
 	}
 
 	public static FeatureFlags getValue(String value) {
-		if (value.equalsIgnoreCase("TESSELATION_SHADERS")) {
+		if (LEGACY_TESSELLATION.equalsIgnoreCase(value)) {
 			return TESSELLATION_SHADERS;
 		}
 
@@ -66,6 +69,13 @@ public enum FeatureFlags {
 			return FeatureFlags.valueOf(value.toUpperCase(Locale.US));
 		} catch (IllegalArgumentException e) {
 			return FeatureFlags.UNKNOWN;
+		}
+	}
+
+	public void addDefines(List<StringPair> defines) {
+		defines.add(new StringPair("IRIS_FEATURE_" + name(), ""));
+		if (this == TESSELLATION_SHADERS) {
+			defines.add(new StringPair("IRIS_FEATURE_" + LEGACY_TESSELLATION, ""));
 		}
 	}
 
