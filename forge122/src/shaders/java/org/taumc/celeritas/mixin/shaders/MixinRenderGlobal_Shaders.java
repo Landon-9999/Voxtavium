@@ -98,8 +98,8 @@ public class MixinRenderGlobal_Shaders {
             pipeline.setVintageSkyPhase(WorldRenderingPhase.SKY);
         }
 
-        if (renderSky && smooth) {
-            this.celeritas$renderSmoothSky(partialTicks, pass, shaderSky);
+        if (renderSky && (smooth || (shaderSky && pipeline.hasDedicatedSkyProgram()))) {
+            this.celeritas$renderSkyBackdrop(partialTicks, pass, shaderSky);
         }
     }
 
@@ -467,7 +467,7 @@ public class MixinRenderGlobal_Shaders {
     }
 
     @Unique
-    private void celeritas$renderSmoothSky(float partialTicks, int pass, boolean shaderSky) {
+    private void celeritas$renderSkyBackdrop(float partialTicks, int pass, boolean shaderSky) {
         Minecraft minecraft = Minecraft.getMinecraft();
         Vec3d skyColor = minecraft.world.getSkyColor(minecraft.getRenderViewEntity(), partialTicks);
         float red = (float) skyColor.x;

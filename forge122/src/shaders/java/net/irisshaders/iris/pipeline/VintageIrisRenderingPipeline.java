@@ -116,6 +116,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         }
     }
 
+    private final boolean hasDedicatedSkyProgram;
     @Nullable
     private VintageStageProgram vintageSkyBasicProgram;
     @Nullable
@@ -319,6 +320,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.currentNormalTexture = defaultPbrTextures.normalTexture().getId();
         this.currentSpecularTexture = defaultPbrTextures.specularTexture().getId();
         this.vintageSkyBasicProgram = this.celeritas$createVintageStageProgram(ProgramId.SkyBasic, FogMode.PER_VERTEX, false, false);
+        this.hasDedicatedSkyProgram = this.vintageSkyBasicProgram != null && programSet.getGbuffersSkyBasic().isPresent();
         this.vintageSkyTexturedProgram = this.celeritas$createVintageStageProgram(ProgramId.SkyTextured, FogMode.OFF, true, false);
         this.vintageCloudProgram = this.celeritas$createVintageStageProgram(ProgramId.Clouds, FogMode.PER_VERTEX, true, false);
         this.vintageWeatherProgram = this.celeritas$createVintageStageProgram(ProgramId.Weather, FogMode.PER_VERTEX, true, true);
@@ -1202,6 +1204,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
     public boolean shouldRenderSky() {
         return this.packDirectives.shouldRenderSky();
+    }
+
+    public boolean hasDedicatedSkyProgram() {
+        return this.hasDedicatedSkyProgram;
     }
 
     public boolean shouldRenderStars() {
