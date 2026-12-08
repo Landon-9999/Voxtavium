@@ -7,8 +7,10 @@ import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.client.CloudRenderer;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.cloud.CloudTwilight;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -38,6 +40,12 @@ public class MixinForgeCloudRenderer {
             target = "Lnet/minecraft/world/WorldProvider;getCloudHeight()F", remap = true), remap = false)
     private float celeritas$adjustCloudHeight(float height) {
         return CeleritasVintage.options().quality.getCloudHeight(height);
+    }
+
+    @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/WorldClient;getCloudColour(F)Lnet/minecraft/util/math/Vec3d;", remap = true), remap = false)
+    private Vec3d celeritas$tintTwilightClouds(Vec3d base, int cloudTicks, float partialTicks) {
+        return CloudTwilight.ambient(base, partialTicks);
     }
 
     @Redirect(method = "render", at = @At(value = "INVOKE",

@@ -62,18 +62,7 @@ public final class CloudGeometryRenderer {
         Minecraft minecraft = Minecraft.getMinecraft();
         beginCloudRendering(minecraft);
 
-        Vec3d cloudColor = minecraft.world.getCloudColour(partialTicks);
-        float red = (float) cloudColor.x;
-        float green = (float) cloudColor.y;
-        float blue = (float) cloudColor.z;
-        if (pass != 2) {
-            float transformedRed = (red * 30.0F + green * 59.0F + blue * 11.0F) / 100.0F;
-            float transformedGreen = (red * 30.0F + green * 70.0F) / 100.0F;
-            float transformedBlue = (red * 30.0F + blue * 70.0F) / 100.0F;
-            red = transformedRed;
-            green = transformedGreen;
-            blue = transformedBlue;
-        }
+        Vec3d tint = colorForPass(CloudTwilight.ambient(minecraft.world.getCloudColour(partialTicks), partialTicks), pass);
 
         double cloudX = cameraX + (cloudTickCounter + partialTicks) * CLOUD_SPEED;
         double cloudZ = cameraZ;
@@ -82,7 +71,7 @@ public final class CloudGeometryRenderer {
         float cloudY = CeleritasVintage.options().quality.getCloudHeight(minecraft.world.provider.getCloudHeight())
                 - (float) cameraY + 0.33F;
 
-        GlStateManager.color(red, green, blue, 0.8F);
+        GlStateManager.color((float) tint.x, (float) tint.y, (float) tint.z, 0.8F);
         GlStateManager.matrixMode(GL11.GL_TEXTURE);
         GlStateManager.pushMatrix();
         GlStateManager.translate((float) (cloudX * FAST_TEXTURE_SCALE),
@@ -103,18 +92,11 @@ public final class CloudGeometryRenderer {
         Minecraft minecraft = Minecraft.getMinecraft();
         beginCloudRendering(minecraft);
 
-        Vec3d cloudColor = minecraft.world.getCloudColour(partialTicks);
-        float red = (float) cloudColor.x;
-        float green = (float) cloudColor.y;
-        float blue = (float) cloudColor.z;
-        if (pass != 2) {
-            float transformedRed = (red * 30.0F + green * 59.0F + blue * 11.0F) / 100.0F;
-            float transformedGreen = (red * 30.0F + green * 70.0F) / 100.0F;
-            float transformedBlue = (red * 30.0F + blue * 70.0F) / 100.0F;
-            red = transformedRed;
-            green = transformedGreen;
-            blue = transformedBlue;
-        }
+        Vec3d base = minecraft.world.getCloudColour(partialTicks);
+        Vec3d underside = CloudTwilight.underside(base, partialTicks);
+        Vec3d tint = colorForPass(CloudTwilight.ambient(base, underside), pass);
+        Vec3d bottom = underside == base ? tint : colorForPass(underside, pass);
+        float red = (float) tint.x, green = (float) tint.y, blue = (float) tint.z;
 
         double cloudX = (cameraX + (cloudTickCounter + partialTicks) * CLOUD_SPEED) / 12.0D;
         double cloudZ = cameraZ / 12.0D + 0.33D;
@@ -140,7 +122,7 @@ public final class CloudGeometryRenderer {
         for (int cloudPass = 0; cloudPass < 2; cloudPass++) {
             applyFancyColorMask(cloudPass, pass);
             if (cloudY > -5.0F) {
-                GlStateManager.color(red * 0.7F, green * 0.7F, blue * 0.7F, 0.8F);
+                GlStateManager.color((float) bottom.x * 0.7F, (float) bottom.y * 0.7F, (float) bottom.z * 0.7F, 0.8F);
                 drawFancyClouds(displayLists, FANCY_BOTTOM_LIST);
             }
             if (cloudY <= 5.0F) {
@@ -184,15 +166,11 @@ public final class CloudGeometryRenderer {
             rebuildFastShaderClouds(anchorX, anchorZ);
         }
 
-        Vec3d tint = minecraft.world.getCloudColour(partialTicks);
-        float red = (float) tint.x;
-        float green = (float) tint.y;
-        float blue = (float) tint.z;
-        if (pass != 2) {
-            red = (float) ((tint.x * 30 + tint.y * 59 + tint.z * 11) / 100);
-            green = (float) ((tint.x * 30 + tint.y * 70) / 100);
-            blue = (float) ((tint.x * 30 + tint.z * 70) / 100);
-        }
+        Vec3d base = minecraft.world.getCloudColour(partialTicks);
+        Vec3d underside = shaderLighting ? base : CloudTwilight.underside(base, partialTicks);
+        Vec3d tint = colorForPass(CloudTwilight.ambient(base, underside), pass);
+        Vec3d bottom = underside == base ? tint : colorForPass(underside, pass);
+        float red = (float) tint.x, green = (float) tint.y, blue = (float) tint.z;
         float height = CeleritasVintage.options().quality.getCloudHeight(minecraft.world.provider.getCloudHeight())
                 - (float) cameraY + 0.33F;
         float previousBlockLight = OpenGlHelper.lastBrightnessX;
@@ -211,7 +189,7 @@ public final class CloudGeometryRenderer {
             } else {
                 for (int layer = 0; layer < 2; layer++) {
                     applyFancyColorMask(layer, pass);
-                    if (height > -4.0F) drawCloudMeshFace(CloudMesh.BOTTOM, red, green, blue, 0.7F);
+                    if (height > -4.0F) drawCloudMeshFace(CloudMesh.BOTTOM, (float) bottom.x, (float) bottom.y, (float) bottom.z, 0.7F);
                     if (height <= 0.0F) drawCloudMeshFace(CloudMesh.TOP, red, green, blue, 1.0F);
                     drawCloudMeshFace(CloudMesh.X, red, green, blue, 0.9F);
                     drawCloudMeshFace(CloudMesh.Z, red, green, blue, 0.8F);
@@ -332,6 +310,12 @@ public final class CloudGeometryRenderer {
         if (vbo == null) vbo = new VertexBuffer(DefaultVertexFormats.POSITION_TEX_NORMAL);
         vbo.bufferData(buffer.getByteBuffer());
         return vbo;
+    }
+
+    private static Vec3d colorForPass(Vec3d color, int pass) {
+        if (pass == 2) return color;
+        return new Vec3d((color.x * 30 + color.y * 59 + color.z * 11) / 100,
+                (color.x * 30 + color.y * 70) / 100, (color.x * 30 + color.z * 70) / 100);
     }
 
     private static void drawCloudMeshFace(int face, float red, float green, float blue, float shade) {

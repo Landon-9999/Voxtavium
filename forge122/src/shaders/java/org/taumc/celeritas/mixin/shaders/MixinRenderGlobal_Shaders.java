@@ -33,6 +33,7 @@ import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.cloud.CloudGeometryRenderer;
+import org.taumc.celeritas.impl.render.cloud.CloudTwilight;
 import org.taumc.celeritas.impl.render.sky.SmoothSkyRenderer;
 import org.taumc.celeritas.impl.render.sky.ShaderCloudRendering;
 import org.taumc.celeritas.impl.render.sky.custom.CustomSkyRenderer;
@@ -375,6 +376,12 @@ public class MixinRenderGlobal_Shaders {
             target = "Lnet/minecraft/world/WorldProvider;getCloudHeight()F"), require = 2)
     private float celeritas$adjustCloudHeight(float height) {
         return CeleritasVintage.options().quality.getCloudHeight(height);
+    }
+
+    @ModifyExpressionValue(method = {"renderClouds", "renderCloudsFancy"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/WorldClient;getCloudColour(F)Lnet/minecraft/util/math/Vec3d;"), require = 2)
+    private Vec3d celeritas$tintTwilightClouds(Vec3d base, float partialTicks) {
+        return CloudTwilight.ambient(base, partialTicks);
     }
 
     @Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
