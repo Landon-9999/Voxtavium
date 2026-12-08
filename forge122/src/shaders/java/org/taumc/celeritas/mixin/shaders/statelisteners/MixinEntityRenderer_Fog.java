@@ -34,10 +34,6 @@ public class MixinEntityRenderer_Fog {
     @Shadow
     public float fogColorRed, fogColorGreen, fogColorBlue;
 
-    @Shadow
-    private void setupFog(int startCoords, float partialTicks) {
-    }
-
     @ModifyConstant(method = "renderWorldPass", constant = @Constant(doubleValue = 128.0D), require = 2)
     private double celeritas$adjustCloudRenderOrderHeight(double height) {
         if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
@@ -108,15 +104,6 @@ public class MixinEntityRenderer_Fog {
             GlStateManager.disableFog();
         } else {
             GlStateManager.enableFog();
-        }
-    }
-
-    @Redirect(method = "renderCloudsCheck", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/EntityRenderer;setupFog(IF)V"))
-    private void celeritas$reusePreparedCloudFog(EntityRenderer renderer, int startCoords, float partialTicks) {
-        if (!this.celeritas$useCloudRenderCache()
-                || !GlStateManager.fogState.fog.currentState) {
-            this.setupFog(startCoords, partialTicks);
         }
     }
 

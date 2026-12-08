@@ -4,6 +4,8 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraftforge.client.CloudRenderer;
 import org.taumc.celeritas.CeleritasVintage;
@@ -23,8 +25,11 @@ public class MixinForgeCloudRenderer {
     private int celeritas$lastCloudColor;
 
     @Inject(method = "render(IF)Z", at = @At("HEAD"), cancellable = true)
-    private void celeritas$useVanillaCloudVerticesWithShaders(CallbackInfoReturnable<Boolean> cir) {
-        if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
+    private void celeritas$useRenderGlobalClouds(CallbackInfoReturnable<Boolean> cir) {
+        var pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
+        if (pipeline instanceof VintageIrisRenderingPipeline
+                || (pipeline instanceof VintageVanillaRenderingPipeline && CeleritasVintage.options().quality.useFastCloudCache
+                    && OpenGlHelper.useVbo() && Minecraft.getMinecraft().gameSettings.shouldRenderClouds() == 2)) {
             cir.setReturnValue(false);
         }
     }

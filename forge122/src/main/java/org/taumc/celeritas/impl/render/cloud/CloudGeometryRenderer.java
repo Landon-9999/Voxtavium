@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.vertex.VertexFormat;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraftforge.common.ForgeModContainer;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
 
@@ -42,14 +43,16 @@ public final class CloudGeometryRenderer {
     private static int fancyCloudDisplayLists = -1;
     private static VertexBuffer fastCloudVbo;
     private static VertexBuffer[] fancyCloudVbos;
-    private static final VertexBuffer[] shaderFancyVbos = new VertexBuffer[CloudMesh.FACE_COUNT];
+    private static final VertexBuffer[] meshFaceVbos = new VertexBuffer[CloudMesh.FACE_COUNT];
     private static VertexBuffer shaderFastVbo;
-    private static CloudMesh shaderCloudMesh;
-    private static boolean triedShaderCloudTexture;
+    private static CloudMesh cloudMesh;
+    private static boolean triedCloudTexture;
     private static int shaderFastX = Integer.MIN_VALUE;
     private static int shaderFastZ = Integer.MIN_VALUE;
-    private static int shaderFancyX = Integer.MIN_VALUE;
-    private static int shaderFancyZ = Integer.MIN_VALUE;
+    private static int meshFancyX = Integer.MIN_VALUE;
+    private static int meshFancyZ = Integer.MIN_VALUE;
+    private static int meshRadius;
+    private static boolean meshFacesMerged;
 
     private CloudGeometryRenderer() {
     }
@@ -157,7 +160,7 @@ public final class CloudGeometryRenderer {
         endCloudRendering();
     }
 
-    public static boolean renderShaderClouds(boolean fancy, float partialTicks, int pass,
+    public static boolean renderCloudMesh(boolean fancy, boolean shaderLighting, float partialTicks, int pass,
             double cameraX, double cameraY, double cameraZ, int cloudTickCounter) {
         if (!OpenGlHelper.useVbo()) return false;
 
@@ -168,11 +171,15 @@ public final class CloudGeometryRenderer {
             cloudX /= 12.0;
             cloudZ = cloudZ / 12.0 + 0.33;
         }
-        int anchorX = shaderCloudAnchor(cloudX, fancy);
-        int anchorZ = shaderCloudAnchor(cloudZ, fancy);
+        int anchorX = cloudAnchor(cloudX, fancy);
+        int anchorZ = cloudAnchor(cloudZ, fancy);
         if (fancy) {
-            if (!loadShaderCloudTexture(minecraft)) return false;
-            if (anchorX != shaderFancyX || anchorZ != shaderFancyZ) rebuildFancyShaderClouds(anchorX, anchorZ);
+            if (!loadCloudTexture(minecraft)) return false;
+            int radius = !shaderLighting && ForgeModContainer.forgeCloudsEnabled
+                    ? Math.ceilDiv(minecraft.gameSettings.renderDistanceChunks * 32, 12) : CloudMesh.DEFAULT_RADIUS;
+            if (anchorX != meshFancyX || anchorZ != meshFancyZ || radius != meshRadius || meshFacesMerged != shaderLighting) {
+                rebuildFancyCloudMesh(anchorX, anchorZ, radius, shaderLighting);
+            }
         } else if (anchorX != shaderFastX || anchorZ != shaderFastZ) {
             rebuildFastShaderClouds(anchorX, anchorZ);
         }
@@ -197,43 +204,45 @@ public final class CloudGeometryRenderer {
         try {
             float scale = fancy ? 12.0F : 1.0F;
             GlStateManager.translate((float) (anchorX - cloudX) * scale, height, (float) (anchorZ - cloudZ) * scale);
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 0.0F, 240.0F);
+            if (shaderLighting) OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 0.0F, 240.0F);
             if (!fancy) {
                 GlStateManager.color(red, green, blue, CloudMesh.OPACITY);
                 drawCloudVbo(shaderFastVbo, DefaultVertexFormats.POSITION_TEX_NORMAL, true);
             } else {
                 for (int layer = 0; layer < 2; layer++) {
                     applyFancyColorMask(layer, pass);
-                    if (height > -4.0F) drawShaderCloudFace(CloudMesh.BOTTOM, red, green, blue, 0.7F);
-                    if (height <= 0.0F) drawShaderCloudFace(CloudMesh.TOP, red, green, blue, 1.0F);
-                    drawShaderCloudFace(CloudMesh.X, red, green, blue, 0.9F);
-                    drawShaderCloudFace(CloudMesh.Z, red, green, blue, 0.8F);
+                    if (height > -4.0F) drawCloudMeshFace(CloudMesh.BOTTOM, red, green, blue, 0.7F);
+                    if (height <= 0.0F) drawCloudMeshFace(CloudMesh.TOP, red, green, blue, 1.0F);
+                    drawCloudMeshFace(CloudMesh.X, red, green, blue, 0.9F);
+                    drawCloudMeshFace(CloudMesh.Z, red, green, blue, 0.8F);
                 }
             }
         } finally {
             if (fancy) applyFancyColorMask(1, pass);
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, previousBlockLight, previousSkyLight);
+            if (shaderLighting) {
+                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, previousBlockLight, previousSkyLight);
+            }
             GlStateManager.popMatrix();
             endCloudRendering();
         }
         return true;
     }
 
-    private static boolean loadShaderCloudTexture(Minecraft minecraft) {
-        if (!triedShaderCloudTexture) {
-            triedShaderCloudTexture = true;
+    private static boolean loadCloudTexture(Minecraft minecraft) {
+        if (!triedCloudTexture) {
+            triedCloudTexture = true;
             try (IResource resource = minecraft.getResourceManager().getResource(CLOUD_TEXTURE)) {
                 var image = ImageIO.read(resource.getInputStream());
                 if (image == null) throw new IOException("Unsupported cloud texture image");
-                shaderCloudMesh = new CloudMesh(image);
+                cloudMesh = new CloudMesh(image);
             } catch (IOException e) {
-                IRIS_LOGGER.warn("Could not read the cloud texture for cached shader clouds", e);
+                IRIS_LOGGER.warn("Could not read the cloud texture for cached clouds", e);
             }
         }
-        return shaderCloudMesh != null;
+        return cloudMesh != null;
     }
 
-    private static int shaderCloudAnchor(double coordinate, boolean fancy) {
+    private static int cloudAnchor(double coordinate, boolean fancy) {
         int cell = MathHelper.floor(coordinate);
         return fancy ? CloudMesh.anchor(cell) : Math.floorDiv(cell, CLOUD_CELL_SIZE) * CLOUD_CELL_SIZE;
     }
@@ -245,31 +254,33 @@ public final class CloudGeometryRenderer {
         int max = CLOUD_RADIUS + CLOUD_CELL_SIZE;
         BufferBuilder buffer = Tessellator.getInstance().getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_NORMAL);
-        putShaderCloudVertex(buffer, min, 0, max, textureX + min, textureZ + max, 0, 1, 0, FAST_TEXTURE_SCALE);
-        putShaderCloudVertex(buffer, max, 0, max, textureX + max, textureZ + max, 0, 1, 0, FAST_TEXTURE_SCALE);
-        putShaderCloudVertex(buffer, max, 0, min, textureX + max, textureZ + min, 0, 1, 0, FAST_TEXTURE_SCALE);
-        putShaderCloudVertex(buffer, min, 0, min, textureX + min, textureZ + min, 0, 1, 0, FAST_TEXTURE_SCALE);
-        shaderFastVbo = uploadShaderCloudVbo(buffer, shaderFastVbo);
+        putCloudMeshVertex(buffer, min, 0, max, textureX + min, textureZ + max, 0, 1, 0, FAST_TEXTURE_SCALE);
+        putCloudMeshVertex(buffer, max, 0, max, textureX + max, textureZ + max, 0, 1, 0, FAST_TEXTURE_SCALE);
+        putCloudMeshVertex(buffer, max, 0, min, textureX + max, textureZ + min, 0, 1, 0, FAST_TEXTURE_SCALE);
+        putCloudMeshVertex(buffer, min, 0, min, textureX + min, textureZ + min, 0, 1, 0, FAST_TEXTURE_SCALE);
+        shaderFastVbo = uploadMeshVbo(buffer, shaderFastVbo);
         shaderFastX = x;
         shaderFastZ = z;
     }
 
-    private static void rebuildFancyShaderClouds(int x, int z) {
+    private static void rebuildFancyCloudMesh(int x, int z, int radius, boolean mergeFaces) {
         int textureX = CloudMesh.wrap(x);
         int textureZ = CloudMesh.wrap(z);
         BufferBuilder buffer = Tessellator.getInstance().getBuffer();
-        for (int i = 0; i < shaderFancyVbos.length; i++) {
+        for (int i = 0; i < meshFaceVbos.length; i++) {
             int face = i;
             buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_NORMAL);
-            shaderCloudMesh.emit(textureX, textureZ, face, (x0, z0, x1, z1, direction) ->
-                    putFancyShaderCloudFace(buffer, face, textureX, textureZ, x0, z0, x1, z1, direction));
-            shaderFancyVbos[i] = uploadShaderCloudVbo(buffer, shaderFancyVbos[i]);
+            cloudMesh.emit(textureX, textureZ, radius, face, mergeFaces, (x0, z0, x1, z1, direction) ->
+                    putFancyCloudFace(buffer, face, textureX, textureZ, x0, z0, x1, z1, direction));
+            meshFaceVbos[i] = uploadMeshVbo(buffer, meshFaceVbos[i]);
         }
-        shaderFancyX = x;
-        shaderFancyZ = z;
+        meshFancyX = x;
+        meshFancyZ = z;
+        meshRadius = radius;
+        meshFacesMerged = mergeFaces;
     }
 
-    private static void putFancyShaderCloudFace(BufferBuilder buffer, int face, int textureX, int textureZ,
+    private static void putFancyCloudFace(BufferBuilder buffer, int face, int textureX, int textureZ,
             int x0, int z0, int x1, int z1, int direction) {
         if (face == CloudMesh.X) {
             int x = direction > 0 ? x1 : x0;
@@ -302,15 +313,15 @@ public final class CloudGeometryRenderer {
 
     private static void putFancyCloudVertex(BufferBuilder buffer, int x, int y, int z, double u, double v,
             int nx, int ny, int nz) {
-        putShaderCloudVertex(buffer, x * 12, y, z * 12, u, v, nx, ny, nz, FANCY_TEXTURE_SCALE);
+        putCloudMeshVertex(buffer, x * 12, y, z * 12, u, v, nx, ny, nz, FANCY_TEXTURE_SCALE);
     }
 
-    private static void putShaderCloudVertex(BufferBuilder buffer, int x, int y, int z, double u, double v,
+    private static void putCloudMeshVertex(BufferBuilder buffer, int x, int y, int z, double u, double v,
             int nx, int ny, int nz, double uvScale) {
         buffer.pos(x, y, z).tex(u * uvScale, v * uvScale).normal(nx, ny, nz).endVertex();
     }
 
-    private static VertexBuffer uploadShaderCloudVbo(BufferBuilder buffer, VertexBuffer vbo) {
+    private static VertexBuffer uploadMeshVbo(BufferBuilder buffer, VertexBuffer vbo) {
         int count = buffer.getVertexCount();
         buffer.finishDrawing();
         buffer.reset();
@@ -323,32 +334,32 @@ public final class CloudGeometryRenderer {
         return vbo;
     }
 
-    private static void drawShaderCloudFace(int face, float red, float green, float blue, float shade) {
-        VertexBuffer vbo = shaderFancyVbos[face];
+    private static void drawCloudMeshFace(int face, float red, float green, float blue, float shade) {
+        VertexBuffer vbo = meshFaceVbos[face];
         if (vbo == null) return;
         GlStateManager.color(red * shade, green * shade, blue * shade, CloudMesh.OPACITY);
         drawCloudVbo(vbo, DefaultVertexFormats.POSITION_TEX_NORMAL, true);
     }
 
-    public static void reloadShaderCloudTexture() {
-        shaderCloudMesh = null;
-        triedShaderCloudTexture = false;
-        shaderFancyX = Integer.MIN_VALUE;
-        shaderFancyZ = Integer.MIN_VALUE;
+    public static void reloadCloudTexture() {
+        cloudMesh = null;
+        triedCloudTexture = false;
+        meshFancyX = Integer.MIN_VALUE;
+        meshFancyZ = Integer.MIN_VALUE;
     }
 
     public static void destroy() {
-        reloadShaderCloudTexture();
+        reloadCloudTexture();
         shaderFastX = Integer.MIN_VALUE;
         shaderFastZ = Integer.MIN_VALUE;
         if (shaderFastVbo != null) {
             shaderFastVbo.deleteGlBuffers();
             shaderFastVbo = null;
         }
-        for (int i = 0; i < shaderFancyVbos.length; i++) {
-            if (shaderFancyVbos[i] != null) {
-                shaderFancyVbos[i].deleteGlBuffers();
-                shaderFancyVbos[i] = null;
+        for (int i = 0; i < meshFaceVbos.length; i++) {
+            if (meshFaceVbos[i] != null) {
+                meshFaceVbos[i].deleteGlBuffers();
+                meshFaceVbos[i] = null;
             }
         }
         if (fastCloudDisplayList >= 0) {

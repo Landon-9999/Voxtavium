@@ -5,7 +5,7 @@ import java.awt.image.BufferedImage;
 final class CloudMesh {
     static final int PERIOD = 256;
     static final int STEP = 8;
-    static final int RADIUS = 32;
+    static final int DEFAULT_RADIUS = 32;
     static final int BOTTOM = 0;
     static final int TOP = 1;
     static final int X = 2;
@@ -64,19 +64,19 @@ final class CloudMesh {
                 || adjacent == MIXED && (here == FULL || dx + dz > 0));
     }
 
-    void emit(int originX, int originZ, int face, QuadConsumer out) {
+    void emit(int originX, int originZ, int radius, int face, boolean mergeFaces, QuadConsumer out) {
         if (face == X || face == Z) {
             for (int direction = -1; direction <= 1; direction += 2) {
-                this.emitSides(originX, originZ, face == X, direction, out);
+                this.emitSides(originX, originZ, radius, face == X, direction, mergeFaces, out);
             }
             return;
         }
-        int end = RADIUS + STEP;
-        for (int z = -RADIUS; z < end; z++) {
-            for (int x = -RADIUS; x < end; ) {
+        int end = radius + STEP;
+        for (int z = -radius; z < end; z++) {
+            for (int x = -radius; x < end; ) {
                 int next = x + 1;
                 if (this.cell(originX + x, originZ + z) != EMPTY) {
-                    while (next < end && this.cell(originX + next, originZ + z) != EMPTY) next++;
+                    while (mergeFaces && next < end && this.cell(originX + next, originZ + z) != EMPTY) next++;
                     out.accept(x, z, next, z + 1, face == TOP ? 1 : -1);
                 }
                 x = next;
@@ -84,17 +84,17 @@ final class CloudMesh {
         }
     }
 
-    private void emitSides(int originX, int originZ, boolean xFaces, int direction, QuadConsumer out) {
-        int end = RADIUS + STEP;
+    private void emitSides(int originX, int originZ, int radius, boolean xFaces, int direction, boolean mergeFaces, QuadConsumer out) {
+        int end = radius + STEP;
         int dx = xFaces ? direction : 0;
         int dz = xFaces ? 0 : direction;
-        for (int major = -RADIUS; major < end; major++) {
-            for (int start = -RADIUS; start < end; ) {
+        for (int major = -radius; major < end; major++) {
+            for (int start = -radius; start < end; ) {
                 int x = originX + (xFaces ? major : start);
                 int z = originZ + (xFaces ? start : major);
                 int next = start + 1;
                 if (this.exposed(x, z, dx, dz)) {
-                    while (next < end && this.exposed(x + (xFaces ? 0 : next - start),
+                    while (mergeFaces && next < end && this.exposed(x + (xFaces ? 0 : next - start),
                             z + (xFaces ? next - start : 0), dx, dz)) next++;
                     if (xFaces) {
                         out.accept(major, start, major + 1, next, direction);

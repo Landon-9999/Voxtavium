@@ -368,7 +368,7 @@ public class MixinRenderGlobal_Shaders {
 
     @Inject(method = "onResourceManagerReload", at = @At("RETURN"))
     private void celeritas$reloadCloudTexture(CallbackInfo ci) {
-        CloudGeometryRenderer.reloadShaderCloudTexture();
+        CloudGeometryRenderer.reloadCloudTexture();
     }
 
     @ModifyExpressionValue(method = {"renderClouds", "renderCloudsFancy"}, at = @At(value = "INVOKE",
@@ -410,18 +410,15 @@ public class MixinRenderGlobal_Shaders {
             CallbackInfo ci) {
         if (!CeleritasVintage.options().quality.useFastCloudCache) return;
 
-        if (this.celeritas$cloudShaderBridgeActive) {
-            if (!CloudGeometryRenderer.renderShaderClouds(fancy, partialTicks, pass, x, y, z, this.cloudTickCounter)) {
-                return;
-            }
-        } else if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline) {
-            if (fancy) {
-                CloudGeometryRenderer.renderFancy(partialTicks, pass, x, y, z, this.cloudTickCounter);
-            } else {
-                CloudGeometryRenderer.renderFast(partialTicks, pass, x, y, z, this.cloudTickCounter);
-            }
-        } else {
+        boolean shaders = this.celeritas$cloudShaderBridgeActive;
+        if (!shaders && !(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageVanillaRenderingPipeline)) {
             return;
+        }
+        if (!shaders && !fancy) {
+            CloudGeometryRenderer.renderFast(partialTicks, pass, x, y, z, this.cloudTickCounter);
+        } else if (!CloudGeometryRenderer.renderCloudMesh(fancy, shaders, partialTicks, pass, x, y, z, this.cloudTickCounter)) {
+            if (shaders) return;
+            CloudGeometryRenderer.renderFancy(partialTicks, pass, x, y, z, this.cloudTickCounter);
         }
         this.celeritas$finishCloudShaderBridge();
         ci.cancel();
