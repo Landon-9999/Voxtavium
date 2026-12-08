@@ -17,6 +17,7 @@ import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.compat.shouldersurfing.ShoulderSurfingCompat;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.gui.hud.FpsOverlay;
+import org.taumc.celeritas.impl.render.WorldAntiAliasing;
 import org.taumc.celeritas.impl.render.model.SrpGpuBatch;
 
 @Mixin(Minecraft.class)
@@ -112,10 +113,16 @@ public class MinecraftMixin {
         this.celeritas$fenceFrames.enqueue(this.celeritas$frameSequence);
     }
 
+    @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V", at = @At("HEAD"))
+    private void celeritas$releaseWorldFilter(CallbackInfo ci) {
+        WorldAntiAliasing.release();
+    }
+
     @Inject(method = "shutdownMinecraftApplet", at = @At(value = "INVOKE",
             target = "Lorg/lwjgl/opengl/Display;destroy()V",
             shift = At.Shift.BEFORE))
     private void celeritas$clearRenderFences(CallbackInfo ci) {
+        WorldAntiAliasing.release();
         while (!this.fences.isEmpty()) {
             CeleritasVintage.deleteGpuFence(this.fences.dequeueLong());
         }

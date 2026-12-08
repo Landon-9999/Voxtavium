@@ -221,6 +221,9 @@ public class SodiumGameOptions {
         this.quality.dynamicLightLimit = DynamicLightFrame.clampLightLimit(this.quality.dynamicLightLimit);
         this.quality.cloudHeightOffset = Math.clamp(this.quality.cloudHeightOffset, -128, 256);
         this.quality.terrainFogDistance = Math.clamp(this.quality.terrainFogDistance, 0, 32);
+        if (this.quality.antiAliasing == null) {
+            this.quality.antiAliasing = AntiAliasingMode.OFF;
+        }
         if (this.overlay.fpsMode == null) {
             this.overlay.fpsMode = FpsOverlayMode.OFF;
         }
@@ -344,6 +347,7 @@ public class SodiumGameOptions {
     }
 
     public static class QualitySettings {
+        public AntiAliasingMode antiAliasing = AntiAliasingMode.OFF;
         public int fovEffects = 100;
         public int chunkFadeInDuration = 0;
         public int legacyBiomeBlendRadius = 0;
@@ -389,6 +393,11 @@ public class SodiumGameOptions {
         public int refreshInterval = 500;
         public int scale = 100;
         public boolean background = true;
+    }
+
+    public enum AntiAliasingMode {
+        OFF,
+        FXAA
     }
 
     public enum FpsOverlayMode {

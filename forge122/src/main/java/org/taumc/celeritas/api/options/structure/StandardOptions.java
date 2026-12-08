@@ -51,6 +51,7 @@ public final class StandardOptions {
         public static final ResourceLocation FOV_EFFECTS = ResourceLocationUtil.make("celeritas", "fov_effects");
         public static final ResourceLocation ATTACK_INDICATOR = ResourceLocationUtil.make("minecraft", "attack_indicator");
         public static final ResourceLocation GRAPHICS_MODE = ResourceLocationUtil.make("minecraft", "graphics_mode");
+        public static final ResourceLocation ANTI_ALIASING = ResourceLocationUtil.make("celeritas", "anti_aliasing");
         public static final ResourceLocation CLOUDS = ResourceLocationUtil.make("minecraft", "clouds");
         public static final ResourceLocation WEATHER = ResourceLocationUtil.make("minecraft", "weather");
         public static final ResourceLocation SMOOTH_SKY = ResourceLocationUtil.make("celeritas", "smooth_sky");

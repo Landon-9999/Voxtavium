@@ -1,0 +1,6 @@
+{
+  "targets": ["output"],
+  "passes": [
+    {"name": "fxaa", "intarget": "minecraft:main", "outtarget": "output"}
+  ]
+}

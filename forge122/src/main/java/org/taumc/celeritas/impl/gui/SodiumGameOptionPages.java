@@ -226,6 +226,16 @@ public class SodiumGameOptionPages {
                         .setImpact(OptionImpact.LOW)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
+                .add(OptionImpl.createBuilder(SodiumGameOptions.AntiAliasingMode.class, sodiumOpts)
+                        .setId(StandardOptions.Option.ANTI_ALIASING)
+                        .setName(ComponentUtil.translatable("celeritas.options.anti_aliasing.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.anti_aliasing.tooltip"))
+                        .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.AntiAliasingMode.class, new ITextComponent[] {
+                                ComponentUtil.translatable("options.off"),
+                                ComponentUtil.translatable("celeritas.options.anti_aliasing.fxaa") }))
+                        .setBinding((opts, value) -> opts.quality.antiAliasing = value, opts -> opts.quality.antiAliasing)
+                        .setImpact(OptionImpact.VARIES)
+                        .build())
                 .add(OptionImpl.createBuilder(SodiumGameOptions.GraphicsQuality.class, sodiumOpts)
                         .setId(StandardOptions.Option.WEATHER)
                         .setName(ComponentUtil.translatable("soundCategory.weather"))
