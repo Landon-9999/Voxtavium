@@ -1,6 +1,8 @@
 package org.taumc.celeritas.mixin.shaders.statelisteners;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageVanillaRenderingPipeline;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.Minecraft;
@@ -38,6 +40,18 @@ public class MixinEntityRenderer_Fog {
     @ModifyConstant(method = "renderWorldPass", constant = @Constant(doubleValue = 128.0D), require = 2)
     private double celeritas$adjustCloudRenderOrderHeight(double height) {
         return CeleritasVintage.options().quality.getCloudHeight(Minecraft.getMinecraft().world.provider.getCloudHeight());
+    }
+
+    @ModifyExpressionValue(method = "updateFogColor", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/util/math/Vec3d;dotProduct(Lnet/minecraft/util/math/Vec3d;)D"))
+    private double celeritas$ambientTwilightWeight(double facingSun) {
+        var quality = CeleritasVintage.options().quality;
+        if (!quality.useSmoothSky || !quality.terrainFog
+                || IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
+            return facingSun;
+        }
+        var provider = Minecraft.getMinecraft().world.provider;
+        return provider.isSurfaceWorld() && provider.getSkyRenderer() == null ? 0.25D : facingSun;
     }
 
     @Inject(method = "updateFogColor", at = @At("RETURN"))

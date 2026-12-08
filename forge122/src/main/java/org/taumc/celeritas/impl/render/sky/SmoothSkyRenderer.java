@@ -4,12 +4,96 @@ import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.GL11;
 
 public final class SmoothSkyRenderer {
     private static final double RADIUS = 16.0D;
+    private static final int TWILIGHT_HALF_COLUMNS = 12;
+    private static final int TWILIGHT_HALF_ROWS = 6;
+    private static final int HORIZON_SEGMENTS = 32;
+    private static final int HORIZON_ROWS = 6;
+    private static final double HORIZON_HEIGHT = RADIUS * Math.tan(Math.toRadians(25.0D));
 
     private SmoothSkyRenderer() {
+    }
+
+    public static void renderTwilight(float[] colors, float celestialAngle, int pass, boolean fogCoversLowerSky) {
+        float red = colors[0], green = colors[1], blue = colors[2];
+        if (pass != 2) {
+            float eyeRed = (red * 30 + green * 59 + blue * 11) / 100;
+            green = (red * 30 + green * 70) / 100;
+            blue = (red * 30 + blue * 70) / 100;
+            red = eyeRed;
+        }
+
+        double radius = MathHelper.sin(celestialAngle * (float) (2 * Math.PI)) < 0 ? RADIUS : -RADIUS;
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder buffer = tessellator.getBuffer();
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        int firstRow = fogCoversLowerSky ? 0 : -TWILIGHT_HALF_ROWS;
+        for (int col = -TWILIGHT_HALF_COLUMNS; col < TWILIGHT_HALF_COLUMNS; col++) {
+            float u0 = (float) col / TWILIGHT_HALF_COLUMNS;
+            float u1 = (float) (col + 1) / TWILIGHT_HALF_COLUMNS;
+            float yaw0 = u0 * (float) Math.toRadians(115);
+            float yaw1 = u1 * (float) Math.toRadians(115);
+            double x0 = radius * MathHelper.cos(yaw0), z0 = radius * MathHelper.sin(yaw0);
+            double x1 = radius * MathHelper.cos(yaw1), z1 = radius * MathHelper.sin(yaw1);
+            float left = twilightFalloff(u0) * colors[3], right = twilightFalloff(u1) * colors[3];
+            for (int row = firstRow; row < TWILIGHT_HALF_ROWS; row++) {
+                float v0 = (float) row / TWILIGHT_HALF_ROWS;
+                float v1 = (float) (row + 1) / TWILIGHT_HALF_ROWS;
+                double y0 = RADIUS * v0, y1 = RADIUS * v1;
+                float bottom = twilightFalloff(v0), top = twilightFalloff(v1);
+                buffer.pos(x0, y0, z0).color(red, green, blue, left * bottom).endVertex();
+                buffer.pos(x1, y0, z1).color(red, green, blue, right * bottom).endVertex();
+                buffer.pos(x1, y1, z1).color(red, green, blue, right * top).endVertex();
+                buffer.pos(x0, y1, z0).color(red, green, blue, left * top).endVertex();
+            }
+        }
+        tessellator.draw();
+        GlStateManager.shadeModel(GL11.GL_FLAT);
+    }
+
+    private static float twilightFalloff(float offset) {
+        float t = 1.0F - Math.abs(offset);
+        return t * t * (3.0F - 2.0F * t);
+    }
+
+    public static void renderHorizonFog(float red, float green, float blue) {
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder buffer = tessellator.getBuffer();
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        double x0 = RADIUS, z0 = 0;
+        for (int col = 1; col <= HORIZON_SEGMENTS; col++) {
+            float yaw = (float) ((col % HORIZON_SEGMENTS) * (2.0D * Math.PI / HORIZON_SEGMENTS));
+            double x1 = RADIUS * MathHelper.cos(yaw), z1 = RADIUS * MathHelper.sin(yaw);
+            addVertex(buffer, 0, -RADIUS, 0, red, green, blue);
+            addVertex(buffer, 0, -RADIUS, 0, red, green, blue);
+            addVertex(buffer, x1, 0, z1, red, green, blue);
+            addVertex(buffer, x0, 0, z0, red, green, blue);
+            double y0 = 0;
+            float alpha0 = 1;
+            for (int row = 1; row <= HORIZON_ROWS; row++) {
+                float offset = (float) row / HORIZON_ROWS;
+                double y1 = HORIZON_HEIGHT * offset;
+                float alpha1 = twilightFalloff(offset);
+                buffer.pos(x0, y0, z0).color(red, green, blue, alpha0).endVertex();
+                buffer.pos(x1, y0, z1).color(red, green, blue, alpha0).endVertex();
+                buffer.pos(x1, y1, z1).color(red, green, blue, alpha1).endVertex();
+                buffer.pos(x0, y1, z0).color(red, green, blue, alpha1).endVertex();
+                y0 = y1;
+                alpha0 = alpha1;
+            }
+            x0 = x1;
+            z0 = z1;
+        }
+        tessellator.draw();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+        GlStateManager.shadeModel(GL11.GL_FLAT);
     }
 
     public static void renderShaderSky(float red, float green, float blue) {

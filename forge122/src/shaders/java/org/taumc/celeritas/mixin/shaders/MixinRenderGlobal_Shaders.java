@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.compat.dh.DistantHorizonsDeferredRenderer;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
@@ -191,13 +192,23 @@ public class MixinRenderGlobal_Shaders {
     @WrapOperation(method = "renderSky(FI)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/WorldProvider;calcSunriseSunsetColors(FF)[F"))
     private float[] celeritas$sunsetColors(net.minecraft.world.WorldProvider provider, float angle,
-            float partialTicks, Operation<float[]> original) {
+            float partialTicks, Operation<float[]> original, @Local(argsOnly = true) int pass) {
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
         if (pipeline != null && !pipeline.shouldRenderSky()) return null;
         if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
             pipeline.beginVintageSunsetRendering();
         }
-        return original.call(provider, angle, partialTicks);
+        float[] colors = original.call(provider, angle, partialTicks);
+        if (pipeline == null && this.celeritas$useSmoothSky()) {
+            boolean drawHorizonFog = CeleritasVintage.options().quality.terrainFog;
+            if (colors != null) SmoothSkyRenderer.renderTwilight(colors, angle, pass, drawHorizonFog);
+            if (drawHorizonFog) {
+                var renderer = Minecraft.getMinecraft().entityRenderer;
+                SmoothSkyRenderer.renderHorizonFog(renderer.fogColorRed, renderer.fogColorGreen, renderer.fogColorBlue);
+            }
+            return null;
+        }
+        return colors;
     }
 
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
