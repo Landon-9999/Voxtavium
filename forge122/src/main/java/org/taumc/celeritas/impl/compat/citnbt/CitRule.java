@@ -46,7 +46,7 @@ public final class CitRule {
     private final boolean percentageDamage;
     private final int damageMask;
     private final CitRanges stackSize;
-    private final int[] enchantments;
+    private final CitEnchantments enchantments;
     private final CitRanges enchantmentLevels;
     private final EnumHand hand;
     private final CitNbtMatcher[] nbt;
@@ -94,7 +94,8 @@ public final class CitRule {
         this.damageMask = integer(properties, "damageMask", -1);
         this.stackSize = ranges(properties, "stackSize", 65535);
         this.enchantmentLevels = ranges(properties, "enchantmentLevels", 65535);
-        this.enchantments = parseEnchantments(properties);
+        this.enchantments = CitEnchantments.parse(properties.getProperty("enchantments", properties.getProperty("enchantmentIDs")),
+                CitRule::enchantmentName);
         String hand = properties.getProperty("hand", "any").trim();
         this.hand = switch (hand) {
             case "any" -> null;
@@ -174,42 +175,9 @@ public final class CitRule {
         return Item.REGISTRY.containsKey(id) ? Item.REGISTRY.getObject(id) : null;
     }
 
-    private static int[] parseEnchantments(Properties properties) {
-        String value = properties.getProperty("enchantments", properties.getProperty("enchantmentIDs"));
-        if (value == null) return null;
-        if (value.trim().isEmpty()) throw new IllegalArgumentException("enchantments/enchantmentIDs must not be empty");
-        Set<Integer> ids = new TreeSet<>();
-        for (String token : value.trim().split("\\s+")) {
-            if (token.matches("(?:\\d+-\\d*|-\\d+)")) {
-                CitRanges range = CitRanges.parse(token, "enchantmentIDs", 0, 65535);
-                boolean found = false;
-                for (Enchantment enchantment : Enchantment.REGISTRY) {
-                    int id = Enchantment.getEnchantmentID(enchantment);
-                    if (range.contains(id)) {
-                        ids.add(id);
-                        found = true;
-                    }
-                }
-                if (!found) throw new IllegalArgumentException("No registered enchantments in ID range '" + token + "'");
-            } else {
-                Enchantment enchantment;
-                if (token.matches("\\d+")) {
-                    try {
-                        enchantment = Enchantment.getEnchantmentByID(Integer.parseInt(token));
-                    } catch (NumberFormatException exception) {
-                        enchantment = null;
-                    }
-                } else {
-                    enchantment = Enchantment.getEnchantmentByLocation(token);
-                }
-                if (enchantment == null) throw new IllegalArgumentException("Unknown enchantment '" + token + "'");
-                ids.add(Enchantment.getEnchantmentID(enchantment));
-            }
-        }
-        int[] result = new int[ids.size()];
-        int index = 0;
-        for (int id : ids) result[index++] = id;
-        return result;
+    private static ResourceLocation enchantmentName(int id) {
+        Enchantment enchantment = Enchantment.getEnchantmentByID(id);
+        return enchantment == null ? null : enchantment.getRegistryName();
     }
 
     private Map<String, ResourceLocation> assets(ResourceLocation id, Properties properties, String prefix, boolean model) {
