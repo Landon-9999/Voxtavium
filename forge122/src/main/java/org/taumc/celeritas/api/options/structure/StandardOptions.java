@@ -62,7 +62,6 @@ public final class StandardOptions {
         public static final ResourceLocation FAST_CLOUD_CACHE = ResourceLocationUtil.make("celeritas", "fast_cloud_cache");
         public static final ResourceLocation PROVIDER_SHADER_DIMENSIONS = ResourceLocationUtil.make("celeritas", "provider_shader_dimensions");
         public static final ResourceLocation SHADOW_FALLBACK_FRAMEBUFFER = ResourceLocationUtil.make("celeritas", "shadow_fallback_framebuffer");
-        public static final ResourceLocation UNDERNEATH_SHADERS = ResourceLocationUtil.make("celeritas", "underneath_shaders");
         public static final ResourceLocation LEAVES = ResourceLocationUtil.make("minecraft", "leaves");
         public static final ResourceLocation PARTICLES = ResourceLocationUtil.make("minecraft", "particles");
         public static final ResourceLocation SMOOTH_LIGHT = ResourceLocationUtil.make("minecraft", "smooth_lighting");

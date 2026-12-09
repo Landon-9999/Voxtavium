@@ -5,6 +5,7 @@ import java.nio.file.Path;
 public final class ConfigPaths {
     public static final String OPTIONS_FILE = "options.json";
     public static final String SHADERS_FILE = "shaders.properties";
+    public static final String SHADER_DIMENSIONS_FILE = "shader-dimensions.json";
     public static final String DYNAMIC_LIGHTS_FILE = "dynamic-lights.json";
     public static final String MIXINS_FILE = "mixins.properties";
 

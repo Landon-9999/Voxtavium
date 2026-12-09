@@ -28,6 +28,9 @@ import net.minecraft.world.WorldProviderEnd;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
+import org.taumc.celeritas.impl.config.ConfigPaths;
+import org.taumc.celeritas.impl.shaders.ShaderDimensionMappings;
+import org.taumc.celeritas.impl.util.PlatformUtil;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -54,6 +57,7 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 public class IrisVintage implements CeleritasShaderVersionService {
     private static boolean renderSystemInitialized;
     private static String missingShaderFeatures;
+    private static ShaderDimensionMappings shaderDimensions = ShaderDimensionMappings.EMPTY;
 
     @Override
     public void reloadIris() throws IOException {
@@ -272,6 +276,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
         installVanillaStateResetter();
         ensureRenderSystemInitialized();
         missingShaderFeatures = null;
+        reloadDimensionMappings();
         IrisCommon.loadShaderpack();
     }
 
@@ -335,6 +340,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
         missingShaderFeatures = null;
         BenchmarkRecorder.markRendererReload();
         try {
+            reloadDimensionMappings();
             IrisCommon.reloadShaderpack(reusePack);
 
             if (MinecraftVersionShimService.MINECRAFT_SHIM.isLevelLoaded()) {
@@ -432,6 +438,10 @@ public class IrisVintage implements CeleritasShaderVersionService {
         return IrisCommon.getIrisConfig().areShadersEnabled() && IrisCommon.getCurrentPack().isPresent();
     }
 
+    private static void reloadDimensionMappings() {
+        shaderDimensions = ShaderDimensionMappings.load(ConfigPaths.resolve(PlatformUtil.getConfigDir().toPath(), ConfigPaths.SHADER_DIMENSIONS_FILE));
+    }
+
     public static NamespacedId getCurrentDimension() {
         return getDimensionId(Minecraft.getMinecraft().world);
     }
@@ -443,7 +453,6 @@ public class IrisVintage implements CeleritasShaderVersionService {
 
         int dimension = world.provider.getDimension();
         NamespacedId dimensionId;
-        String typeName = world.provider.getDimensionType().getName().toLowerCase(Locale.ROOT);
         if (dimension == 0) {
             dimensionId = DimensionId.OVERWORLD;
         } else if (dimension == -1) {
@@ -451,9 +460,12 @@ public class IrisVintage implements CeleritasShaderVersionService {
         } else if (dimension == 1) {
             dimensionId = DimensionId.END;
         } else {
-            String name = typeName.replaceAll("[^a-z0-9_./:-]", "_");
+            String name = world.provider.getDimensionType().getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./:-]", "_");
             dimensionId = name.contains(":") ? new NamespacedId(name) : new NamespacedId("forge", name);
         }
+
+        NamespacedId override = shaderDimensions.lookup(dimension, dimensionId);
+        if (override != null) return override;
 
         var quality = CeleritasVintage.options().quality;
         if (quality.useProviderShaderDimensions && IrisCommon.getCurrentPack()
@@ -462,9 +474,6 @@ public class IrisVintage implements CeleritasShaderVersionService {
         }
         if (dimension == 0 || dimension == -1 || dimension == 1) {
             return dimensionId;
-        }
-        if (quality.useNetherShadersForUnderneath && typeName.equals("underneath")) {
-            return DimensionId.NETHER;
         }
         if (!quality.useProviderShaderDimensions) {
             return DimensionId.OVERWORLD;
