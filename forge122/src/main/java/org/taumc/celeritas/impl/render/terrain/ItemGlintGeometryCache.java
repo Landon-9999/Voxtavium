@@ -7,7 +7,6 @@ import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.SimpleBakedModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.client.renderer.vertex.VertexFormatElement;
 import net.minecraft.util.EnumFacing;
 import net.minecraftforge.client.model.BakedItemModel;
 
@@ -19,9 +18,6 @@ public final class ItemGlintGeometryCache {
     private static final int MAX_ENTRIES = 128;
     private static final int MAX_QUADS = 1024;
     private static final int MAX_BYTES = 4 * 1024 * 1024;
-    private static final List<VertexFormatElement> GPU_FORMAT = List.of(DefaultVertexFormats.POSITION_3F,
-            DefaultVertexFormats.COLOR_4UB, DefaultVertexFormats.TEX_2F,
-            DefaultVertexFormats.NORMAL_3B, DefaultVertexFormats.PADDING_1B);
     private static final EnumFacing[] FACES = {EnumFacing.DOWN, EnumFacing.UP, EnumFacing.NORTH,
             EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.EAST, null};
     private final LinkedHashMap<IBakedModel, Entry> entries = new LinkedHashMap<>(16, 0.75F, true);
@@ -133,7 +129,7 @@ public final class ItemGlintGeometryCache {
         }
 
         public boolean drawGpuGeometry() {
-            if (!this.geometry.getVertexFormat().getElements().equals(GPU_FORMAT)
+            if (!StandardItemModel.hasGpuFormat(this.geometry.getVertexFormat())
                     || !RetainedItemGlint.canDraw()) return false;
             if (this.gpuGeometry == null) {
                 this.gpuGeometry = new RetainedItemGlint(this.geometry.getRawBuffer());

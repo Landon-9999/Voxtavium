@@ -28,10 +28,16 @@ import org.taumc.celeritas.impl.render.terrain.SpawnerPreviewGlint;
 import org.taumc.celeritas.impl.render.terrain.ItemVertexColors;
 import org.taumc.celeritas.impl.render.terrain.ItemGlintGeometryCache;
 import org.taumc.celeritas.impl.render.terrain.ItemQuadWriter;
+import org.taumc.celeritas.impl.render.terrain.StandardItemMeshCache;
+import org.taumc.celeritas.impl.render.terrain.RetainedItemGlint;
+import org.taumc.celeritas.impl.render.model.DisplayListState;
+import org.taumc.celeritas.mixin.core.render.ModelBufferBuilderAccessor;
 import org.taumc.celeritas.impl.render.terrain.StandardItemModel;
 import org.taumc.celeritas.impl.render.terrain.EmissiveItemTextures;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
+import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.List;
 
 @Mixin(RenderItem.class)
@@ -48,6 +54,12 @@ public abstract class RenderItemMixin {
 
     @Unique
     private final ItemQuadWriter celeritas$itemQuadWriter = new ItemQuadWriter();
+
+    @Unique
+    private final StandardItemMeshCache celeritas$itemMeshCache = new StandardItemMeshCache();
+
+    @Unique
+    private final ArrayList<BakedQuad> celeritas$simpleQuads = new ArrayList<>();
 
     @Unique
     private BufferBuilder.State celeritas$glintGeometry;
@@ -71,19 +83,35 @@ public abstract class RenderItemMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraftforge/client/ForgeHooksClient;renderLitItem(Lnet/minecraft/client/renderer/RenderItem;Lnet/minecraft/client/renderer/block/model/IBakedModel;ILnet/minecraft/item/ItemStack;)V"))
     private void celeritas$renderStandardItem(RenderItem renderer, IBakedModel model, int color,
                                              ItemStack stack, Operation<Void> original) {
-        if (!CeleritasVintage.options().performance.useItemPerformance || stack.isEmpty()
-                || CeleritasShadersApi.getInstance().isShaderPackInUse()) {
+        if (!CeleritasVintage.options().performance.useItemPerformance) {
+            this.celeritas$itemMeshCache.clear();
+            original.call(renderer, model, color, stack);
+            return;
+        }
+        if (stack.isEmpty() || CeleritasShadersApi.getInstance().isShaderPackInUse()) {
             original.call(renderer, model, color, stack);
             return;
         }
         Tessellator tessellator = Tessellator.getInstance();
         BufferBuilder buffer = tessellator.getBuffer();
+        if (buffer.getClass() == BufferBuilder.class) {
+            var simple = StandardItemModel.simpleGeometry(model);
+            if (simple != null && celeritas$canRetain(renderer, buffer, color, stack)) {
+                try {
+                    if (StandardItemModel.collectSimpleQuads(simple, this.celeritas$simpleQuads)
+                            && celeritas$drawRetained(model, this.celeritas$simpleQuads)) return;
+                } finally {
+                    this.celeritas$simpleQuads.clear();
+                }
+            }
+        }
         List<BakedQuad> quads = buffer.getClass() == BufferBuilder.class ? StandardItemModel.getQuads(model) : null;
         if (quads == null) {
             original.call(renderer, model, color, stack);
             return;
         }
         if (quads.isEmpty()) return;
+        if (celeritas$canRetain(renderer, buffer, color, stack) && celeritas$drawRetained(model, quads)) return;
         float brightnessX = OpenGlHelper.lastBrightnessX;
         float brightnessY = OpenGlHelper.lastBrightnessY;
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.ITEM);
@@ -91,6 +119,24 @@ public abstract class RenderItemMixin {
         tessellator.draw();
         OpenGlHelper.lastBrightnessX = brightnessX;
         OpenGlHelper.lastBrightnessY = brightnessY;
+    }
+
+    @Unique
+    private boolean celeritas$canRetain(RenderItem renderer, BufferBuilder buffer, int color, ItemStack stack) {
+        return color == -1 && renderer.getClass() == RenderItem.class
+                && this.itemColors.getClass() == ItemColors.class
+                && !((ItemColorsAccessor) this.itemColors).celeritas$getItemColorHandlers().containsKey(stack.getItem().delegate)
+                && ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && StandardItemModel.hasGpuFormat(DefaultVertexFormats.ITEM)
+                && !((ModelBufferBuilderAccessor) buffer).celeritas$isModelBufferDrawing()
+                && !DisplayListState.isCompiling() && RetainedItemGlint.canDraw();
+    }
+
+    @Unique
+    private boolean celeritas$drawRetained(IBakedModel model, List<BakedQuad> quads) {
+        if (!this.celeritas$itemMeshCache.draw(model, quads)) return false;
+        celeritas$markItemSprites(quads);
+        GlStateManager.resetColor();
+        return true;
     }
 
     @WrapOperation(method = "renderQuads", at = @At(value = "INVOKE",
@@ -174,6 +220,7 @@ public abstract class RenderItemMixin {
 
     @Inject(method = "onResourceManagerReload", at = @At("HEAD"))
     private void celeritas$clearGlintCache(CallbackInfo ci) {
+        this.celeritas$itemMeshCache.clear();
         this.celeritas$glintCache.clear();
         this.celeritas$glintGeometry = null;
         this.celeritas$glintCacheEntry = null;
@@ -208,18 +255,23 @@ public abstract class RenderItemMixin {
     @Inject(method = "renderQuads", at = @At("HEAD"), cancellable = true)
     private void markSpritesActive(BufferBuilder renderer, List<BakedQuad> quads, int color,
             ItemStack stack, CallbackInfo ci) {
+        celeritas$markItemSprites(quads);
+        if (!stack.isEmpty() && CeleritasVintage.options().performance.useItemPerformance
+                && !CeleritasShadersApi.getInstance().isShaderPackInUse()
+                && this.celeritas$itemQuadWriter.tryAppend(renderer, quads, color, stack,
+                this.itemColors, EntityRenderer.anaglyphEnable)) {
+            ci.cancel();
+        }
+    }
+
+    @Unique
+    private static void celeritas$markItemSprites(List<BakedQuad> quads) {
         for (int index = 0; index < quads.size(); index++) {
             BakedQuad quad = quads.get(index);
             var sprite = quad.getSprite();
             if (sprite != null) {
                 SpriteUtil.markSpriteActive(sprite);
             }
-        }
-        if (!stack.isEmpty() && CeleritasVintage.options().performance.useItemPerformance
-                && !CeleritasShadersApi.getInstance().isShaderPackInUse()
-                && this.celeritas$itemQuadWriter.tryAppend(renderer, quads, color, stack,
-                this.itemColors, EntityRenderer.anaglyphEnable)) {
-            ci.cancel();
         }
     }
 }
