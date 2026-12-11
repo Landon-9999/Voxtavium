@@ -23,7 +23,7 @@ public class MixinTileEntityBeaconRenderer_Shaders {
     private static boolean celeritas$innerBeamDepth(boolean vanilla) {
         if (!CommonShadowRenderer.ACTIVE
                 && IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline pipeline) {
-            return pipeline.shouldWriteBeaconBeamDepth();
+            return pipeline.shouldWriteBeaconBeamDepth(vanilla);
         }
         return vanilla;
     }

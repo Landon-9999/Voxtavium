@@ -2071,8 +2071,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.customUniforms.push(stage.program);
     }
 
-    public boolean shouldWriteBeaconBeamDepth() {
-        return this.packDirectives.beaconBeamDepth();
+    public boolean shouldWriteBeaconBeamDepth(boolean vanilla) {
+        return this.packDirectives.beaconBeamDepth(vanilla);
     }
 
     public int beginVintageBeaconBeamRendering() {

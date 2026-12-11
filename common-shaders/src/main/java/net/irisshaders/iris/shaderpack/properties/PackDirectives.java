@@ -9,6 +9,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.irisshaders.iris.gl.buffer.ShaderStorageInfo;
 import net.irisshaders.iris.gl.texture.TextureScaleOverride;
 import net.irisshaders.iris.gl.texture.TextureType;
+import net.irisshaders.iris.helpers.OptionalBoolean;
 import net.irisshaders.iris.helpers.Tri;
 import net.irisshaders.iris.shaderpack.parsing.DirectiveHolder;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
@@ -42,7 +43,7 @@ public class PackDirectives {
 	private boolean weatherParticles;
 	private boolean moon;
 	private boolean rainDepth;
-	private boolean beaconBeamDepth;
+	private OptionalBoolean beaconBeamDepth;
 	private boolean separateAo;
 	private boolean voxelizeLightBlocks;
 	private boolean separateEntityDraws;
@@ -85,7 +86,7 @@ public class PackDirectives {
 		weatherParticles = properties.getWeatherParticles().orElse(true);
 		moon = properties.getMoon().orElse(true);
 		rainDepth = properties.getRainDepth().orElse(false);
-		beaconBeamDepth = properties.getBeaconBeamDepth().orElse(false);
+		beaconBeamDepth = properties.getBeaconBeamDepth();
 		separateAo = properties.getSeparateAo().orElse(false);
 		voxelizeLightBlocks = properties.getVoxelizeLightBlocks().orElse(false);
 		separateEntityDraws = properties.getSeparateEntityDraws().orElse(false);
@@ -204,8 +205,8 @@ public class PackDirectives {
 		return rainDepth;
 	}
 
-	public boolean beaconBeamDepth() {
-		return beaconBeamDepth;
+	public boolean beaconBeamDepth(boolean vanilla) {
+		return beaconBeamDepth.orElse(vanilla);
 	}
 
 	public boolean shouldUseSeparateAo() {
