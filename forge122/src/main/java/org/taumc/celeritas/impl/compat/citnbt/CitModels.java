@@ -14,6 +14,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.minecraftforge.client.ItemModelMesherForge;
 import net.minecraftforge.client.event.ModelBakeEvent;
+import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.event.TextureStitchEvent;
 import net.minecraftforge.client.model.IModel;
 import net.minecraftforge.client.model.ModelLoader;
@@ -36,6 +37,7 @@ import java.util.Set;
 @Mod.EventBusSubscriber(modid = CeleritasVintage.MODID, value = Side.CLIENT)
 public final class CitModels {
     private static ModelLoader loader;
+    private static boolean registriesReady;
     private static final Map<CitRule, Map<ModelResourceLocation, IModel>> PENDING = new IdentityHashMap<>();
     private static final Map<CitRule, Map<ModelResourceLocation, IBakedModel>> BAKED = new IdentityHashMap<>();
     private static final Map<CitRule, IBakedModel> DEFAULTS = new IdentityHashMap<>();
@@ -46,8 +48,12 @@ public final class CitModels {
     private CitModels() {
     }
 
-    static void clear() {
-        loader = null;
+    @SubscribeEvent
+    public static void onModelRegistry(ModelRegistryEvent event) {
+        registriesReady = true;
+    }
+
+    private static void clearModels() {
         PENDING.clear();
         BAKED.clear();
         DEFAULTS.clear();
@@ -62,7 +68,9 @@ public final class CitModels {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void stitch(TextureStitchEvent.Pre event) {
-        if (!CitRegistry.enabled() || event.getMap() != Minecraft.getMinecraft().getTextureMapBlocks()) return;
+        if (!registriesReady || !CitRegistry.enabled() || event.getMap() != Minecraft.getMinecraft().getTextureMapBlocks()) return;
+        CitResources.resolveRules();
+        clearModels();
         TextureMap atlas = event.getMap();
         for (CitRule rule : CitRegistry.rules()) {
             if (rule.type != CitRule.Type.ITEM) continue;
@@ -71,16 +79,12 @@ public final class CitModels {
                 for (ResourceLocation texture : rule.textures.values()) atlas.registerSprite(texture);
                 if (rule.model != null) loadCustom(rule.model, atlas, new HashSet<>());
                 for (ResourceLocation model : rule.models.values()) loadCustom(model, atlas, new HashSet<>());
+                if (loader == null || (rule.model != null && rule.models.isEmpty())) continue;
                 Map<ModelResourceLocation, IModel> variants = new LinkedHashMap<>();
                 Set<ModelResourceLocation> visited = new HashSet<>();
                 for (Item item : rule.items) {
-                    if (loader != null) {
-                        for (String variant : ((CitModelBakeryAccessor) (Object) loader).callGetVariantNames(item)) {
-                            prepare(rule, ModelLoader.getInventoryVariant(variant), variants, visited);
-                        }
-                    } else {
-                        ResourceLocation id = item.getRegistryName();
-                        if (id != null) prepare(rule, new ModelResourceLocation(id, "inventory"), variants, visited);
+                    for (String variant : ((CitModelBakeryAccessor) (Object) loader).callGetVariantNames(item)) {
+                        prepare(rule, ModelLoader.getInventoryVariant(variant), variants, visited);
                     }
                 }
                 PENDING.put(rule, variants);
@@ -102,7 +106,7 @@ public final class CitModels {
             Set<ModelResourceLocation> visited) {
         if (!visited.add(id)) return;
         try {
-            IModel original = loader == null ? null : ((CitModelLoaderAccessor) (Object) loader).getStateModels().get(id);
+            IModel original = ((CitModelLoaderAccessor) (Object) loader).getStateModels().get(id);
             if (original == null) original = ModelLoaderRegistry.getModel(id);
             IModel replacement = retexture(rule, id, original);
             if (replacement != null) variants.put(id, replacement);

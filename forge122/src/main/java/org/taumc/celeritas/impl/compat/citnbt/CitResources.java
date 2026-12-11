@@ -34,6 +34,7 @@ public final class CitResources implements IResourcePack {
     private static final Map<ResourceLocation, byte[]> MODELS = new HashMap<>();
     private static final CitResources ALIASES = new CitResources();
     private static List<IResourcePack> originalPacks = List.of();
+    private static boolean rulesPending;
 
     private record Source(IResourcePack pack, int priority) {
     }
@@ -50,7 +51,6 @@ public final class CitResources implements IResourcePack {
         MODELS.clear();
         originalPacks = List.of();
         CitAnimations.clear();
-        CitModels.clear();
         CitRegistry.discover();
         if (!CitRegistry.enabled()) return packs;
         List<IResourcePack> result = new ArrayList<>(packs.size() + 1);
@@ -79,6 +79,13 @@ public final class CitResources implements IResourcePack {
             }
         }
         originalPacks = List.copyOf(result);
+        rulesPending = true;
+        result.add(ALIASES);
+        return result;
+    }
+
+    static void resolveRules() {
+        if (!rulesPending) return;
         List<CitRule> rules = new ArrayList<>();
         boolean useGlint = true;
         int globalPriority = -1;
@@ -113,8 +120,7 @@ public final class CitResources implements IResourcePack {
         }
         rules.sort(CitRule.ORDER);
         CitRegistry.replace(rules, useGlint);
-        result.add(ALIASES);
-        return result;
+        rulesPending = false;
     }
 
     private static ResourceLocation original(ResourceLocation id) {
