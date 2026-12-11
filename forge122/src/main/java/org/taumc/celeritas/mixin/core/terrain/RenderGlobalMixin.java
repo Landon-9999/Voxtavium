@@ -561,7 +561,6 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         this.celeritas$resetVanillaEntityVertexInputs();
 
         GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GlStateManager.enableTexture2D();
         GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
 
         GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
@@ -577,13 +576,11 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0);
 
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
         GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
 
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
+        GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
         GL11.glDisableClientState(GL11.GL_NORMAL_ARRAY);
         GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
@@ -614,21 +611,17 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
     @Unique
     private void celeritas$prepareVanillaEntityTextureMatrices(boolean attenuateSkyLight, float partialTicks) {
-        int previousMatrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
-        float skyScale = attenuateSkyLight ? this.celeritas$getDaylightFactor(partialTicks) : 1.0F;
-
-        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
         GL11.glMatrixMode(GL11.GL_TEXTURE);
         GL11.glLoadIdentity();
 
-        GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GL11.glMatrixMode(GL11.GL_TEXTURE);
-        GL11.glLoadIdentity();
-        GL11.glTranslatef(0.03125F, 0.03125F, 0.03125F);
-        GL11.glScalef(0.00390625F, 0.00390625F * skyScale, 0.00390625F);
-
-        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
-        GL11.glMatrixMode(previousMatrixMode);
+        if (attenuateSkyLight) {
+            GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+            GL11.glLoadIdentity();
+            GL11.glTranslatef(0.03125F, 0.03125F, 0.03125F);
+            GL11.glScalef(0.00390625F, 0.00390625F * this.celeritas$getDaylightFactor(partialTicks), 0.00390625F);
+            GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        }
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
     }
 
     /**
