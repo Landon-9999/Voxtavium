@@ -10,9 +10,11 @@ import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -30,8 +32,26 @@ public final class ShaderDimensionMappings {
         this.providers = providers;
     }
 
+    private static Reader openConfig(Path file) throws IOException {
+        try {
+            return Files.newBufferedReader(file);
+        } catch (NoSuchFileException missing) {
+            Files.createDirectories(file.toAbsolutePath().getParent());
+            try {
+                Files.writeString(file, """
+                        {
+                          "forge:underneath": "minecraft:the_nether"
+                        }
+                        """, StandardOpenOption.CREATE_NEW);
+            } catch (FileAlreadyExistsException existing) {
+                return Files.newBufferedReader(file);
+            }
+            return Files.newBufferedReader(file);
+        }
+    }
+
     public static ShaderDimensionMappings load(Path file) {
-        try (Reader reader = Files.newBufferedReader(file)) {
+        try (Reader reader = openConfig(file)) {
             JsonElement root = new JsonParser().parse(reader);
             if (!root.isJsonObject()) throw new JsonParseException("Expected an object mapping dimensions to shader dimension IDs");
             Int2ObjectMap<NamespacedId> ids = new Int2ObjectOpenHashMap<>();
@@ -55,8 +75,6 @@ public final class ShaderDimensionMappings {
                 }
             }
             return new ShaderDimensionMappings(ids, providers);
-        } catch (NoSuchFileException e) {
-            return EMPTY;
         } catch (IOException | JsonParseException e) {
             IRIS_LOGGER.warn("Ignoring shader dimension mappings in {}: {}", file, e.getMessage());
             return EMPTY;
