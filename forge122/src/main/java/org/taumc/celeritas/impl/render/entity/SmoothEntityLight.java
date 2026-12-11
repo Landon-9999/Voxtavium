@@ -1,12 +1,22 @@
 package org.taumc.celeritas.impl.render.entity;
 
+import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.World;
+import org.taumc.celeritas.impl.render.light.DynamicLighting;
+
+import java.util.Arrays;
 
 public final class SmoothEntityLight {
     private static final Int2LongOpenHashMap MULTIPASS_SAMPLES = new Int2LongOpenHashMap();
+    private static final int CACHE_SIZE = 512;
+    private static final long[] positions = new long[CACHE_SIZE];
+    private static final int[] lights = new int[CACHE_SIZE];
+    private static World passWorld;
+    private static boolean populated;
     private static Entity capturedEntity;
     private static int capturedEyeLight = -1;
     private static Entity lastSampleEntity;
@@ -39,6 +49,30 @@ public final class SmoothEntityLight {
     public static void beginFrame() {
         MULTIPASS_SAMPLES.clear();
         lastSampleEntity = null;
+    }
+
+    public static void beginWorldPass(World world) {
+        if (populated) {
+            Arrays.fill(lights, 0);
+            populated = false;
+        }
+        passWorld = world;
+    }
+
+    public static void endWorldPass() {
+        passWorld = null;
+    }
+
+    private static int worldLight(World world, BlockPos pos) {
+        long key = pos.toLong();
+        int slot = (int) HashCommon.mix(key) & (CACHE_SIZE - 1);
+        int encoded = lights[slot];
+        if (encoded != 0 && positions[slot] == key) return encoded - 1;
+        int light = world.getCombinedLight(pos, 0);
+        positions[slot] = key;
+        lights[slot] = light + 1;
+        populated = true;
+        return light;
     }
 
     public static void rememberForMultipass(Entity entity, float partialTicks) {
@@ -85,6 +119,7 @@ public final class SmoothEntityLight {
 
     private boolean sample(Entity entity, float partialTicks, int eyeLight) {
         var world = entity.world;
+        boolean cache = eyeLight >= 0 && world == passWorld && !DynamicLighting.hasActiveReceiverQueries();
         float delta = entity.ticksExisted == 0 ? 1.0F : partialTicks;
         float eyeHeight = entity.getEyeHeight();
         double x = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * delta - 0.5;
@@ -117,8 +152,12 @@ public final class SmoothEntityLight {
             this.pos.setPos(sx, sy, sz);
             if (!world.isBlockLoaded(this.pos, false)) continue;
 
-            int packed = eyeLight >= 0 && sx == eyeX && sy == eyeY && sz == eyeZ
-                    ? eyeLight : world.getCombinedLight(this.pos, 0);
+            int packed;
+            if (eyeLight >= 0 && sx == eyeX && sy == eyeY && sz == eyeZ) {
+                packed = eyeLight;
+            } else {
+                packed = cache ? worldLight(world, this.pos) : world.getCombinedLight(this.pos, 0);
+            }
             blockSum += (packed & 0xFFFF) * weight;
             skySum += (packed >>> 16) * weight;
             totalWeight += weight;

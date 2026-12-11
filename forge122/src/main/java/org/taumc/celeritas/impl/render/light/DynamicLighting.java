@@ -89,8 +89,12 @@ public final class DynamicLighting {
         }
     }
 
+    public static boolean hasActiveReceiverQueries() {
+        return lightQueryDepth != 0 && staticLightQueryDepth == 0 && Thread.currentThread() == renderThread;
+    }
+
     public static int getQueriedLight(World world, BlockPos pos, int packedLight) {
-        if (lightQueryDepth == 0 || Thread.currentThread() != renderThread || staticLightQueryDepth != 0) {
+        if (!hasActiveReceiverQueries()) {
             return packedLight;
         }
         return getCombinedLight(world, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, packedLight);

@@ -657,6 +657,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         boolean irisEntityRendering = false;
         boolean irisEntityFallbackRendering = false;
         boolean attenuateEntitySkyLight = false;
+        SmoothEntityLight.beginWorldPass(this.world);
         try {
             for(Entity entity : celeritas$collectedEntities[pass]) {
                 if (shadowPass && irisEntityPipeline != null && !irisEntityPipeline.shouldRenderVintageShadowEntities()) {
@@ -742,6 +743,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 }
             }
         } finally {
+            SmoothEntityLight.endWorldPass();
             try {
                 this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
                 GpuProfiler.count(GpuProfiler.Counter.ENTITY_RENDER_STATE_RESETS);
