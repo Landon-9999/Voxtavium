@@ -8,11 +8,22 @@ import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.WorldVertexBufferUploader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.impl.shaders.FbpParticleBatches;
 
 @Pseudo
 @Mixin(targets = "dev.redstudio.fbp.renderer.CubeBatchRenderer", remap = false)
 public abstract class FancierBlockParticlesShaderMixin {
+    @Shadow public static void endAllBatches() { throw new AssertionError(); }
+
+    @Inject(method = "<clinit>", at = @At("RETURN"))
+    private static void celeritas$registerBatchFlush(CallbackInfo ci) {
+        FbpParticleBatches.register(FancierBlockParticlesShaderMixin::endAllBatches);
+    }
+
     @WrapOperation(method = "endBatch(Ldev/redstudio/fbp/renderer/RenderType;Lnet/minecraft/client/renderer/BufferBuilder;)V",
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/WorldVertexBufferUploader;draw(Lnet/minecraft/client/renderer/BufferBuilder;)V",

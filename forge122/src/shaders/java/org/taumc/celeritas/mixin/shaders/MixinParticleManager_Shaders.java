@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.impl.shaders.FbpParticleBatches;
 import org.taumc.celeritas.impl.shaders.LegacyParticleOrder;
 
 @Mixin(ParticleManager.class)
@@ -73,8 +74,14 @@ public class MixinParticleManager_Shaders implements PhasedParticleEngine {
 
     @Inject(method = "renderParticles", at = @At("RETURN"))
     private void celeritas$endParticleShaderBridge(Entity entityIn, float partialTicks, CallbackInfo ci) {
-        this.celeritas$endParticles(this.celeritas$particlesActive);
-        this.celeritas$particlesActive = false;
+        try {
+            if (this.iris$particlePhase == ParticleRenderingPhase.OPAQUE) {
+                FbpParticleBatches.flushIfPresent();
+            }
+        } finally {
+            this.celeritas$endParticles(this.celeritas$particlesActive);
+            this.celeritas$particlesActive = false;
+        }
     }
 
     @Inject(method = "renderLitParticles", at = @At("HEAD"))
