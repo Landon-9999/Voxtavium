@@ -29,6 +29,7 @@ import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.render.entity.EntityShadowBatch;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
 
@@ -42,6 +43,11 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
                                           Runnable prepareRenderState, Runnable forcePrepareRenderState,
                                           boolean lightOnlyShadows, ICamera camera) {}
     private int visibleBlockEntityCount;
+    private final EntityShadowBatch entityShadowBatch = new EntityShadowBatch();
+
+    public EntityShadowBatch getEntityShadowBatch() {
+        return this.entityShadowBatch;
+    }
 
     /**
      * @return The CeleritasWorldRenderer based on the current dimension

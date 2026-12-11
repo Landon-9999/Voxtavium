@@ -37,6 +37,7 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
                 || mixinClassName.endsWith("MixinVertexLighterFlat")
                 || mixinClassName.endsWith("MixinVertexLighterSmoothAo")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.shaders.startup.MixinGameSettings")
+                || mixinClassName.equals("org.taumc.celeritas.mixin.features.render.entity.RenderShadowMixin")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityLayerShaderMixin")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityLayerLightmapShaderMixin")
                 || mixinClassName.equals("org.taumc.celeritas.mixin.core.render.EntityEyesFogShaderMixin")

@@ -51,9 +51,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.compat.trinkets.TrinketsPlayerRenderCompat;
 import org.taumc.celeritas.impl.render.entity.EntityGatherer;
+import org.taumc.celeritas.impl.render.entity.EntityShadowBatch;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.impl.render.model.SrpModelSupport;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
@@ -657,6 +659,11 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         boolean irisEntityRendering = false;
         boolean irisEntityFallbackRendering = false;
         boolean attenuateEntitySkyLight = false;
+        EntityShadowBatch shadows = pass == 0 && !shadowPass && irisEntityPipeline == null
+                && this.mc.gameSettings.entityShadows && this.renderManager.isRenderShadow()
+                && CeleritasVintage.options().advanced.useEntityOptimizations && !CeleritasShadersApi.getInstance().isShaderPackInUse()
+                ? this.renderer.getEntityShadowBatch() : null;
+        if (shadows != null) shadows.begin();
         SmoothEntityLight.beginWorldPass(this.world);
         try {
             for(Entity entity : celeritas$collectedEntities[pass]) {
@@ -696,6 +703,9 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
                     this.celeritas$prepareVanillaEntityRenderState(!irisEntityRendering, attenuateEntitySkyLight, partialTicks);
                     GpuProfiler.count(GpuProfiler.Counter.ENTITY_RENDER_STATE_RESETS);
+                    if (shadows != null && entity instanceof EntityLivingBase && entity.isInvisible()) {
+                        shadows.flush();
+                    }
 
                     int shaderEntityId = 0;
                     if (irisEntityRendering) {
@@ -721,8 +731,10 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                     }
                     boolean previousWorldRender = TrinketsPlayerRenderCompat.beginWorldRender();
                     try {
+                        if (shadows != null) shadows.setTopLevelEntity(entity);
                         this.renderManager.renderEntityStatic(entity, partialTicks, false);
                     } finally {
+                        if (shadows != null) shadows.setTopLevelEntity(null);
                         if (irisEntityRendering) irisEntityPipeline.clearVintageEntityOverlay();
                         TrinketsPlayerRenderCompat.endWorldRender(previousWorldRender);
                         if (profileSrp) GpuProfiler.finish(GpuProfiler.Section.SRP);
@@ -742,6 +754,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                     }
                 }
             }
+            if (shadows != null) shadows.flush();
         } finally {
             SmoothEntityLight.endWorldPass();
             try {
