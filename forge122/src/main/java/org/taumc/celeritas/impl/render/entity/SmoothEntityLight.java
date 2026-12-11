@@ -118,13 +118,22 @@ public final class SmoothEntityLight {
     }
 
     private boolean sample(Entity entity, float partialTicks, int eyeLight) {
-        var world = entity.world;
-        boolean cache = eyeLight >= 0 && world == passWorld && !DynamicLighting.hasActiveReceiverQueries();
         float delta = entity.ticksExisted == 0 ? 1.0F : partialTicks;
         float eyeHeight = entity.getEyeHeight();
         double x = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * delta - 0.5;
         double y = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * delta + eyeHeight - 0.5;
         double z = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * delta - 0.5;
+        return this.sampleAt(entity, x, y, z, eyeLight, eyeHeight);
+    }
+
+    public boolean samplePickup(Entity item, double x, double y, double z) {
+        float eyeHeight = item.getEyeHeight();
+        return this.sampleAt(item, x - 0.5, y + eyeHeight - 0.5, z - 0.5, -1, eyeHeight);
+    }
+
+    private boolean sampleAt(Entity entity, double x, double y, double z, int eyeLight, float eyeHeight) {
+        var world = entity.world;
+        boolean cache = eyeLight >= 0 && world == passWorld && !DynamicLighting.hasActiveReceiverQueries();
         int minX = MathHelper.floor(x);
         int minY = MathHelper.floor(y);
         int minZ = MathHelper.floor(z);
