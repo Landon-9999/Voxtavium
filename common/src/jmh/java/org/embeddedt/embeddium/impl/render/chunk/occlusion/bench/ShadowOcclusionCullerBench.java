@@ -140,7 +140,7 @@ public class ShadowOcclusionCullerBench {
         /** One shadow search. A null {@code light} selects the frustum-only scan. */
         public void shadowSearch(CountingVisitor visitor, Viewport shadowViewport, Vector3f light) {
             this.lattice.findShadowVisible(visitor, shadowViewport, this.shadowSearchDistance, this.numRegions,
-                    light, this.nextFrame());
+                    light, true, this.nextFrame());
         }
 
         /** One shadow search through the real {@code VisibleChunkCollector}. */
@@ -149,7 +149,7 @@ public class ShadowOcclusionCullerBench {
             var collector = new VisibleChunkCollector(this.lattice, this.frame, this.numRegions, TARGET_QUEUE_SIZE,
                     camera.x, camera.y, camera.z);
             this.lattice.findShadowVisible(collector, shadowViewport, this.shadowSearchDistance, this.numRegions,
-                    light, this.nextFrame());
+                    light, true, this.nextFrame());
 
             return collector;
         }

@@ -1,9 +1,6 @@
 gradle.beforeProject { p ->
     if (p.path == ':common') {
         p.afterEvaluate {
-            p.tasks.named('compileJmhJava') {
-                exclude '**/MultiDrawBench.java', '**/ShadowOcclusionCullerBench.java'
-            }
             p.tasks.register('checkShadowOcclusion', JavaExec) {
                 classpath = p.sourceSets.jmh.runtimeClasspath
                 mainClass = 'org.embeddedt.embeddium.impl.render.chunk.occlusion.bench.ShadowOcclusionCheck'

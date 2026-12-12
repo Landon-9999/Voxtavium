@@ -248,7 +248,7 @@ public class MultiDrawBench {
                 continue;
             }
 
-            var batch = BatchAssembler.fillRegion(region, storage, renderList, camera, pass, useBlockFaceCulling);
+            var batch = BatchAssembler.fillRegion(region, storage, renderList, camera, pass, useBlockFaceCulling, true);
 
             if (batch != null) {
                 commands += batch.size();
