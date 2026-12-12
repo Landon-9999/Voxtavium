@@ -59,8 +59,8 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
     }
 
     private static final Pattern VERSION_DIRECTIVE = Pattern.compile("^#version.*$", Pattern.MULTILINE);
-    private static final Pattern IN_PARAM = Pattern.compile("^in ", Pattern.MULTILINE);
-    private static final Pattern OUT_PARAM = Pattern.compile("^out ", Pattern.MULTILINE);
+    private static final Pattern VERTEX_INPUT = Pattern.compile("^in ", Pattern.MULTILINE);
+    private static final Pattern VARYING = Pattern.compile("^(flat )?(?:in|out) ", Pattern.MULTILINE);
     private static final String LEGACY_PREAMBLE = String.join("\n",
             "#version 120",
             "#extension GL_EXT_gpu_shader4 : require",
@@ -78,11 +78,9 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
             // Downlevel to GLSL 1.20
             shaderSource = VERSION_DIRECTIVE.matcher(shaderSource).replaceFirst(LEGACY_PREAMBLE);
             if (type == ShaderType.VERTEX) {
-                shaderSource = IN_PARAM.matcher(shaderSource).replaceAll("attribute ");
-            } else {
-                shaderSource = IN_PARAM.matcher(shaderSource).replaceAll("varying ");
+                shaderSource = VERTEX_INPUT.matcher(shaderSource).replaceAll("attribute ");
             }
-            shaderSource = OUT_PARAM.matcher(shaderSource).replaceAll("varying ");
+            shaderSource = VARYING.matcher(shaderSource).replaceAll("$1varying ");
         }
         return new GlShader(type, path, shaderSource);
     }
