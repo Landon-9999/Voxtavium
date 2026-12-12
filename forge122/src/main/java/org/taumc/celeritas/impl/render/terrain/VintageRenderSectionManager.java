@@ -612,7 +612,8 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         @Override
         protected List<ChunkShaderComponent.Factory<?>> getShaderComponents() {
             var components = super.getShaderComponents();
-            if (DynamicLighting.isEnabled() && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+            if (DynamicLighting.frame().getLightCount() != 0 && DynamicLighting.isEnabled()
+                    && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
                 components.add(this.dynamicLights);
             }
             return components;

@@ -37,17 +37,15 @@ vec4 _sample_lightmap(sampler2D lightMap, vec2 uv) {
     return texture(lightMap, clamp(uv / 256.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0)));
 }
 
-#ifdef CELERITAS_DYNAMIC_LIGHTS
+#ifdef CELERITAS_DYNAMIC_LIGHT_VECTORS
 uniform int celeritas_DynamicLightCount;
 uniform float celeritas_DynamicLightRangeSquared;
 #if CELERITAS_DYNAMIC_LIGHTS_UBO
 layout(std140) uniform celeritas_DynamicLightData {
-    vec4 celeritas_DynamicLights[CELERITAS_DYNAMIC_LIGHTS];
-    vec4 celeritas_DynamicLightRadii[(CELERITAS_DYNAMIC_LIGHTS + 3) / 4];
+    vec4 celeritas_DynamicLights[CELERITAS_DYNAMIC_LIGHT_VECTORS];
 };
 #else
-uniform vec4 celeritas_DynamicLights[CELERITAS_DYNAMIC_LIGHTS];
-uniform vec4 celeritas_DynamicLightRadii[(CELERITAS_DYNAMIC_LIGHTS + 3) / 4];
+uniform vec4 celeritas_DynamicLights[CELERITAS_DYNAMIC_LIGHT_VECTORS];
 #endif
 
 float celeritas_dynamic_block_light(vec3 position, float blockLight) {
@@ -56,14 +54,32 @@ float celeritas_dynamic_block_light(vec3 position, float blockLight) {
         return blockLight;
     }
 
-    for (int i = 0; i < celeritas_DynamicLightCount; i++) {
-        vec4 light = celeritas_DynamicLights[i];
-        vec3 delta = position - light.xyz;
-        float distanceSquared = dot(delta, delta);
-        float radius = celeritas_DynamicLightRadii[i >> 2][i & 3];
-        if (distanceSquared < radius * radius) {
-            float contribution = light.w * (1.0 - sqrt(distanceSquared) / radius) * 16.0;
-            blockLight = max(blockLight, contribution);
+    int count = celeritas_DynamicLightCount;
+    int node = count + ((count + 3) >> 2);
+    int i = 0;
+    while (i < count) {
+        int end = count;
+        if (count > CELERITAS_LIGHT_LEAF_SIZE) {
+            vec4 lower = celeritas_DynamicLights[node];
+            vec4 upper = celeritas_DynamicLights[node + 1];
+            end = int(lower.w);
+            if (any(lessThan(position, lower.xyz)) || any(greaterThan(position, upper.xyz))) {
+                i = end;
+                node = int(upper.w);
+                continue;
+            }
+            node += 2;
+            if (end - i > CELERITAS_LIGHT_LEAF_SIZE) continue;
+        }
+        for (; i < end; i++) {
+            vec4 light = celeritas_DynamicLights[i];
+            vec3 delta = position - light.xyz;
+            float distanceSquared = dot(delta, delta);
+            float radius = celeritas_DynamicLights[count + (i >> 2)][i & 3];
+            if (distanceSquared < radius * radius) {
+                float contribution = light.w * (1.0 - sqrt(distanceSquared) / radius) * 16.0;
+                blockLight = max(blockLight, contribution);
+            }
         }
     }
 
@@ -102,7 +118,7 @@ void main() {
     v_Color = _vert_color;
 #else
     vec2 lightCoord = vec2(_vert_tex_light_coord);
-#ifdef CELERITAS_DYNAMIC_LIGHTS
+#ifdef CELERITAS_DYNAMIC_LIGHT_VECTORS
     lightCoord.x = celeritas_dynamic_block_light(position, lightCoord.x);
 #endif
     vec4 lightColor = _sample_lightmap(u_LightTex, lightCoord);

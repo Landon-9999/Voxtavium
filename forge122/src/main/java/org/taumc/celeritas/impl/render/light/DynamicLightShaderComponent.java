@@ -26,8 +26,8 @@ public final class DynamicLightShaderComponent implements ChunkShaderComponent {
     private final GlUniformFloat rangeSquared;
     private final GlUniformBlock block;
     private final LightUniform lights;
-    private final LightUniform radii;
     private final Factory owner;
+    private long uploadedVersion = Long.MIN_VALUE;
 
     private DynamicLightShaderComponent(ShaderBindingContext context, Factory owner) {
         this.owner = owner;
@@ -38,8 +38,6 @@ public final class DynamicLightShaderComponent implements ChunkShaderComponent {
                 ? context.bindUniformBlock("celeritas_DynamicLightData", LIGHT_BUFFER_BINDING) : null;
         this.lights = this.count != null && !owner.uniformBuffers
                 ? context.bindUniform("celeritas_DynamicLights[0]", LightUniform::new) : null;
-        this.radii = this.count != null && !owner.uniformBuffers
-                ? context.bindUniform("celeritas_DynamicLightRadii[0]", LightUniform::new) : null;
     }
 
     @Override
@@ -49,23 +47,20 @@ public final class DynamicLightShaderComponent implements ChunkShaderComponent {
         }
 
         DynamicLightFrame frame = DynamicLighting.frame();
-        int lightCount = DynamicLighting.isEnabled() ? frame.getLightCount() : 0;
-        this.count.setInt(lightCount);
-        this.rangeSquared.setFloat((float) frame.getReceiverDistanceSquared());
-        if (this.block != null) {
-            this.owner.bind(this.block, frame, lightCount);
-        } else if (lightCount != 0) {
-            try (MemoryStack stack = LWJGL.stackPush()) {
-                FloatBuffer data = stack.mallocFloat(lightCount * 4);
-                frame.writeTo(data);
-                data.flip();
-                this.lights.set(data);
-                data.clear();
-                frame.writeRadiiTo(data);
-                data.flip();
-                this.radii.set(data);
+        long version = frame.getVersion();
+        if (this.uploadedVersion != version) {
+            this.count.setInt(frame.getLightCount());
+            this.rangeSquared.setFloat(Math.nextUp((float) frame.getReceiverDistanceSquared()));
+            if (this.lights != null) {
+                try (MemoryStack stack = LWJGL.stackPush()) {
+                    FloatBuffer data = stack.mallocFloat(frame.dataSize());
+                    frame.writeTo(data);
+                    this.lights.set(data.flip());
+                }
             }
+            this.uploadedVersion = version;
         }
+        if (this.block != null) this.owner.bind(this.block, frame, version);
     }
 
     private static final class LightUniform extends GlUniform<FloatBuffer> {
@@ -81,8 +76,7 @@ public final class DynamicLightShaderComponent implements ChunkShaderComponent {
 
     public static final class Factory implements ChunkShaderComponent.Factory<DynamicLightShaderComponent> {
         private static final int LEGACY_LIGHT_LIMIT = 32;
-        private static final int LIGHTS_BYTES = DynamicLightFrame.MAX_LIGHTS * 4 * Float.BYTES;
-        private static final int BUFFER_BYTES = LIGHTS_BYTES + ((DynamicLightFrame.MAX_LIGHTS + 3) / 4) * 4 * Float.BYTES;
+        private static final int BUFFER_BYTES = DynamicLightFrame.maxVectors(DynamicLightFrame.MAX_LIGHTS) * 4 * Float.BYTES;
         private static final int RESERVED_VERTEX_UNIFORM_COMPONENTS = 384 * 4;
         private static final int REQUIRED_VERTEX_UNIFORM_COMPONENTS =
                 BUFFER_BYTES / Float.BYTES + RESERVED_VERTEX_UNIFORM_COMPONENTS;
@@ -111,11 +105,12 @@ public final class DynamicLightShaderComponent implements ChunkShaderComponent {
 
         private static List<String> defines(int limit, boolean uniformBuffers) {
             return List.of(
-                    "CELERITAS_DYNAMIC_LIGHTS " + limit,
+                    "CELERITAS_DYNAMIC_LIGHT_VECTORS " + DynamicLightFrame.maxVectors(limit),
+                    "CELERITAS_LIGHT_LEAF_SIZE " + DynamicLightFrame.LEAF_SIZE,
                     "CELERITAS_DYNAMIC_LIGHTS_UBO " + (uniformBuffers ? 1 : 0));
         }
 
-        private void bind(GlUniformBlock block, DynamicLightFrame frame, int lightCount) {
+        private void bind(GlUniformBlock block, DynamicLightFrame frame, long version) {
             this.previousUniformBuffer = GL11.glGetInteger(GL31C.GL_UNIFORM_BUFFER_BINDING);
             this.previousBinding = GL30C.glGetIntegeri(GL31C.GL_UNIFORM_BUFFER_BINDING, LIGHT_BUFFER_BINDING);
             this.previousOffset = this.previousBinding == 0 ? 0
@@ -124,29 +119,17 @@ public final class DynamicLightShaderComponent implements ChunkShaderComponent {
                     : GL32C.glGetInteger64i(GL31C.GL_UNIFORM_BUFFER_SIZE, LIGHT_BUFFER_BINDING);
             this.stateCaptured = true;
 
-            boolean allocate = this.buffer == null;
-            if (allocate) {
-                this.buffer = new GlMutableBuffer();
-            }
+            if (this.buffer == null) this.buffer = new GlMutableBuffer();
             block.bindBuffer(this.buffer);
-            boolean upload = lightCount != 0 && this.uploadedVersion != frame.getVersion();
-            if (allocate || upload) {
-                LWJGL.glBufferData(GL31C.GL_UNIFORM_BUFFER, BUFFER_BYTES, GL15C.GL_STREAM_DRAW);
-                this.buffer.setSize(BUFFER_BYTES);
+            if (this.uploadedVersion == version) return;
+            LWJGL.glBufferData(GL31C.GL_UNIFORM_BUFFER, BUFFER_BYTES, GL15C.GL_STREAM_DRAW);
+            this.buffer.setSize(BUFFER_BYTES);
+            try (MemoryStack stack = LWJGL.stackPush()) {
+                FloatBuffer data = stack.mallocFloat(frame.dataSize());
+                frame.writeTo(data);
+                GL15C.glBufferSubData(GL31C.GL_UNIFORM_BUFFER, 0, data.flip());
             }
-            if (upload) {
-                try (MemoryStack stack = LWJGL.stackPush()) {
-                    FloatBuffer data = stack.mallocFloat(lightCount * 4);
-                    frame.writeTo(data);
-                    data.flip();
-                    GL15C.glBufferSubData(GL31C.GL_UNIFORM_BUFFER, 0, data);
-                    data.clear();
-                    frame.writeRadiiTo(data);
-                    data.flip();
-                    GL15C.glBufferSubData(GL31C.GL_UNIFORM_BUFFER, LIGHTS_BYTES, data);
-                }
-                this.uploadedVersion = frame.getVersion();
-            }
+            this.uploadedVersion = version;
         }
 
         public void restoreState() {

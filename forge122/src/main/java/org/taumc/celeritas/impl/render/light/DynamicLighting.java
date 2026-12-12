@@ -1,7 +1,8 @@
 package org.taumc.celeritas.impl.render.light;
 
 import java.util.ArrayList;
-import net.minecraft.block.state.IBlockState;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.Entity;
@@ -17,7 +18,6 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.projectile.EntityFireball;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.minecraft.inventory.EntityEquipmentSlot;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
@@ -25,6 +25,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.render.light.LightSourceDefinitions.ItemEmission;
 import org.taumc.celeritas.mixin.core.render.FireballLightAccessor;
 
 public final class DynamicLighting {
@@ -33,6 +34,12 @@ public final class DynamicLighting {
     };
     private static final int[] SOURCE_LEVELS = new int[ARMOR_SLOTS.length + 3];
     private static final float[] SOURCE_RADII = new float[ARMOR_SLOTS.length + 3];
+    private static final int EQUIPMENT_SLOTS = ARMOR_SLOTS.length + 2;
+    private static final IdentityHashMap<ItemBlock, BlockEmission> BLOCK_EMISSIONS = new IdentityHashMap<>();
+    private static final ItemEmission[] BLOCK_LEVELS = new ItemEmission[16];
+    private static ItemEmission[] equipment = new ItemEmission[0];
+    private static byte[] equipmentCounts = new byte[0];
+    private static long sourceGeneration;
     private static final DynamicLightFrame FRAME = new DynamicLightFrame();
     private static final ArrayList<Entity> CANDIDATES = new ArrayList<>();
     private static WorldClient candidateWorld;
@@ -41,6 +48,12 @@ public final class DynamicLighting {
     private static int lightQueryDepth;
     private static int staticLightQueryDepth;
     private static int lightCapacity = DynamicLightFrame.MAX_LIGHTS;
+
+    static {
+        for (int i = 1; i < BLOCK_LEVELS.length; i++) {
+            BLOCK_LEVELS[i] = new ItemEmission(i, DynamicLightFrame.DEFAULT_LIGHT_RADIUS);
+        }
+    }
 
     private DynamicLighting() {
     }
@@ -140,7 +153,7 @@ public final class DynamicLighting {
                 64.0 * distanceWeight);
 
         if (candidateWorld != world) {
-            CANDIDATES.clear();
+            BLOCK_EMISSIONS.clear();
             candidateWorld = world;
             candidatesValid = false;
         }
@@ -150,18 +163,15 @@ public final class DynamicLighting {
 
         for (int i = 0; i < CANDIDATES.size(); i++) {
             Entity entity = CANDIDATES.get(i);
-            if (!isSourcePresent(world, entity)) {
-                continue;
-            }
-            int emissionCount = collectEmission(entity, partialTicks, options.dynamicLightNonItemSources);
-            if (emissionCount == 0 || !entity.isInRangeToRender3d(cameraX, cameraY, cameraZ)) {
-                continue;
-            }
+            if (equipmentCounts[i] == 0 && !options.dynamicLightNonItemSources && !(entity instanceof EntityPlayer)) continue;
+            if (!isSourcePresent(world, entity)) continue;
             double height = entity instanceof EntityLivingBase
                     ? Math.max(0.0F, entity.getEyeHeight() - 0.3F) : entity.height * 0.5;
             double x = interpolate(entity.lastTickPosX, entity.posX, entity.ticksExisted, partialTicks);
             double y = interpolate(entity.lastTickPosY, entity.posY, entity.ticksExisted, partialTicks) + height;
             double z = interpolate(entity.lastTickPosZ, entity.posZ, entity.ticksExisted, partialTicks);
+            if (!FRAME.accepts(x, y, z) || !entity.isInRangeToRender3d(cameraX, cameraY, cameraZ)) continue;
+            int emissionCount = collectEmission(i, entity, partialTicks, options.dynamicLightNonItemSources);
             for (int profile = 0; profile < emissionCount; profile++) {
                 FRAME.offer(x, y, z, SOURCE_LEVELS[profile], SOURCE_RADII[profile]);
             }
@@ -169,8 +179,10 @@ public final class DynamicLighting {
     }
 
     public static void clear() {
+        if (candidateWorld == null && FRAME.getLightCount() == 0) return;
         FRAME.reset(0.0, 0.0, 0.0, DynamicLightFrame.DEFAULT_LIGHT_LIMIT, 0.0);
         CANDIDATES.clear();
+        BLOCK_EMISSIONS.clear();
         candidateWorld = null;
         candidatesValid = false;
     }
@@ -186,6 +198,14 @@ public final class DynamicLighting {
                 CANDIDATES.add(entity);
             }
         }
+        sourceGeneration++;
+        int size = CANDIDATES.size();
+        if (equipmentCounts.length < size) {
+            int capacity = Math.max(size, equipmentCounts.length * 2);
+            equipmentCounts = new byte[capacity];
+            equipment = new ItemEmission[capacity * EQUIPMENT_SLOTS];
+        }
+        Arrays.fill(equipmentCounts, 0, size, (byte) -1);
         candidatesValid = true;
     }
 
@@ -196,7 +216,7 @@ public final class DynamicLighting {
                 && world.getEntityByID(entity.getEntityId()) == entity;
     }
 
-    private static int collectEmission(Entity entity, float partialTicks, boolean nonItemSources) {
+    private static int collectEmission(int index, Entity entity, float partialTicks, boolean nonItemSources) {
         int count = 0;
         if (nonItemSources) {
             int light = entity.isBurning() ? 15 : LightSourceDefinitions.getEntityEmission(entity);
@@ -206,13 +226,29 @@ public final class DynamicLighting {
             count = addEmission(count, light, DynamicLightFrame.DEFAULT_LIGHT_RADIUS);
         }
         if (entity instanceof EntityLivingBase living) {
-            count = addItemEmission(count, living.getHeldItemMainhand());
-            count = addItemEmission(count, living.getHeldItemOffhand());
-            for (EntityEquipmentSlot slot : ARMOR_SLOTS) {
-                count = addItemEmission(count, living.getItemStackFromSlot(slot));
+            boolean liveHands = living instanceof EntityPlayer;
+            if (liveHands) {
+                count = addItemEmission(count, itemEmission(living.getHeldItemMainhand()));
+                count = addItemEmission(count, itemEmission(living.getHeldItemOffhand()));
+            }
+            int start = index * EQUIPMENT_SLOTS;
+            if (equipmentCounts[index] < 0) {
+                int end = start;
+                if (!liveHands) {
+                    end = cacheSlot(end, living.getHeldItemMainhand());
+                    end = cacheSlot(end, living.getHeldItemOffhand());
+                }
+                for (EntityEquipmentSlot slot : ARMOR_SLOTS) {
+                    end = cacheSlot(end, living.getItemStackFromSlot(slot));
+                }
+                equipmentCounts[index] = (byte) (end - start);
+            }
+            for (int i = start, end = start + equipmentCounts[index]; i < end; i++) {
+                ItemEmission emission = equipment[i];
+                count = addEmission(count, emission.light(), emission.radius());
             }
         } else if (entity instanceof EntityItem item) {
-            count = addItemEmission(count, item.getItem());
+            count = addItemEmission(count, itemEmission(item.getItem()));
         }
         return count;
     }
@@ -260,29 +296,47 @@ public final class DynamicLighting {
         return entity instanceof EntityXPOrb ? 8 : 0;
     }
 
-    private static int addItemEmission(int count, ItemStack stack) {
-        if (stack.isEmpty()) {
-            return count;
-        }
-        Item item = stack.getItem();
-        var emission = LightSourceDefinitions.getItemEmission(item, stack.getMetadata());
-        if (emission != null) {
-            return addEmission(count, emission.light(), emission.radius());
-        }
-        if (item instanceof ItemBlock blockItem) {
-            int metadata = blockItem.getMetadata(stack.getMetadata());
-            if (metadata < 0 || metadata > 15) {
-                return count;
+    private static int cacheSlot(int index, ItemStack stack) {
+        ItemEmission emission = itemEmission(stack);
+        if (emission != null && emission.light() > 0) equipment[index++] = emission;
+        return index;
+    }
+
+    private static int addItemEmission(int count, ItemEmission emission) {
+        return emission == null ? count : addEmission(count, emission.light(), emission.radius());
+    }
+
+    private static ItemEmission itemEmission(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        var item = stack.getItem();
+        int damage = stack.getMetadata();
+        ItemEmission emission = LightSourceDefinitions.getItemEmission(item, damage);
+        if (emission != null || !(item instanceof ItemBlock blockItem)) return emission;
+        int metadata = blockItem.getMetadata(damage);
+        if (metadata < 0 || metadata > 15) return null;
+        return BLOCK_EMISSIONS.computeIfAbsent(blockItem, ignored -> new BlockEmission()).get(blockItem, metadata);
+    }
+
+    private static final class BlockEmission {
+        private final byte[] levels = new byte[16];
+        private long generation = -1;
+
+        ItemEmission get(ItemBlock item, int metadata) {
+            if (this.generation != sourceGeneration) {
+                Arrays.fill(this.levels, (byte) -1);
+                this.generation = sourceGeneration;
             }
-            IBlockState state;
-            try {
-                state = blockItem.getBlock().getStateFromMeta(metadata);
-            } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
-                return count;
+            int level = this.levels[metadata];
+            if (level < 0) {
+                try {
+                    level = Math.clamp(item.getBlock().getStateFromMeta(metadata).getLightValue(), 0, 15);
+                } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
+                    level = 0;
+                }
+                this.levels[metadata] = (byte) level;
             }
-            return addEmission(count, Math.clamp(state.getLightValue(), 0, 15), DynamicLightFrame.DEFAULT_LIGHT_RADIUS);
+            return BLOCK_LEVELS[level];
         }
-        return count;
     }
 
     private static double interpolate(double previous, double current, int ticksExisted, float partialTicks) {
