@@ -365,6 +365,7 @@ public class MixinRenderGlobal_Shaders {
     @Inject(method = "deleteAllDisplayLists", at = @At("RETURN"))
     private void celeritas$destroyCachedEnvironmentGeometry(CallbackInfo ci) {
         CloudGeometryRenderer.destroy();
+        SmoothSkyRenderer.destroy();
     }
 
     @Inject(method = "onResourceManagerReload", at = @At("RETURN"))
