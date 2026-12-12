@@ -13,7 +13,7 @@ import java.util.Map;
 public class VintageWorldRenderingSettings {
     public static final VintageWorldRenderingSettings INSTANCE = new VintageWorldRenderingSettings();
 
-    private Object2IntMap<IBlockState> blockStateIds = Object2IntMaps.emptyMap();
+    private volatile Object2IntMap<IBlockState> blockStateIds = Object2IntMaps.emptyMap();
     private volatile Map<ResourceLocation, BlockRenderLayer> blockRenderLayers = Collections.emptyMap();
 
     public Object2IntMap<IBlockState> getBlockStateIds() {

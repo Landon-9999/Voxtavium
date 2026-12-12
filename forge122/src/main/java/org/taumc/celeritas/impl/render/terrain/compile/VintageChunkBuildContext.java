@@ -46,6 +46,7 @@ import org.taumc.celeritas.impl.world.WorldSlice;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -70,6 +71,11 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     private final RenderPassConfiguration<?> renderPassConfiguration;
     private final boolean useRenderPassOptimization;
     private Map<ResourceLocation, BlockRenderLayer> blockRenderLayers;
+    private Object2IntMap<IBlockState> blockStateIds;
+    private boolean preserveModdedFluidMaterials;
+    private boolean useShaderUnmappedBlockIds;
+    private final IBlockState[] materialStates = new IBlockState[1024];
+    private final int[] materialIds = new int[this.materialStates.length];
 
     public VintageChunkBuildContext(WorldClient world, RenderPassConfiguration renderPassConfiguration) {
         super(renderPassConfiguration);
@@ -87,6 +93,15 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.offY = y;
         this.offZ = z;
         this.blockRenderLayers = VintageWorldRenderingSettings.INSTANCE.getBlockRenderLayers();
+        var ids = VintageWorldRenderingSettings.INSTANCE.getBlockStateIds();
+        var options = CeleritasVintage.options();
+        if (ids != this.blockStateIds || this.preserveModdedFluidMaterials != options.quality.preserveModdedFluidMaterials
+                || this.useShaderUnmappedBlockIds != options.advanced.useShaderUnmappedBlockIds) {
+            this.blockStateIds = ids;
+            this.preserveModdedFluidMaterials = options.quality.preserveModdedFluidMaterials;
+            this.useShaderUnmappedBlockIds = options.advanced.useShaderUnmappedBlockIds;
+            Arrays.fill(this.materialStates, null);
+        }
     }
 
     public net.minecraft.client.renderer.BufferBuilder getBufferForLayer(BlockRenderLayer layer) {
@@ -267,14 +282,18 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         return null;
     }
 
-    private static int shaderBlockId(IBlockState state) {
-        Object2IntMap<IBlockState> mappedBlockIds = VintageWorldRenderingSettings.INSTANCE.getBlockStateIds();
-        if (mappedBlockIds.containsKey(state)) {
-            int mappedId = mappedBlockIds.getInt(state);
-            if (mappedId != -1) {
-                return mappedId;
-            }
-        }
+    private int shaderBlockId(IBlockState state) {
+        int slot = System.identityHashCode(state) & (this.materialStates.length - 1);
+        if (this.materialStates[slot] == state) return this.materialIds[slot];
+        int id = this.resolveBlockId(state, this.blockStateIds);
+        this.materialStates[slot] = state;
+        this.materialIds[slot] = id;
+        return id;
+    }
+
+    private int resolveBlockId(IBlockState state, Object2IntMap<IBlockState> mappedBlockIds) {
+        int mappedId = mappedBlockIds.getOrDefault(state, -1);
+        if (mappedId != -1) return mappedId;
 
         Block block = state.getBlock();
         int fluidId = shaderFluidFallbackId(state, mappedBlockIds);
@@ -287,7 +306,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             return fallbackId;
         }
 
-        if (CeleritasVintage.options().advanced.useShaderUnmappedBlockIds) {
+        if (this.useShaderUnmappedBlockIds) {
             return -1;
         }
 
@@ -303,8 +322,8 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         return id;
     }
 
-    private static int shaderFluidFallbackId(IBlockState state, Object2IntMap<IBlockState> mappedBlockIds) {
-        if (CeleritasVintage.options().quality.preserveModdedFluidMaterials
+    private int shaderFluidFallbackId(IBlockState state, Object2IntMap<IBlockState> mappedBlockIds) {
+        if (this.preserveModdedFluidMaterials
                 && state.getBlock() instanceof IFluidBlock fluidBlock) {
             Fluid fluid = fluidBlock.getFluid();
             if (fluid != FluidRegistry.WATER && fluid != FluidRegistry.LAVA) {
