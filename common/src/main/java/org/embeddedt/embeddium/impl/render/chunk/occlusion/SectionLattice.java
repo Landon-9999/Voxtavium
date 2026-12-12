@@ -339,7 +339,8 @@ public final class SectionLattice {
 
         for (int i = 0; i < src.length; i++) {
             long state = src[i];
-            dst[i] = (state & ACCEPTED_BIT) != 0 ? (int) (state >>> FRAME_SHIFT) : (int) INITIAL;
+            int rejectedMask = ((int) (state & ACCEPTED_BIT) - 1) >> 31;
+            dst[i] = (int) (state >>> FRAME_SHIFT) | rejectedMask;
         }
 
         return new VisibilitySnapshot(dst, this.baseX, this.baseY, this.baseZ,
