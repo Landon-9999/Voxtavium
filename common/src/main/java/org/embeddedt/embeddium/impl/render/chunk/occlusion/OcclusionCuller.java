@@ -219,7 +219,7 @@ public class OcclusionCuller {
         final int[] regionOfCell = this.lattice.regionOfCell;
         final int[] delta = this.lattice.delta;
         final long[] queue = this.queue;
-        final long[] apertures = this.apertures;
+        final long[] apertures = allowFrustumClamping || useOcclusionCulling ? this.apertures : null;
         final long[] visibleCells = this.visibleCells;
         int visibleCount = this.visibleCount;
         final int baseX = this.lattice.baseX, baseY = this.lattice.baseY, baseZ = this.lattice.baseZ;
@@ -369,18 +369,22 @@ public class OcclusionCuller {
      * Enqueues a new section if it has not yet been visited this frame. Successive visits record the additional
      * incoming directions and widen the tracked aperture.
      */
-    private static int visit(long[] visitState, long[] apertures, long[] queue, long aperture, int idx, int xyz, int incoming, long frameStamp, int tail) {
+    private static int visit(long[] visitState, @Nullable long[] apertures, long[] queue, long aperture, int idx, int xyz, int incoming, long frameStamp, int tail) {
         long state = visitState[idx];
 
         if (state < frameStamp) {
             state = frameStamp;
             queue[tail++] = ((long) xyz << 32) | (idx & 0xFFFFFFFFL);
+        } else if (apertures == null) {
+            return tail;
         } else {
             aperture = FastFrustumClamping.hull(apertures[idx], aperture);
         }
 
         visitState[idx] = state | incoming;
-        apertures[idx] = aperture;
+        if (apertures != null) {
+            apertures[idx] = aperture;
+        }
 
         return tail;
     }
