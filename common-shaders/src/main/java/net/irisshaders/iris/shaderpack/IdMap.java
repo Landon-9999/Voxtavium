@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Supplier;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 import static org.embeddedt.embeddium.compat.mc.PlatformUtilService.PLATFORM_UTIL;
@@ -62,12 +63,9 @@ public class IdMap {
 		var aliases = CeleritasShaderVersionService.INSTANCE.getItemMaterialAliases();
 		var itemProperties = loadProperties(shaderPath, "item.properties", shaderPackOptions, environmentDefines);
 		var packItems = itemProperties.map(IdMap::parseItemIdMap).orElse(Object2IntMaps.emptyMap());
-		var donors = packItems;
-		if (!aliases.isEmpty() && packItems.isEmpty() && itemProperties.isPresent()) {
-			donors = loadProperties(shaderPath, "item.properties", shaderPackOptions, forceModernPropertiesVersion(environmentDefines))
-				.map(IdMap::parseItemIdMap).orElse(packItems);
-		}
-		itemIdMap = withItemAliases(packItems, donors, aliases);
+		itemIdMap = aliases.isEmpty() || itemProperties.isEmpty() ? packItems : withItemAliases(packItems, aliases,
+			() -> loadProperties(shaderPath, "item.properties", shaderPackOptions, forceModernPropertiesVersion(environmentDefines))
+				.map(IdMap::parseItemIdMap).orElse(Object2IntMaps.emptyMap()));
 
 		Optional<Properties> entityProperties = loadProperties(shaderPath, "entity.properties", shaderPackOptions, environmentDefines);
 		Object2IntMap<NamespacedId> parsedEntityIdMap = entityProperties.map(IdMap::parseEntityIdMap).orElse(Object2IntMaps.emptyMap());
@@ -192,14 +190,22 @@ public class IdMap {
 		return parseIdMap(properties, "entity.", "entity.properties");
 	}
 
-	static Object2IntMap<NamespacedId> withItemAliases(Object2IntMap<NamespacedId> pack, Object2IntMap<NamespacedId> donors,
-													 Map<NamespacedId, NamespacedId> aliases) {
+	static Object2IntMap<NamespacedId> withItemAliases(Object2IntMap<NamespacedId> pack,
+													 Map<NamespacedId, NamespacedId> aliases,
+													 Supplier<Object2IntMap<NamespacedId>> loadModern) {
 		Object2IntOpenHashMap<NamespacedId> resolved = null;
+		Object2IntMap<NamespacedId> modern = null;
 		for (var alias : aliases.entrySet()) {
 			var source = alias.getKey();
 			if (pack.containsKey(source)) continue;
-			var donor = donors.containsKey(source) ? source : alias.getValue();
-			if (!donors.containsKey(donor)) continue;
+			var donor = alias.getValue();
+			var donors = pack;
+			if (!pack.containsKey(donor)) {
+				if (modern == null) modern = loadModern.get();
+				donors = modern;
+				if (modern.containsKey(source)) donor = source;
+				else if (!modern.containsKey(donor)) continue;
+			}
 			if (resolved == null) {
 				resolved = new Object2IntOpenHashMap<>(pack);
 				resolved.defaultReturnValue(-1);
