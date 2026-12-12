@@ -505,9 +505,9 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
         if (CeleritasVintage.options().advanced.useShadowCameraSnapping && Math.abs(intervalSize) != 0.0F) {
             float halfInterval = intervalSize * 0.5F;
             modelView.translate(
-                    (float) camera.x % intervalSize - halfInterval,
-                    (float) camera.y % intervalSize - halfInterval,
-                    (float) camera.z % intervalSize - halfInterval);
+                    (float) (camera.x % intervalSize - halfInterval),
+                    (float) (camera.y % intervalSize - halfInterval),
+                    (float) (camera.z % intervalSize - halfInterval));
         }
 
         return modelView;
