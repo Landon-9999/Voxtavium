@@ -10,6 +10,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.ResourceLocation;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.shaders.ShaderBlockMappings;
 import org.embeddedt.embeddium.compat.iris.IBlockEntry;
 
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ public class VintageBlockMaterialMapping {
             applyMappings(blockPropertiesMap, blockStateIds, MappingPass.ALIAS, expandedFamilies);
         }
         applyMappings(blockPropertiesMap, blockStateIds, MappingPass.NUMERIC, expandedFamilies);
+        ShaderBlockMappings.apply(blockStateIds);
 
         return blockStateIds;
     }

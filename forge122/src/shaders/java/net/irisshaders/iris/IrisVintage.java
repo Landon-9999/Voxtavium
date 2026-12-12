@@ -29,7 +29,9 @@ import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.benchmark.BenchmarkRecorder;
 import org.taumc.celeritas.impl.config.ConfigPaths;
+import org.taumc.celeritas.impl.shaders.ShaderBlockMappings;
 import org.taumc.celeritas.impl.shaders.ShaderDimensionMappings;
+import org.taumc.celeritas.impl.shaders.ShaderItemMappings;
 import org.taumc.celeritas.impl.util.PlatformUtil;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.lwjgl.BufferUtils;
@@ -58,6 +60,12 @@ public class IrisVintage implements CeleritasShaderVersionService {
     private static boolean renderSystemInitialized;
     private static String missingShaderFeatures;
     private static ShaderDimensionMappings shaderDimensions = ShaderDimensionMappings.EMPTY;
+    private static Map<NamespacedId, NamespacedId> shaderItems = Map.of();
+
+    @Override
+    public Map<NamespacedId, NamespacedId> getItemMaterialAliases() {
+        return shaderItems;
+    }
 
     @Override
     public void reloadIris() throws IOException {
@@ -276,7 +284,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
         installVanillaStateResetter();
         ensureRenderSystemInitialized();
         missingShaderFeatures = null;
-        reloadDimensionMappings();
+        reloadShaderMappings();
         IrisCommon.loadShaderpack();
     }
 
@@ -340,8 +348,9 @@ public class IrisVintage implements CeleritasShaderVersionService {
         missingShaderFeatures = null;
         BenchmarkRecorder.markRendererReload();
         try {
-            reloadDimensionMappings();
-            IrisCommon.reloadShaderpack(reusePack);
+            var previousItems = shaderItems;
+            reloadShaderMappings();
+            IrisCommon.reloadShaderpack(reusePack && previousItems == shaderItems);
 
             if (MinecraftVersionShimService.MINECRAFT_SHIM.isLevelLoaded()) {
                 IrisCommon.getPipelineManager().preparePipeline(getCurrentDimension());
@@ -438,8 +447,11 @@ public class IrisVintage implements CeleritasShaderVersionService {
         return IrisCommon.getIrisConfig().areShadersEnabled() && IrisCommon.getCurrentPack().isPresent();
     }
 
-    private static void reloadDimensionMappings() {
-        shaderDimensions = ShaderDimensionMappings.load(ConfigPaths.resolve(PlatformUtil.getConfigDir().toPath(), ConfigPaths.SHADER_DIMENSIONS_FILE));
+    private static void reloadShaderMappings() {
+        var root = PlatformUtil.getConfigDir().toPath();
+        shaderDimensions = shaderDimensions.reload(ConfigPaths.resolve(root, ConfigPaths.SHADER_DIMENSIONS_FILE));
+        ShaderBlockMappings.reload(ConfigPaths.resolve(root, ConfigPaths.SHADER_BLOCKS_FILE));
+        shaderItems = ShaderItemMappings.load(ConfigPaths.resolve(root, ConfigPaths.SHADER_ITEMS_FILE), shaderItems);
     }
 
     public static NamespacedId getCurrentDimension() {

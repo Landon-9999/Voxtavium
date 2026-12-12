@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
+import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.function.BiConsumer;
 
@@ -46,6 +47,10 @@ public interface CeleritasShaderVersionService {
     IBlockEntry parseBlockEntry(@NotNull String entry);
     IBlockEntry createBlockEntry(NamespacedId id);
 
+
+    default Map<NamespacedId, NamespacedId> getItemMaterialAliases() {
+        return Map.of();
+    }
 
     default boolean shouldReadModernBlockProperties(java.util.Properties legacy) {
         return false;
