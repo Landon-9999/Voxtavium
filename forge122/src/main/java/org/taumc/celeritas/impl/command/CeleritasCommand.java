@@ -1,7 +1,9 @@
 package org.taumc.celeritas.impl.command;
 
-import net.minecraft.block.Block;
+import net.irisshaders.iris.IrisVintage;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
@@ -11,6 +13,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.event.ClickEvent;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
@@ -48,14 +51,20 @@ public class CeleritasCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/voxtavium <block|tileentity|gpustats|benchmark>";
+        return "/voxtavium <block|tileentity|mapping|gpustats|benchmark>";
     }
 
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args,
             @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, List.of("block", "tileentity", "gpustats", "benchmark"));
+            return getListOfStringsMatchingLastWord(args, List.of("block", "tileentity", "mapping", "gpustats", "benchmark"));
+        }
+
+        if ("mapping".equals(args[0])) {
+            if (args.length == 2) return getListOfStringsMatchingLastWord(args, List.of("block", "item", "dimension"));
+            if (args.length == 3) return getListOfStringsMatchingLastWord(args, List.of("copy"));
+            return List.of();
         }
 
         if ("benchmark".equals(args[0])) {
@@ -97,6 +106,11 @@ public class CeleritasCommand extends CommandBase {
             return;
         }
 
+        if ("mapping".equals(args[0])) {
+            handleMapping(sender, args);
+            return;
+        }
+
         if ("block".equals(args[0])) {
             handleBlock(sender, args);
             return;
@@ -118,6 +132,53 @@ public class CeleritasCommand extends CommandBase {
         }
 
         sender.sendMessage(new TextComponentString(getUsage(sender)));
+    }
+
+    private static void handleMapping(ICommandSender sender, String[] args) {
+        if (args.length < 2 || args.length > 3 || (args.length == 3 && !"copy".equals(args[2]))
+                || !("block".equals(args[1]) || "item".equals(args[1]) || "dimension".equals(args[1]))) {
+            sender.sendMessage(new TextComponentString("/voxtavium mapping <block|item|dimension> [copy]"));
+            return;
+        }
+        String key;
+        if ("block".equals(args[1])) {
+            IBlockState state = getTargetedBlockState();
+            if (state == null || state.getBlock().getRegistryName() == null) {
+                sender.sendMessage(new TextComponentString("Look at a registered block or liquid"));
+                return;
+            }
+            key = state.getBlock().getRegistryName().toString();
+            sendMappingValue(sender, "Block mapping key: ", key);
+            sendMappingValue(sender, "Block state: ", state.toString());
+        } else if ("item".equals(args[1])) {
+            var player = Minecraft.getMinecraft().player;
+            if (player == null || player.getHeldItemMainhand().isEmpty()) {
+                sender.sendMessage(new TextComponentString("Hold an item in your main hand"));
+                return;
+            }
+            key = player.getHeldItemMainhand().getItem().getRegistryName().toString();
+            sendMappingValue(sender, "Item mapping key: ", key);
+        } else {
+            var world = Minecraft.getMinecraft().world;
+            if (world == null) {
+                sender.sendMessage(new TextComponentString("Join a world to inspect its dimension"));
+                return;
+            }
+            var id = IrisVintage.getProviderDimensionKey(world);
+            key = id.getNamespace() + ":" + id.getName();
+            sendMappingValue(sender, "Dimension mapping key: ", key);
+            sendMappingValue(sender, "Numeric dimension ID: ", Integer.toString(world.provider.getDimension()));
+        }
+        if (args.length == 3) {
+            GuiScreen.setClipboardString(key);
+            sender.sendMessage(new TextComponentString("Copied mapping key: " + key));
+        }
+    }
+
+    private static void sendMappingValue(ICommandSender sender, String label, String value) {
+        var text = new TextComponentString(value);
+        text.getStyle().setClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, value)).setUnderlined(true);
+        sender.sendMessage(new TextComponentString(label).appendSibling(text));
     }
 
     private static void handleGpuStats(ICommandSender sender, String[] args) {
@@ -188,13 +249,13 @@ public class CeleritasCommand extends CommandBase {
 
     private static void handleBlock(ICommandSender sender, String[] args) {
         if (args.length == 1) {
-            Block block = getTargetedBlock();
-            if (block == null) {
+            IBlockState state = getTargetedBlockState();
+            if (state == null) {
                 sender.sendMessage(new TextComponentString("Look at a block or liquid, or provide its registry ID"));
                 return;
             }
 
-            toggleBlock(sender, block.getRegistryName());
+            toggleBlock(sender, state.getBlock().getRegistryName());
             return;
         }
 
@@ -276,7 +337,7 @@ public class CeleritasCommand extends CommandBase {
     }
 
     @Nullable
-    private static Block getTargetedBlock() {
+    private static IBlockState getTargetedBlockState() {
         Minecraft client = Minecraft.getMinecraft();
         if (client.world == null || client.player == null || client.playerController == null) {
             return null;
@@ -289,7 +350,7 @@ public class CeleritasCommand extends CommandBase {
             return null;
         }
 
-        return client.world.getBlockState(hit.getBlockPos()).getBlock();
+        return client.world.getBlockState(hit.getBlockPos());
     }
 
     @Nullable

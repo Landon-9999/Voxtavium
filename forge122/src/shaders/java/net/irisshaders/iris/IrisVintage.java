@@ -464,18 +464,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
         }
 
         int dimension = world.provider.getDimension();
-        NamespacedId dimensionId;
-        if (dimension == 0) {
-            dimensionId = DimensionId.OVERWORLD;
-        } else if (dimension == -1) {
-            dimensionId = DimensionId.NETHER;
-        } else if (dimension == 1) {
-            dimensionId = DimensionId.END;
-        } else {
-            String name = world.provider.getDimensionType().getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./:-]", "_");
-            dimensionId = name.contains(":") ? new NamespacedId(name) : new NamespacedId("forge", name);
-        }
-
+        NamespacedId dimensionId = getProviderDimensionKey(world);
         NamespacedId override = shaderDimensions.lookup(dimension, dimensionId);
         if (override != null) return override;
 
@@ -494,6 +483,22 @@ public class IrisVintage implements CeleritasShaderVersionService {
             return DimensionId.END;
         }
         return world.provider.isSurfaceWorld() ? DimensionId.OVERWORLD : dimensionId;
+    }
+
+    public static NamespacedId getProviderDimensionKey(WorldClient world) {
+        int dimension = world.provider.getDimension();
+        NamespacedId dimensionId;
+        if (dimension == 0) {
+            dimensionId = DimensionId.OVERWORLD;
+        } else if (dimension == -1) {
+            dimensionId = DimensionId.NETHER;
+        } else if (dimension == 1) {
+            dimensionId = DimensionId.END;
+        } else {
+            String name = world.provider.getDimensionType().getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./:-]", "_");
+            dimensionId = name.contains(":") ? new NamespacedId(name) : new NamespacedId("forge", name);
+        }
+        return dimensionId;
     }
 
     @Override
