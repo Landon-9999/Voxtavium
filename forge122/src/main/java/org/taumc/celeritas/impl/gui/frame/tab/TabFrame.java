@@ -30,7 +30,7 @@ import org.taumc.celeritas.impl.util.ComponentUtil;
 import org.taumc.celeritas.impl.util.Dim2i;
 
 public class TabFrame extends AbstractFrame {
-    private record Category(ITextComponent title, MenuIcons icon, List<Tab<?>> tabs, boolean overview) {
+    private record Category(ITextComponent title, MenuIcons icon, List<Tab<?>> tabs, boolean overview, boolean expandable) {
         Tab<?> firstAvailable() {
             for (Tab<?> tab : this.tabs) if (tab.isSelectable()) return tab;
             return null;
@@ -66,7 +66,7 @@ public class TabFrame extends AbstractFrame {
         }
     }
 
-    private record SidebarRow(ITextComponent title, MenuIcons icon, int iconIndent, boolean root, boolean expanded,
+    private record SidebarRow(ITextComponent title, MenuIcons icon, int iconIndent, boolean root, String indicator,
                               Runnable action, Supplier<Boolean> selected, Supplier<Boolean> available,
                               Supplier<ITextComponent> unavailableReason, SidebarLabel label) {
     }
@@ -80,7 +80,8 @@ public class TabFrame extends AbstractFrame {
 
     private static final HeaderLink[] HEADER_LINKS = HeaderLink.values();
     private static final int ROOT_ICON_INDENT = 5;
-    private static final int ROOT_TRAILING_SPACE = 18;
+    private static final int TRAILING_SPACE = 8;
+    private static final int INDICATOR_SPACE = 10;
     private static final int SIDEBAR_SCROLLBAR_SPACE = 11;
 
     private final Dim2i tabSection;
@@ -119,19 +120,21 @@ public class TabFrame extends AbstractFrame {
                 this.categories.add(new Category(Tab.idComponent(entry.getKey()),
                         entry.getKey().equals("celeritas_shaders") ? MenuIcons.SUN : MenuIcons.PACKAGE, pages,
                         entry.getKey().equals("celeritas_addons")
-                                && pages.get(0).id().equals(OptionIdentifier.create("celeritas", "addons"))));
+                                && pages.get(0).id().equals(OptionIdentifier.create("celeritas", "addons")), true));
             } else {
                 for (Tab<?> tab : pages) {
-                    this.categories.add(new Category(tab.title(), MenuIcons.forPage(tab.id()), List.of(tab), false));
+                    this.categories.add(new Category(tab.title(), MenuIcons.forPage(tab.id()), List.of(tab), false,
+                            tab.page() != null));
                 }
             }
         }
         int minimumWidth = 0;
-        int labelSpace = ROOT_ICON_INDENT + MenuIcons.SIZE + 3 + ROOT_TRAILING_SPACE
+        int labelSpace = ROOT_ICON_INDENT + MenuIcons.SIZE + 3 + TRAILING_SPACE
                 + MenuHeaderLayout.PANE_GAP + SIDEBAR_SCROLLBAR_SPACE;
         for (Category category : this.categories) {
             minimumWidth = Math.max(minimumWidth,
-                    this.font.getStringWidth(TextFormatting.BOLD + category.title().getUnformattedText()) + labelSpace);
+                    this.font.getStringWidth(TextFormatting.BOLD + category.title().getUnformattedText()) + labelSpace
+                            + (category.expandable() ? INDICATOR_SPACE : 0));
         }
         int width = MenuHeaderLayout.sidebarWidth(dim.width(), sidebarWidth, minimumWidth);
         this.tabSection = new Dim2i(dim.x(), dim.y(), width, dim.height());
@@ -232,10 +235,11 @@ public class TabFrame extends AbstractFrame {
                 scroll.getViewportDimension().height(), scroll.getContentFrame().getDimensions().height());
     }
 
-    private SidebarRow sidebarRow(ITextComponent title, MenuIcons icon, int iconIndent, boolean root, boolean expanded,
+    private SidebarRow sidebarRow(ITextComponent title, MenuIcons icon, int iconIndent, boolean root, String indicator,
                                   Runnable action, Supplier<Boolean> selected, Supplier<Boolean> available,
                                   Supplier<ITextComponent> unavailableReason, int width) {
-        int textWidth = Math.max(1, width - iconIndent - MenuIcons.SIZE - 3 - (root ? ROOT_TRAILING_SPACE : 8));
+        int textWidth = Math.max(1, width - iconIndent - MenuIcons.SIZE - 3 - TRAILING_SPACE
+                - (indicator == null ? 0 : INDICATOR_SPACE));
         List<String> lines;
         boolean clipped;
         String text = title.getFormattedText();
@@ -254,7 +258,7 @@ public class TabFrame extends AbstractFrame {
         }
         int widthUsed = 0;
         for (String line : lines) widthUsed = Math.max(widthUsed, this.font.getStringWidth(line));
-        return new SidebarRow(title, icon, iconIndent, root, expanded, action, selected, available,
+        return new SidebarRow(title, icon, iconIndent, root, indicator, action, selected, available,
                 unavailableReason, SidebarLabel.create(lines, widthUsed, this.font.FONT_HEIGHT, clipped, root));
     }
 
@@ -264,12 +268,14 @@ public class TabFrame extends AbstractFrame {
         int selectedY = 0;
         int selectedHeight = 20;
         for (Category category : this.categories) {
-            boolean expanded = category == this.selectedCategory && this.categoryExpanded;
+            boolean expanded = category.expandable() && category == this.selectedCategory && this.categoryExpanded;
+            String indicator = category.expandable() ? (expanded ? "-" : "+") : null;
             ITextComponent title = ComponentUtil.literal(category.title().getUnformattedText()).setStyle(new Style().setBold(true));
-            SidebarRow root = this.sidebarRow(title, category.icon(), ROOT_ICON_INDENT, true, expanded, () -> {
+            SidebarRow root = this.sidebarRow(title, category.icon(), ROOT_ICON_INDENT, true, indicator, () -> {
                 Tab<?> tab = category.firstAvailable();
                 if (tab == null) return;
                 if (category == this.selectedCategory && tab == this.selectedTab) {
+                    if (!category.expandable()) return;
                     this.categoryExpanded = !this.categoryExpanded;
                     this.buildFrame();
                 } else if (tab.onSelectFunction().get()) {
@@ -286,7 +292,7 @@ public class TabFrame extends AbstractFrame {
             if (category.tabs().size() == 1 && !category.overview()) {
                 for (OptionPageFrame.GroupAnchor anchor : this.groupAnchors()) {
                     SidebarRow row = this.sidebarRow(OptionGroupNames.title(anchor.group()), MenuIcons.forGroup(anchor.group()),
-                            14, false, false, () -> this.jumpToGroup(anchor),
+                            14, false, null, () -> this.jumpToGroup(anchor),
                             () -> this.highlightedGroup == anchor.group(), this.selectedTab::isSelectable,
                             this.selectedTab.unavailableReason(), width);
                     if (row.selected().get()) {
@@ -299,7 +305,7 @@ public class TabFrame extends AbstractFrame {
             } else {
                 for (int i = category.overview() ? 1 : 0; i < category.tabs().size(); i++) {
                     Tab<?> tab = category.tabs().get(i);
-                    SidebarRow row = this.sidebarRow(tab.title(), MenuIcons.forPage(tab.id()), 14, false, false, () -> {
+                    SidebarRow row = this.sidebarRow(tab.title(), MenuIcons.forPage(tab.id()), 14, false, null, () -> {
                         if (tab.onSelectFunction().get()) this.setTab(tab);
                     }, () -> this.selectedTab == tab, tab::isSelectable, tab.unavailableReason(), width);
                     if (row.selected().get()) {
@@ -354,8 +360,8 @@ public class TabFrame extends AbstractFrame {
                 this.drawRect(graphics, iconX, underlineY, x + label.width(), underlineY + 1,
                         DefaultColors.ELEMENT_ACTIVATED);
             }
-            if (this.row.root()) {
-                this.drawString(graphics, this.row.expanded() ? "-" : "+", this.dim.getLimitX() - 10,
+            if (this.row.indicator() != null) {
+                this.drawString(graphics, this.row.indicator(), this.dim.getLimitX() - INDICATOR_SPACE,
                         this.dim.getCenterY() - 4, color);
             }
         }
