@@ -500,14 +500,17 @@ public class SodiumGameOptionPages {
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build()
                 )
-                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                .add(OptionImpl.createBuilder(SodiumGameOptions.LeafFaceCullingMode.class, sodiumOpts)
                         .setId(StandardOptions.Option.LEAF_FACE_CULLING)
                         .setName(ComponentUtil.translatable("celeritas.options.leaf_face_culling.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.leaf_face_culling.tooltip"))
-                        .setControl(TickBoxControl::new)
+                        .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.LeafFaceCullingMode.class, new ITextComponent[] {
+                                ComponentUtil.translatable("options.off"),
+                                ComponentUtil.translatable("celeritas.options.leaf_face_culling.smart"),
+                                ComponentUtil.translatable("celeritas.options.leaf_face_culling.aggressive") }))
                         .setImpact(OptionImpact.VARIES)
-                        .setBinding((opts, value) -> opts.performance.useLeafFaceCulling = value,
-                                opts -> opts.performance.useLeafFaceCulling)
+                        .setBinding((opts, value) -> opts.performance.leafFaceCullingMode = value,
+                                opts -> opts.performance.leafFaceCullingMode)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build()
                 )

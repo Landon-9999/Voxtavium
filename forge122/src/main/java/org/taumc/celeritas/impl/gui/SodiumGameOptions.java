@@ -221,6 +221,9 @@ public class SodiumGameOptions {
         this.quality.dynamicLightLimit = DynamicLightFrame.clampLightLimit(this.quality.dynamicLightLimit);
         this.quality.cloudHeightOffset = Math.clamp(this.quality.cloudHeightOffset, -128, 256);
         this.quality.terrainFogDistance = Math.clamp(this.quality.terrainFogDistance, 0, 32);
+        if (this.performance.leafFaceCullingMode == null) {
+            this.performance.leafFaceCullingMode = LeafFaceCullingMode.OFF;
+        }
         if (this.quality.antiAliasing == null) {
             this.quality.antiAliasing = AntiAliasingMode.OFF;
         }
@@ -257,7 +260,7 @@ public class SodiumGameOptions {
         public boolean useFogOcclusion = false;
         public boolean useCameraSectionOcclusion = true;
         public boolean useBlockFaceCulling = true;
-        public boolean useLeafFaceCulling = false;
+        public LeafFaceCullingMode leafFaceCullingMode = LeafFaceCullingMode.OFF;
         public boolean useCompactVertexFormat = false;
         public boolean useItemPerformance = true;
         @SerializedName("use_translucent_face_sorting_v2")
@@ -391,6 +394,12 @@ public class SodiumGameOptions {
         public int refreshInterval = 500;
         public int scale = 100;
         public boolean background = true;
+    }
+
+    public enum LeafFaceCullingMode {
+        OFF,
+        SMART,
+        AGGRESSIVE
     }
 
     public enum AntiAliasingMode {

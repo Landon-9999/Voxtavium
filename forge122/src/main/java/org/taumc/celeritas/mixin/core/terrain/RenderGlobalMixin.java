@@ -60,6 +60,8 @@ import org.taumc.celeritas.impl.render.entity.EntityShadowBatch;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.impl.render.model.SrpModelSupport;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
+import org.taumc.celeritas.impl.render.terrain.LeafFaceCulling;
+import org.taumc.celeritas.impl.gui.SodiumGameOptions.LeafFaceCullingMode;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinEntityRendererLightmapAccessor;
 import org.taumc.celeritas.mixin.shaders.accessor.MixinRenderManagerAccessor;
 import org.taumc.celeritas.impl.render.entity.SmoothEntityLight;
@@ -171,7 +173,10 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     }
 
     @Inject(method = "notifyBlockUpdate", at = @At("HEAD"))
-    private void celeritas$invalidateCameraRegionOnBlockChange(World world, BlockPos pos, IBlockState oldState, IBlockState newState, int flags, CallbackInfo ci) {
+    private void celeritas$invalidateOnBlockChange(World world, BlockPos pos, IBlockState oldState, IBlockState newState, int flags, CallbackInfo ci) {
+        if (CeleritasVintage.options().performance.leafFaceCullingMode == LeafFaceCullingMode.SMART) {
+            LeafFaceCulling.rebuildSecondLayer(this.renderer, world, pos, oldState, newState, (flags & 8) != 0);
+        }
         if (oldState == null || newState == null) {
             this.renderer.onBlockOcclusionChanged(pos, true);
             return;
