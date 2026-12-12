@@ -2,6 +2,7 @@ package org.taumc.celeritas.mixin.core.terrain;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import it.unimi.dsi.fastutil.objects.Object2IntFunction;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.IrisVintage;
 import net.irisshaders.iris.pipeline.CommonIrisRenderingPipeline;
@@ -74,7 +75,13 @@ import java.util.*;
 @Mixin(RenderGlobal.class)
 public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<CeleritasWorldRenderer> {
     @Unique
-    private static final NamespacedId celeritas$ENDER_DRAGON_ENTITY_ID = new NamespacedId("minecraft", "ender_dragon");
+    private static final ResourceLocation celeritas$ENDER_DRAGON_ENTITY_ID = new ResourceLocation("minecraft", "ender_dragon");
+
+    @Unique
+    private final Object2IntOpenHashMap<ResourceLocation> celeritas$entityShaderIds = new Object2IntOpenHashMap<>();
+
+    @Unique
+    private Object2IntFunction<NamespacedId> celeritas$entityIdSource;
 
     @Unique
     private static final int celeritas$IRIS_ENTITY_ATTRIBUTE_INDEX = 11;
@@ -115,6 +122,8 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     @Inject(method = "loadRenderers", at = @At("HEAD"))
     private void celeritas$prepareRendererReload(CallbackInfo ci) {
         BenchmarkRecorder.markRendererReload();
+        this.celeritas$entityIdSource = null;
+        this.celeritas$entityShaderIds.clear();
 
         RenderDevice.enterManagedCode();
 
@@ -133,6 +142,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void init(Minecraft minecraft, CallbackInfo ci) {
+        this.celeritas$entityShaderIds.defaultReturnValue(Integer.MIN_VALUE);
         this.renderer = new CeleritasWorldRenderer();
     }
 
@@ -496,13 +506,23 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             return -1;
         }
 
-        NamespacedId id = new NamespacedId(location.getNamespace(), location.getPath());
-        if (entityIds.containsKey(id)) {
-            return entityIds.getInt(id);
+        if (this.celeritas$entityIdSource != entityIds) {
+            this.celeritas$entityShaderIds.clear();
+            this.celeritas$entityIdSource = entityIds;
         }
+        int cached = this.celeritas$entityShaderIds.getInt(location);
+        if (cached != Integer.MIN_VALUE) return cached;
 
-        NamespacedId modernAlias = this.celeritas$getModernEntityAlias(id);
-        return modernAlias != null && entityIds.containsKey(modernAlias) ? entityIds.getInt(modernAlias) : -1;
+        NamespacedId id = new NamespacedId(location.getNamespace(), location.getPath());
+        int resolved;
+        if (entityIds.containsKey(id)) {
+            resolved = entityIds.getInt(id);
+        } else {
+            NamespacedId alias = this.celeritas$getModernEntityAlias(id);
+            resolved = alias != null && entityIds.containsKey(alias) ? entityIds.getInt(alias) : -1;
+        }
+        this.celeritas$entityShaderIds.put(location, resolved);
+        return resolved;
     }
 
     @Unique
@@ -525,12 +545,6 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
             case "fireworks_rocket" -> new NamespacedId("minecraft", "firework_rocket");
             default -> null;
         };
-    }
-
-    @Unique
-    private boolean celeritas$isEnderDragon(Entity entity) {
-        ResourceLocation location = EntityList.getKey(entity);
-        return location != null && celeritas$ENDER_DRAGON_ENTITY_ID.equals(new NamespacedId(location.getNamespace(), location.getPath()));
     }
 
     @Unique
@@ -681,7 +695,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
                 }
 
                 // Check if any corners of the bounding box are in a visible subchunk
-                if(!this.celeritas$isEnderDragon(entity) && !CeleritasWorldRenderer.instance().isEntityVisible(entity)) {
+                if (!this.renderer.isEntityVisible(entity) && !celeritas$ENDER_DRAGON_ENTITY_ID.equals(EntityList.getKey(entity))) {
                     continue;
                 }
 
