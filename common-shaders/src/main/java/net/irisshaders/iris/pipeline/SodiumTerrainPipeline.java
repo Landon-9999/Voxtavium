@@ -33,12 +33,15 @@ import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.IntFunction;
+import java.util.regex.Pattern;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINECRAFT_SHIM;
 
 public class SodiumTerrainPipeline {
+    private static final Pattern SECONDARY_SHADOW_DEPTH = Pattern.compile("\\bshadowtex1(?:HW)?\\b");
+    private static final Pattern LEGACY_SHADOW = Pattern.compile("\\bshadow\\b");
 	private final WorldRenderingPipeline parent;
 	private final CustomUniforms customUniforms;
 	private final IntFunction<ProgramSamplers> createTerrainSamplers;
@@ -87,6 +90,15 @@ public class SodiumTerrainPipeline {
         gbufferProgramSource.put(IrisTerrainPass.SHADOW_CUTOUT, first(programSet.get(ProgramId.ShadowCutout), programSet.getShadow()));
         gbufferProgramSource.put(IrisTerrainPass.SHADOW_TRANSLUCENT, first(programSet.get(ProgramId.ShadowWater), programSet.getShadow()));
 
+        if (shadowTargets != null && !shadowTargets.isPreTranslucentDepthUsed()) {
+            for (var program : gbufferProgramSource.values()) {
+                if (program.isPresent() && maySamplePreTranslucentShadowDepth(program.get().getSourcesMap().values())) {
+                    shadowTargets.setPreTranslucentDepthUsed();
+                    break;
+                }
+            }
+        }
+
 		this.programSet = programSet;
         this.passInfoMap = new EnumMap<>(IrisTerrainPass.class);
 
@@ -120,6 +132,24 @@ public class SodiumTerrainPipeline {
 		this.createTerrainImages = createTerrainImages;
 		this.createShadowImages = createShadowImages;
 	}
+
+    static boolean maySamplePreTranslucentShadowDepth(Collection<String> stages) {
+        boolean waterShadow = false;
+        for (String source : stages) {
+            if (source.contains("shadowtex1") && SECONDARY_SHADOW_DEPTH.matcher(source).find()) {
+                return true;
+            }
+            waterShadow |= source.contains("watershadow");
+        }
+        if (waterShadow) {
+            for (String source : stages) {
+                if (LEGACY_SHADOW.matcher(source).find()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
 	@SafeVarargs
 	private static <T> Optional<T> first(Optional<T>... candidates) {

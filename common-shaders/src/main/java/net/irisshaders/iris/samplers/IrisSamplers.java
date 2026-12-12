@@ -136,11 +136,12 @@ public class IrisSamplers {
 		if (waterShadowEnabled) {
 			usesShadows = true;
 			samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTexture()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 0, "shadowtex0", "watershadow"), "shadowtex0", "watershadow");
-			samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTextureNoTranslucents()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 1, "shadowtex1", "shadow"),
-				"shadowtex1", "shadow");
+			addPreTranslucentShadowSampler(samplers, shadowRenderTargets,
+				getShadowSampler(samplers, shadowRenderTargets, 1, "shadowtex1", "shadow"), "shadowtex1", "shadow");
 		} else {
 			usesShadows = samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTexture()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 0, "shadowtex0", "shadow"), "shadowtex0", "shadow");
-			usesShadows |= samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTextureNoTranslucents()::getTextureId, getShadowSampler(samplers, shadowRenderTargets, 1, "shadowtex1"), "shadowtex1");
+			usesShadows |= addPreTranslucentShadowSampler(samplers, shadowRenderTargets,
+				getShadowSampler(samplers, shadowRenderTargets, 1, "shadowtex1"), "shadowtex1");
 		}
 
 		if (flipped == null) {
@@ -171,10 +172,21 @@ public class IrisSamplers {
 		}
 
 		if (shadowRenderTargets.isHardwareFiltered(1) && separateHardwareSamplers) {
-			samplers.addDynamicSampler(TextureType.TEXTURE_2D, shadowRenderTargets.getDepthTextureNoTranslucents()::getTextureId, shadowRenderTargets.isLinearFiltered(1) ? SHADOW_SAMPLER_LINEAR : SHADOW_SAMPLER_NEAREST, "shadowtex1HW");
+			addPreTranslucentShadowSampler(samplers, shadowRenderTargets,
+				shadowRenderTargets.isLinearFiltered(1) ? SHADOW_SAMPLER_LINEAR : SHADOW_SAMPLER_NEAREST, "shadowtex1HW");
 		}
 
 		return usesShadows;
+	}
+
+	private static boolean addPreTranslucentShadowSampler(SamplerHolder samplers, ShadowRenderTargets targets,
+			GlSampler sampler, String... names) {
+		boolean active = samplers.addDynamicSampler(TextureType.TEXTURE_2D,
+			targets.getDepthTextureNoTranslucents()::getTextureId, sampler, names);
+		if (active && !samplers.hasCustomTextureOverride(names)) {
+			targets.setPreTranslucentDepthUsed();
+		}
+		return active;
 	}
 
 	private static GlSampler getShadowSampler(SamplerHolder samplers, ShadowRenderTargets targets, int index,

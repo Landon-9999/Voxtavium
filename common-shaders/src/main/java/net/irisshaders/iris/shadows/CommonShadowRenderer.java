@@ -189,6 +189,9 @@ public abstract class CommonShadowRenderer {
         RENDER_SYSTEM.glActiveTexture(GL20C.GL_TEXTURE4);
 
         for (MipmapPass mipmapPass : mipmapPasses) {
+            if (!targets.isPreTranslucentDepthUsed() && mipmapPass.texture() == targets.getDepthTextureNoTranslucents().getTextureId()) {
+                continue;
+            }
             setupMipmappingForTexture(mipmapPass.texture(), mipmapPass.targetFilteringMode());
         }
 

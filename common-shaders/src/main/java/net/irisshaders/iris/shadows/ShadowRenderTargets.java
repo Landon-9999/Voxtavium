@@ -42,6 +42,7 @@ public class ShadowRenderTargets {
 	private final boolean shouldRefresh;
 	private boolean fullClearRequired;
 	private boolean translucentDepthDirty;
+	private boolean preTranslucentDepthUsed;
 
 	public ShadowRenderTargets(WorldRenderingPipeline pipeline, int resolution, PackShadowDirectives shadowDirectives) {
 		this.pipeline = pipeline;
@@ -181,7 +182,19 @@ public class ShadowRenderTargets {
 		return depthSourceFb;
 	}
 
+	public void setPreTranslucentDepthUsed() {
+		preTranslucentDepthUsed = true;
+	}
+
+	public boolean isPreTranslucentDepthUsed() {
+		return preTranslucentDepthUsed;
+	}
+
 	public void copyPreTranslucentDepth() {
+		if (!preTranslucentDepthUsed) {
+			return;
+		}
+
 		if (translucentDepthDirty) {
 			translucentDepthDirty = false;
 			IrisRenderSystem.blitFramebuffer(depthSourceFb.getId(), noTranslucentsDestFb.getId(), 0, 0, resolution, resolution,
