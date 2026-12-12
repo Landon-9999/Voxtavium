@@ -57,8 +57,14 @@ public final class BatchAssembler {
         if (pass.isSorted()) {
             // Sorted passes keep the FULL layout: real per-facing index offsets, so no merging is possible, and no
             // culling is applied. In practice only UNASSIGNED is ever populated.
-            // We need one command per section count and facing.
-            var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
+            int capacity = 0;
+            for (int i = 0; i < sectionCount; i++) {
+                capacity += Integer.bitCount(storage.getSliceMask(sections[i] & 0xFF));
+            }
+            if (capacity == 0) {
+                return null;
+            }
+            var batch = createBatch(capacity);
             fillSorted(batch, storage, sections, sectionCount, reverse, primitiveType);
             return batch;
         }
@@ -72,7 +78,7 @@ public final class BatchAssembler {
 
         if (!useBlockFaceCulling) {
             // Every facing visible everywhere.
-            var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
+            var batch = createBatch(sectionCount);
             fillSingleRun(batch, storage, sections, sectionCount, reverse, primitiveType, 0, ModelQuadFacing.COUNT - 1);
             return batch;
         }
@@ -94,7 +100,7 @@ public final class BatchAssembler {
             return null;
         }
 
-        var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
+        var batch = createBatch(sectionCount * runCount);
         if (runCount == 1) {
             fillSingleRun(batch, storage, sections, sectionCount, reverse, primitiveType,
                     runFirst(runs, 0), runLast(runs, 0));
@@ -471,10 +477,11 @@ public final class BatchAssembler {
         final int step = reverse ? -1 : 1;
 
         for (int i = 0; i < sectionCount; i++, cursor += step) {
-            long pMeshData = pBase + ((sections[cursor] & 0xFF) * stride);
+            int index = sections[cursor] & 0xFF;
+            long pMeshData = pBase + (index * stride);
 
-            for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
-                // Unconditionally append; it skips empty commands automatically.
+            for (int mask = storage.getSliceMask(index); mask != 0; mask &= mask - 1) {
+                int facing = Integer.numberOfTrailingZeros(mask);
                 batch.appendDrawCommand(
                         SectionRenderDataUnsafe.Strategy.FULL.getVertexOffset(pMeshData, facing),
                         SectionRenderDataUnsafe.Strategy.FULL.getElementCount(pMeshData, facing, primitiveType),
