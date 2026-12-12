@@ -19,14 +19,17 @@ public final class RenderedItemMaterial {
 
     public static int id(ItemStack stack) {
         var item = stack.getItem();
+        var ids = WorldRenderingSettings.INSTANCE.getItemIds();
+        var name = item.getRegistryName();
+        if (ids != null && name != null) {
+            var key = names.computeIfAbsent(name, id -> new NamespacedId(id.getNamespace(), id.getPath()));
+            if (!(item instanceof ItemBlock) || ids.containsKey(key)) return ids.getInt(key);
+        }
         if (item instanceof ItemBlock blockItem) {
             var state = blockItem.getBlock().getStateFromMeta(item.getMetadata(stack.getMetadata()));
             return VintageWorldRenderingSettings.INSTANCE.getBlockStateIds().getOrDefault(state, 0);
         }
-        var name = item.getRegistryName();
-        var ids = WorldRenderingSettings.INSTANCE.getItemIds();
-        if (name == null || ids == null) return 0;
-        return ids.getInt(names.computeIfAbsent(name, key -> new NamespacedId(key.getNamespace(), key.getPath())));
+        return 0;
     }
 
     public static void applyEntityStack(ItemStack stack) {
