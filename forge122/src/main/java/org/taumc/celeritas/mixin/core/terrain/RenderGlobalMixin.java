@@ -154,6 +154,8 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
     @Inject(method = "setWorldAndLoadRenderers", at = @At("RETURN"))
     private void onWorldChanged(WorldClient world, CallbackInfo ci) {
         DynamicLighting.clear();
+        this.celeritas$entityGatherer.clear();
+        this.celeritas$collectedEntities = null;
         RenderDevice.enterManagedCode();
 
         try {

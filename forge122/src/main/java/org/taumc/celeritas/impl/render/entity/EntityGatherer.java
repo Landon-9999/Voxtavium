@@ -1,5 +1,7 @@
 package org.taumc.celeritas.impl.render.entity;
 
+import it.unimi.dsi.fastutil.objects.ReferenceSet;
+import net.minecraft.client.multiplayer.ChunkProviderClient;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ClassInheritanceMultiMap;
@@ -16,6 +18,15 @@ public class EntityGatherer {
 
     private final List<Entity>[] entityLists;
     private final Consumer<Entity> addEntity;
+    private final Consumer<List<Entity>> addSection;
+
+    public interface Provider {
+        ReferenceSet<List<Entity>> celeritas$getOccupiedSections();
+    }
+
+    public interface Section<T> {
+        void celeritas$trackOccupancy(ReferenceSet<List<T>> occupied);
+    }
 
     @SuppressWarnings("unchecked")
     public EntityGatherer() {
@@ -31,6 +42,7 @@ public class EntityGatherer {
                 }
             }
         };
+        this.addSection = entities -> entities.forEach(this.addEntity);
     }
 
     public void clear() {
@@ -43,7 +55,10 @@ public class EntityGatherer {
         Consumer<Entity> addEntity = this.addEntity;
         // Iterate directly over chunk entity lists where possible - mods may create multipart entities that are not
         // added to the main loadedEntityList.
-        if (world.getChunkProvider() instanceof ChunkProviderClientAccessor provider) {
+        var chunks = world.getChunkProvider();
+        if (chunks.getClass() == ChunkProviderClient.class && chunks instanceof Provider indexed) {
+            indexed.celeritas$getOccupiedSections().forEach(this.addSection);
+        } else if (chunks instanceof ChunkProviderClientAccessor provider) {
             var loadedChunks = provider.celeritas$getLoadedChunks();
             for (Chunk chunk : loadedChunks.values()) {
                 if (!((ChunkAccessor)chunk).celeritas$getHasEntities()) {
