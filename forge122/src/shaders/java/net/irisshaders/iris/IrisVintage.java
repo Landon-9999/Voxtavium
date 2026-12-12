@@ -23,6 +23,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.DimensionType;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.WorldProviderEnd;
 import org.taumc.celeritas.CeleritasShaderVersionService;
@@ -47,6 +48,7 @@ import java.nio.IntBuffer;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,6 +61,7 @@ import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 public class IrisVintage implements CeleritasShaderVersionService {
     private static boolean renderSystemInitialized;
     private static String missingShaderFeatures;
+    private static final Map<DimensionType, NamespacedId> PROVIDER_KEYS = new IdentityHashMap<>();
     private static ShaderDimensionMappings shaderDimensions = ShaderDimensionMappings.EMPTY;
     private static Map<NamespacedId, NamespacedId> shaderItems = Map.of();
 
@@ -486,19 +489,15 @@ public class IrisVintage implements CeleritasShaderVersionService {
     }
 
     public static NamespacedId getProviderDimensionKey(WorldClient world) {
-        int dimension = world.provider.getDimension();
-        NamespacedId dimensionId;
-        if (dimension == 0) {
-            dimensionId = DimensionId.OVERWORLD;
-        } else if (dimension == -1) {
-            dimensionId = DimensionId.NETHER;
-        } else if (dimension == 1) {
-            dimensionId = DimensionId.END;
-        } else {
-            String name = world.provider.getDimensionType().getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./:-]", "_");
-            dimensionId = name.contains(":") ? new NamespacedId(name) : new NamespacedId("forge", name);
-        }
-        return dimensionId;
+        return switch (world.provider.getDimension()) {
+            case 0 -> DimensionId.OVERWORLD;
+            case -1 -> DimensionId.NETHER;
+            case 1 -> DimensionId.END;
+            default -> PROVIDER_KEYS.computeIfAbsent(world.provider.getDimensionType(), type -> {
+                String name = type.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_./:-]", "_");
+                return name.contains(":") ? new NamespacedId(name) : new NamespacedId("forge", name);
+            });
+        };
     }
 
     @Override

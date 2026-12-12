@@ -51,6 +51,7 @@ public class VintageIdMapUniforms implements IdMapUniforms {
     private static final class HeldItemState {
         private final EnumHand hand;
         private final Object2IntFunction<NamespacedId> itemIdMap;
+        private Item lastItem;
         private int itemId = -1;
         private int lightValue;
         private Vector3f lightColor = WHITE_LIGHT;
@@ -73,16 +74,20 @@ public class VintageIdMapUniforms implements IdMapUniforms {
             }
 
             Item item = stack.getItem();
-            ResourceLocation name = item.getRegistryName();
-            NamespacedId mappedName = name == null ? null : new NamespacedId(name.getNamespace(), name.getPath());
-            this.itemId = mappedName != null && this.itemIdMap.containsKey(mappedName)
-                    ? this.itemIdMap.getInt(mappedName)
-                    : Item.getIdFromItem(item);
+            if (item != this.lastItem) {
+                ResourceLocation name = item.getRegistryName();
+                NamespacedId mappedName = name == null ? null : new NamespacedId(name.getNamespace(), name.getPath());
+                this.itemId = mappedName != null && this.itemIdMap.containsKey(mappedName)
+                        ? this.itemIdMap.getInt(mappedName)
+                        : Item.getIdFromItem(item);
+                this.lastItem = item;
+            }
             this.lightValue = getLightValue(item, stack);
             this.lightColor = WHITE_LIGHT;
         }
 
         private void clear() {
+            this.lastItem = null;
             this.itemId = -1;
             this.lightValue = 0;
             this.lightColor = WHITE_LIGHT;
