@@ -1,9 +1,13 @@
 package org.taumc.celeritas.mixin.core;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.settings.GameSettings;
+import org.lwjgl.input.Keyboard;
 import org.objectweb.asm.Opcodes;
 import org.lwjglx.opengl.Display;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +23,7 @@ import org.taumc.celeritas.impl.gui.SodiumGameOptions;
 import org.taumc.celeritas.impl.gui.hud.FpsOverlay;
 import org.taumc.celeritas.impl.render.WorldAntiAliasing;
 import org.taumc.celeritas.impl.render.model.SrpGpuBatch;
+import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
 @Mixin(Minecraft.class)
 public class MinecraftMixin {
@@ -49,6 +54,18 @@ public class MinecraftMixin {
     private int celeritas$limitBackgroundFps(int currentLimit) {
         if (!Display.isCreated()) return currentLimit;
         return CeleritasVintage.options().performance.applyBackgroundFpsLimit(currentLimit, Display.isActive());
+    }
+
+    @WrapOperation(method = "processKeyF3", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;loadRenderers()V"))
+    private void celeritas$reloadChunks(RenderGlobal global, Operation<Void> original, int key) {
+        var renderer = CeleritasWorldRenderer.instanceNullable();
+        if (key == Keyboard.KEY_A && renderer != null && renderer.getRenderSectionManager() != null) {
+            BenchmarkRecorder.markRendererReload();
+            renderer.getRenderSectionManager().refreshTerrain();
+        } else {
+            original.call(global);
+        }
     }
 
     @Redirect(method = "processKeyBinds", at = @At(value = "FIELD",

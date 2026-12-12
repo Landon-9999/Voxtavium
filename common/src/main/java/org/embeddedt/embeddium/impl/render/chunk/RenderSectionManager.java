@@ -900,7 +900,8 @@ public abstract class RenderSectionManager {
 
     public void scheduleRebuildAll() {
         for (var section : this.sectionByPosition.values()) {
-            if (!this.isSectionVisuallyEmpty(section.getChunkX(), section.getChunkY(), section.getChunkZ())) {
+            if ((section.isBuilt() && section.getBuiltContext() != RenderSection.EMPTY_DATA)
+                    || !this.isSectionVisuallyEmpty(section.getChunkX(), section.getChunkY(), section.getChunkZ())) {
                 this.invalidateCachedSectionData(section);
                 section.requestUpdate(ChunkUpdateType.REBUILD);
             }

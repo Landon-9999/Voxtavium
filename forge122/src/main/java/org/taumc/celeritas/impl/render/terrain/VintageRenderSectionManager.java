@@ -549,6 +549,13 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         return !CeleritasVintage.options().performance.alwaysDeferChunkUpdates;
     }
 
+    public void refreshTerrain() {
+        this.sectionCache.clear();
+        this.cameraDirectionsDirty = true;
+        this.cameraRegionDirty = true;
+        this.scheduleRebuildAll();
+    }
+
     @Override
     protected void scheduleSectionForRebuild(int x, int y, int z, boolean important) {
         this.sectionCache.invalidate(x, y, z);

@@ -61,6 +61,10 @@ public class ClonedChunkSectionCache {
         return new ClonedChunkSection(this.world, x, y, z);
     }
 
+    public synchronized void clear() {
+        this.positionToEntry.clear();
+    }
+
     public synchronized void invalidate(int x, int y, int z) {
         this.positionToEntry.remove(PositionUtil.packSection(x, y, z));
     }
