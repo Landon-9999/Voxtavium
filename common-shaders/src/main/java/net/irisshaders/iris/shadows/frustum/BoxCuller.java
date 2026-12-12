@@ -14,6 +14,10 @@ public class BoxCuller {
 		this.maxDistance = maxDistance;
 	}
 
+	public double getMaxDistance() {
+		return this.maxDistance;
+	}
+
 	public void setPosition(double cameraX, double cameraY, double cameraZ) {
 		this.minAllowedX = cameraX - maxDistance;
 		this.maxAllowedX = cameraX + maxDistance;

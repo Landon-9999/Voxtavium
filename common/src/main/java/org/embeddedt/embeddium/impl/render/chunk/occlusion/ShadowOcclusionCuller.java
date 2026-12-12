@@ -107,41 +107,55 @@ final class ShadowOcclusionCuller {
     private void includeRequiredCoverage(OcclusionCuller.Visitor visitor, Viewport viewport, float searchDistance,
                                          ShadowSearchFrustum frustum, long frameStamp) {
         final long[] visitState = this.lattice.shadowVisitState;
-        final var sections = this.lattice.latticeSection;
         final CameraTransform transform = viewport.getTransform();
+        final var camera = viewport.getChunkCoord();
+        final double radiusLimit = frustum.requiredCoverageRadius();
+        final double distance = radiusLimit < searchDistance ? radiusLimit : searchDistance;
+        final int reach = 1 + (int) Math.ceil(distance / 16.0);
+        final int minX = Math.max(this.lattice.baseX + 1, camera.x() - reach);
+        final int minY = Math.max(this.lattice.baseY + 1, camera.y() - reach);
+        final int minZ = Math.max(this.lattice.baseZ + 1, camera.z() - reach);
+        final int maxX = Math.min(this.lattice.baseX + this.lattice.dimX - 2, camera.x() + reach);
+        final int maxY = Math.min(this.lattice.baseY + this.lattice.dimY - 2, camera.y() + reach);
+        final int maxZ = Math.min(this.lattice.baseZ + this.lattice.dimZ - 2, camera.z() + reach);
+        final float radius = OcclusionCuller.CHUNK_SECTION_SIZE;
+        if (minY > maxY) {
+            return;
+        }
 
-        for (int idx = 0; idx < sections.length; idx++) {
-            var section = sections[idx];
-            if (section == null || (visitState[idx] >= frameStamp && (visitState[idx] & REPORTED_BIT) != 0)) {
-                continue;
-            }
-
-            int x = section.getChunkX();
-            int y = section.getChunkY();
-            int z = section.getChunkZ();
+        for (int x = minX; x <= maxX; x++) {
             float cx = ((x << 4) + 8 - transform.intX) - transform.fracX;
-            float cy = ((y << 4) + 8 - transform.intY) - transform.fracY;
-            float cz = ((z << 4) + 8 - transform.intZ) - transform.fracZ;
-            float radius = 9.125f;
-            if (!frustum.isRequiredCoverage(cx - radius, cy - radius, cz - radius,
-                    cx + radius, cy + radius, cz + radius)) {
-                continue;
-            }
+            for (int z = minZ; z <= maxZ; z++) {
+                float cz = ((z << 4) + 8 - transform.intZ) - transform.fracZ;
+                int idx = this.lattice.indexOf(x, minY, z);
+                for (int y = minY; y <= maxY; y++, idx++) {
+                    long state = visitState[idx];
+                    if (state == SectionLattice.SENTINEL || (state >= frameStamp && (state & REPORTED_BIT) != 0)) {
+                        continue;
+                    }
 
-            int regionId = this.lattice.regionOfCell[idx];
-            int classification = this.regionCullCache.classify(regionId,
-                    regionOrigin(x, RenderRegion.REGION_WIDTH_SH, RenderRegion.REGION_BLOCK_WIDTH),
-                    regionOrigin(y, RenderRegion.REGION_HEIGHT_SH, RenderRegion.REGION_BLOCK_HEIGHT),
-                    regionOrigin(z, RenderRegion.REGION_LENGTH_SH, RenderRegion.REGION_BLOCK_LENGTH));
-            if (classification == RegionCullCache.OUTSIDE
-                    || (classification != RegionCullCache.FULLY_INSIDE
-                    && !isVisibleInPartialRegion(classification, viewport, transform, x, y, z, searchDistance))) {
-                continue;
-            }
+                    float cy = ((y << 4) + 8 - transform.intY) - transform.fracY;
+                    if (!frustum.isRequiredCoverage(cx - radius, cy - radius, cz - radius,
+                            cx + radius, cy + radius, cz + radius)) {
+                        continue;
+                    }
 
-            visitState[idx] = frameStamp | REPORTED_BIT | SectionLattice.ACCEPTED_BIT;
-            visitor.visit(idx, regionId, LocalSectionIndex.pack(x, y, z),
-                    PackedSectionMetadata.toCompactMeta(this.lattice.sectionMeta[idx]), true);
+                    int regionId = this.lattice.regionOfCell[idx];
+                    int classification = this.regionCullCache.classify(regionId,
+                            regionOrigin(x, RenderRegion.REGION_WIDTH_SH, RenderRegion.REGION_BLOCK_WIDTH),
+                            regionOrigin(y, RenderRegion.REGION_HEIGHT_SH, RenderRegion.REGION_BLOCK_HEIGHT),
+                            regionOrigin(z, RenderRegion.REGION_LENGTH_SH, RenderRegion.REGION_BLOCK_LENGTH));
+                    if (classification == RegionCullCache.OUTSIDE
+                            || (classification != RegionCullCache.FULLY_INSIDE
+                            && !isVisibleInPartialRegion(classification, viewport, transform, x, y, z, searchDistance))) {
+                        continue;
+                    }
+
+                    visitState[idx] = frameStamp | REPORTED_BIT | SectionLattice.ACCEPTED_BIT;
+                    visitor.visit(idx, regionId, LocalSectionIndex.pack(x, y, z),
+                            PackedSectionMetadata.toCompactMeta(this.lattice.sectionMeta[idx]), true);
+                }
+            }
         }
     }
 

@@ -11,6 +11,10 @@ public interface ShadowSearchFrustum {
         return false;
     }
 
+    default double requiredCoverageRadius() {
+        return Double.POSITIVE_INFINITY;
+    }
+
     default boolean isRequiredCoverage(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         return false;
     }

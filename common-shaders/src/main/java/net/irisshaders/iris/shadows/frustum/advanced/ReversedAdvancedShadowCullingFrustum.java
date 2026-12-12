@@ -32,7 +32,16 @@ public class ReversedAdvancedShadowCullingFrustum extends AdvancedShadowCullingF
 
     @Override
     public boolean hasRequiredCoverage() {
-        return true;
+        return boxCuller != null;
+    }
+
+    @Override
+    public double requiredCoverageRadius() {
+        if (boxCuller == null) {
+            return 0.0;
+        }
+        return distanceCuller == null ? boxCuller.getMaxDistance()
+                : Math.min(boxCuller.getMaxDistance(), distanceCuller.getMaxDistance());
     }
 
     @Override
