@@ -156,7 +156,12 @@ public class CeleritasCommand extends CommandBase {
                 sender.sendMessage(new TextComponentString("Hold an item in your main hand"));
                 return;
             }
-            key = player.getHeldItemMainhand().getItem().getRegistryName().toString();
+            ResourceLocation id = player.getHeldItemMainhand().getItem().getRegistryName();
+            if (id == null) {
+                sender.sendMessage(new TextComponentString("The held item has no registry ID"));
+                return;
+            }
+            key = id.toString();
             sendMappingValue(sender, "Item mapping key: ", key);
         } else {
             var world = Minecraft.getMinecraft().world;
