@@ -6,6 +6,8 @@ import org.embeddedt.embeddium.impl.gl.buffer.GlBuffer;
 import org.embeddedt.embeddium.impl.gl.buffer.GlBufferUsage;
 import org.embeddedt.embeddium.impl.gl.buffer.GlMutableBuffer;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
+import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
+import org.embeddedt.embeddium.impl.gl.functions.BufferCopyFunctions;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -24,7 +26,8 @@ public class GlBufferArena {
      */
     private static final int RESIZE_FACTOR = 2;
 
-    private int resizeIncrement;
+    private static final int MAX_LOCAL_MOVES = 4;
+    private static final int MAX_LOCAL_COPY_BYTES = 1024 * 1024;
 
     private final StagingBuffer stagingBuffer;
     private GlMutableBuffer arenaBuffer;
@@ -43,7 +46,6 @@ public class GlBufferArena {
         }
 
         this.capacity = MathUtil.roundToward(initialCapacity, alignment);
-        this.resizeIncrement = this.capacity / RESIZE_FACTOR;
 
         this.stride = stride;
         this.alignment = alignment;
@@ -147,7 +149,6 @@ public class GlBufferArena {
 
         this.arenaBuffer = dstBufferObj;
         this.capacity = capacity;
-        this.resizeIncrement = this.capacity / RESIZE_FACTOR;
     }
 
     private ArrayList<GlBufferSegment> getUsedSegments() {
@@ -283,38 +284,86 @@ public class GlBufferArena {
     }
 
     public boolean upload(CommandList commandList, Stream<PendingUpload> stream) {
-        // Record the buffer object before we start any work
-        // If the arena needs to re-allocate a buffer, this will allow us to check and return an appropriate flag
-        GlBuffer buffer = this.arenaBuffer;
-
         // A linked list is used as we'll be randomly removing elements and want O(1) performance
         List<PendingUpload> queue = stream.collect(Collectors.toCollection(LinkedList::new));
 
         // Try to upload all of the data into free segments first
         this.tryUploads(commandList, queue);
 
-        // If we weren't able to upload some buffers, they will have been left behind in the queue
-        if (!queue.isEmpty()) {
-            // Calculate the amount of memory needed for the remaining uploads
-            int remainingElements = (int) queue.stream()
-                    .mapToLong(upload -> this.getAllocationSize(upload.getLength()))
-                    .sum();
-
-            // Ask the arena to grow to accommodate the remaining uploads
-            // This will force a re-allocation and compaction, which will leave us a continuous free segment
-            // for the remaining uploads
-            this.ensureCapacity(commandList, remainingElements);
-
-            // Try again to upload any buffers that failed last time
-            this.tryUploads(commandList, queue);
-
-            // If we still had failures, something has gone wrong
-            if (!queue.isEmpty()) {
-                throw new RuntimeException("Failed to upload all buffers");
-            }
+        if (queue.isEmpty()) {
+            return false;
         }
 
-        return this.arenaBuffer != buffer;
+        int remainingElements = (int) queue.stream()
+                .mapToLong(upload -> this.getAllocationSize(upload.getLength()))
+                .sum();
+
+        if (!this.tryCompactLocally(commandList, remainingElements)) {
+            this.ensureCapacity(commandList, remainingElements);
+        }
+
+        this.tryUploads(commandList, queue);
+        if (!queue.isEmpty()) {
+            throw new RuntimeException("Failed to upload all buffers");
+        }
+        return true;
+    }
+
+    private boolean tryCompactLocally(CommandList commands, int required) {
+        if (this.capacity - this.used - required < this.capacity / 4
+                || RenderDevice.INSTANCE.getDeviceFunctions().bufferCopyFunctions() != BufferCopyFunctions.CORE) {
+            return false;
+        }
+
+        for (var first = this.head; first != null; first = first.getNext()) {
+            if (!first.isFree()) continue;
+
+            int gap = first.getLength();
+            int moves = 0;
+            long bytes = 0;
+            for (var segment = first.getNext(); segment != null; segment = segment.getNext()) {
+                if (segment.isFree()) {
+                    gap += segment.getLength();
+                    if (gap >= required) {
+                        this.compactRange(commands, first, segment);
+                        return true;
+                    }
+                } else {
+                    bytes += (long) segment.getLength() * this.stride;
+                    if (segment.getLength() > gap || ++moves > MAX_LOCAL_MOVES || bytes > MAX_LOCAL_COPY_BYTES) {
+                        break;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private void compactRange(CommandList commands, GlBufferSegment firstGap, GlBufferSegment lastGap) {
+        int offset = firstGap.getOffset();
+        var tail = firstGap.getPrev();
+        for (var segment = firstGap.getNext(); segment != lastGap; segment = segment.getNext()) {
+            if (segment.isFree()) continue;
+
+            commands.copyBufferSubData(this.arenaBuffer, this.arenaBuffer, (long) segment.getOffset() * this.stride,
+                    (long) offset * this.stride, (long) segment.getLength() * this.stride);
+            segment.setOffset(offset);
+            offset = segment.getEnd();
+
+            if (tail == null) {
+                this.head = segment;
+            } else {
+                tail.setNext(segment);
+            }
+            segment.setPrev(tail);
+            tail = segment;
+        }
+
+        tail.setNext(lastGap);
+        lastGap.setPrev(tail);
+        lastGap.setLength(lastGap.getEnd() - offset);
+        lastGap.setOffset(offset);
+        this.checkAssertions();
     }
 
     private void tryUploads(CommandList commandList, List<PendingUpload> queue) {
@@ -347,13 +396,7 @@ public class GlBufferArena {
     }
 
     public void ensureCapacity(CommandList commandList, int elementCount) {
-        // Re-sizing the arena results in a compaction, so any free space in the arena will be
-        // made into one contiguous segment, joined with the new segment of free space we're asking for
-        // We calculate the number of free elements in our arena and then subtract that frozm the total requested
-        int elementsNeeded = elementCount - (this.capacity - this.used);
-
-        // Try to allocate some extra buffer space unless this is an unusually large allocation
-        this.resize(commandList, Math.max(this.capacity + this.resizeIncrement, this.capacity + elementsNeeded));
+        this.resize(commandList, Math.max(this.capacity + this.capacity / RESIZE_FACTOR, this.used + elementCount));
     }
 
     private void checkAssertions() {
