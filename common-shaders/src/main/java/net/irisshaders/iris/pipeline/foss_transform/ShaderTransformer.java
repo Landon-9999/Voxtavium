@@ -305,8 +305,7 @@ public class ShaderTransformer {
                 String fade = "(-1.0)";
                 if (parameters instanceof SodiumParameters terrain) {
                     if (terrain.chunkFadeEnabled) {
-                        transformer.injectVariable("uniform float celeritas_SectionFade[REGION_SIZE];");
-                        fade = "celeritas_SectionFade[_draw_id]";
+                        fade = "celeritas_chunkFade()";
                     } else {
                         fade = "1.0";
                     }
@@ -398,9 +397,12 @@ public class ShaderTransformer {
     }
 
     private static String computeCeleritasHeader(SodiumParameters parameters) {
-        var defines = parameters.vertexType.getDefines();
+        var defines = ShaderConstants.builder().addAll(parameters.vertexType.getDefines());
+        if (parameters.chunkFadeEnabled) {
+            defines.add("USE_CHUNK_FADE");
+        }
         String chunkVertexHeader = org.embeddedt.embeddium.impl.gl.shader.ShaderParser.parseShader(ShaderLoader.getShaderSource("sodium:include/chunk_vertex.glsl"), ShaderLoader::getShaderSource,
-                ShaderConstants.builder().addAll(defines).build());
+                defines.build());
         return "\n\n" + chunkVertexHeader + "\n\n";
     }
 

@@ -34,7 +34,12 @@ public class RenderSection extends AbstractSection {
     }
 
     // Rendering State
+    private static final int INSTANT_RADIUS = 2;
+    private static final int FULL_FADE_RADIUS = 6;
+
     private BuiltRenderSectionData contextData;
+    private long fadeStart;
+    private byte fadeDistance;
 
     // Packed encoding of the visibility encoding, visuals flags, pending update type, and build-in-flight bit;
     // see PackedSectionMetadata for the bit layout. The graph search reads a mirror of this in SectionLattice, so
@@ -118,13 +123,29 @@ public class RenderSection extends AbstractSection {
     public boolean setInfo(@Nullable BuiltRenderSectionData info) {
         boolean changed = !Objects.equals(info, this.contextData);
         if (changed) {
-            if (this.contextData == null) {
-                this.getRegion().updateSectionLoadTime(this);
+            if (this.contextData == null && info.hasBlockGeometry) {
+                this.fadeStart = this.region.recordSectionLoad();
+                this.fadeDistance = FULL_FADE_RADIUS;
             }
             this.contextData = info;
             this.updateCachedContextDataFlags();
         }
         return changed;
+    }
+
+    public float getFadeProgress(long now, long maxDuration, int cameraX, int cameraZ) {
+        if (this.contextData == null || !this.contextData.hasBlockGeometry) return 0.0f;
+        long elapsed = now - this.fadeStart;
+        if (elapsed >= maxDuration) return 1.0f;
+
+        int distance = Math.max(Math.abs(getChunkX() - cameraX), Math.abs(getChunkZ() - cameraZ));
+        this.fadeDistance = (byte) Math.min(this.fadeDistance, distance);
+        if (this.fadeDistance <= INSTANT_RADIUS) return 1.0f;
+        long duration = maxDuration * (this.fadeDistance - INSTANT_RADIUS) / (FULL_FADE_RADIUS - INSTANT_RADIUS);
+        if (elapsed >= duration) return 1.0f;
+
+        float t = (float) elapsed / duration;
+        return t * t * (3.0f - 2.0f * t);
     }
 
     public boolean isDisposed() {

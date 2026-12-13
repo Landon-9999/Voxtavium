@@ -44,15 +44,13 @@ public class RenderRegion {
         }
     }
 
-    private final StagingBuffer stagingBuffer;
+    private final RenderRegionManager manager;
     private final int x, y, z;
 
     @Getter
     private final int id;
 
     private final RenderSection[] sections = new RenderSection[RenderRegion.REGION_SIZE];
-    @Getter
-    private final long[] sectionLoadTimes = new long[RenderRegion.REGION_SIZE];
     @Getter
     private long newestSectionLoadTime;
 
@@ -69,13 +67,13 @@ public class RenderRegion {
     @Getter
     private int passSetUpdateCount = 0;
 
-    RenderRegion(int x, int y, int z, int id, StagingBuffer stagingBuffer) {
+    RenderRegion(int x, int y, int z, int id, RenderRegionManager manager) {
         this.x = x;
         this.y = y;
         this.z = z;
 
         this.id = id;
-        this.stagingBuffer = stagingBuffer;
+        this.manager = manager;
     }
 
     public static long key(int x, int y, int z) {
@@ -129,7 +127,6 @@ public class RenderRegion {
         this.allDeviceResources = List.of();
 
         Arrays.fill(this.sections, null);
-        Arrays.fill(this.sectionLoadTimes, 0);
     }
 
     public boolean isEmpty() {
@@ -204,7 +201,6 @@ public class RenderRegion {
         }
 
         this.sections[sectionIndex] = section;
-        this.sectionLoadTimes[sectionIndex] = 0;
         this.sectionCount++;
     }
 
@@ -223,14 +219,17 @@ public class RenderRegion {
         }
 
         this.sections[sectionIndex] = null;
-        this.sectionLoadTimes[sectionIndex] = 0;
         this.sectionCount--;
     }
 
-    public void updateSectionLoadTime(RenderSection section) {
-        long timestamp = System.nanoTime();
-        this.sectionLoadTimes[section.getSectionIndex()] = timestamp;
-        this.newestSectionLoadTime = timestamp;
+    public long recordSectionLoad() {
+        this.newestSectionLoadTime = System.nanoTime();
+        return this.newestSectionLoadTime;
+    }
+
+    @Nullable
+    public RenderRegion getRelativeRegion(int dx, int dy, int dz) {
+        return this.manager.getRegion(this.x + dx, this.y + dy, this.z + dz);
     }
 
     @Nullable
@@ -258,7 +257,7 @@ public class RenderRegion {
     public DeviceResources createResources(GlVertexFormat format, int vertexAlignment, CommandList commandList) {
         var resources = getResources(format);
         if (resources == null) {
-            resources = new DeviceResources(commandList, this.stagingBuffer, format.getStride(), vertexAlignment);
+            resources = new DeviceResources(commandList, this.manager.getStagingBuffer(), format.getStride(), vertexAlignment);
 
             var newList = new ArrayList<>(this.allDeviceResources);
             newList.add(resources);

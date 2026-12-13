@@ -18,6 +18,7 @@ import org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobResult
 import org.embeddedt.embeddium.impl.render.chunk.data.BuiltSectionMeshParts;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
@@ -231,6 +232,11 @@ public class RenderRegionManager {
         return this.stagingBuffer;
     }
 
+    @Nullable
+    RenderRegion getRegion(int x, int y, int z) {
+        return this.regions.get(RenderRegion.key(x, y, z));
+    }
+
     public RenderRegion createForChunk(int chunkX, int chunkY, int chunkZ) {
         return this.create(chunkX >> RenderRegion.REGION_WIDTH_SH,
                 chunkY >> RenderRegion.REGION_HEIGHT_SH,
@@ -250,7 +256,7 @@ public class RenderRegionManager {
         var instance = this.regions.get(key);
 
         if (instance == null) {
-            this.regions.put(key, instance = new RenderRegion(x, y, z, this.getNextId(), this.stagingBuffer));
+            this.regions.put(key, instance = new RenderRegion(x, y, z, this.getNextId(), this));
         }
 
         return instance;

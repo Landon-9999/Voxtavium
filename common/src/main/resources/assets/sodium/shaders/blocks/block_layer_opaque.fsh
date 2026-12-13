@@ -8,7 +8,7 @@ in vec2 v_QuadCoord;
 in vec2 v_TexCoord;
 
 #ifdef USE_CHUNK_FADE
-flat in float v_ChunkFade;
+in float v_ChunkFade;
 #endif
 
 in float v_MaterialMipBias;

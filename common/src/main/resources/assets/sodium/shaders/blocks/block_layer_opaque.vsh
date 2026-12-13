@@ -11,7 +11,7 @@ out vec2 v_QuadCoord;
 out vec2 v_TexCoord;
 
 #ifdef USE_CHUNK_FADE
-flat out float v_ChunkFade;
+out float v_ChunkFade;
 #endif
 
 out float v_MaterialMipBias;
@@ -88,10 +88,6 @@ float celeritas_dynamic_block_light(vec3 position, float blockLight) {
 #endif
 #endif
 
-#ifdef USE_CHUNK_FADE
-uniform float celeritas_SectionFade[REGION_SIZE];
-#endif
-
 void main() {
     _vert_init();
 
@@ -136,6 +132,6 @@ void main() {
     v_MaterialAlphaCutoff = _material_alpha_cutoff(_material_params);
 #endif
 #ifdef USE_CHUNK_FADE
-    v_ChunkFade = celeritas_SectionFade[_draw_id];
+    v_ChunkFade = celeritas_chunkFade();
 #endif
 }

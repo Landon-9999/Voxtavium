@@ -138,7 +138,7 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
                     var tessellation = this.prepareTessellation(commandList, region);
 
                     setModelMatrixUniforms(shader, region, camera);
-                    if (fade != null) fade.upload(region, timestamp, fadeDurationNanos);
+                    if (fade != null) fade.upload(region, timestamp, fadeDurationNanos, camera);
                     batch.execute(commandList, tessellation, primitiveType);
                     this.recordTerrainSubmission(renderPass, batch.getTotalElementCount(), renderList, storage);
                 }

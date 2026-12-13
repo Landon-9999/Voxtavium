@@ -17,5 +17,5 @@
   "celeritas.options.async_graph_search.tooltip": "Performs occlusion/frustum culling asynchronously, up to one frame behind the current camera position. This can improve frametimes, particularly at higher render distances, but at the cost of chunks popping into view if the camera is turned too aggressively.",
   "celeritas.options.chunk_fade_in_duration.name": "Chunk Fade-In Duration",
   "celeritas.options.chunk_fade_in_duration.value": "%s ms",
-  "celeritas.options.chunk_fade_in_duration.tooltip": "Controls how long it takes for newly loaded chunks to fully appear. Longer durations create a smoother transition between unloaded and loaded chunks, reducing visual popping, but may make distant terrain appear to 'fade in' more slowly."
+  "celeritas.options.chunk_fade_in_duration.tooltip": "Terrain within 2 chunks appears immediately. Fade time increases with distance up to the set value. Off disables fading."
 }

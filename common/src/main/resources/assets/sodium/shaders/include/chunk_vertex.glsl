@@ -19,8 +19,6 @@ uint _draw_id;
 // The material bits for the primitive
 uint _material_params;
 
-#define REGION_SIZE 256
-
 uvec3 _get_relative_chunk_coord(uint pos) {
     // Packing scheme is defined by LocalSectionIndex
     return uvec3(pos) >> uvec3(5u, 0u, 2u) & uvec3(7u, 3u, 7u);
@@ -29,6 +27,48 @@ uvec3 _get_relative_chunk_coord(uint pos) {
 vec3 _get_draw_translation(uint pos) {
     return _get_relative_chunk_coord(pos) * vec3(16.0);
 }
+
+#ifdef USE_CHUNK_FADE
+uniform float celeritas_SectionFade[200];
+
+float celeritas_fadeAt(ivec3 cell) {
+    int index = (cell.x * 10 + cell.z) * 2 + cell.y / 3;
+    int shift = (cell.y % 3) * 8;
+    return float((int(celeritas_SectionFade[index]) >> shift) & 255) / 255.0;
+}
+
+float celeritas_fadeEdge(float center, float neighbor, float weight) {
+    return mix(center, max(center, neighbor), weight);
+}
+
+float celeritas_fadeColumn(ivec3 cell, ivec3 dy, float weight) {
+    float center = celeritas_fadeAt(cell);
+    if (weight == 0.0 || center == 1.0) return center;
+    return celeritas_fadeEdge(center, celeritas_fadeAt(cell + dy), weight);
+}
+
+float celeritas_chunkFade() {
+    if (celeritas_SectionFade[0] < 0.0) return 1.0;
+    ivec3 cell = ivec3(_get_relative_chunk_coord(_draw_id)) + ivec3(1);
+    vec3 delta = _vert_position - vec3(8.0);
+    vec3 weight = smoothstep(vec3(4.0), vec3(8.0), abs(delta));
+    ivec3 direction = ivec3(sign(delta));
+    ivec3 dx = ivec3(direction.x, 0, 0);
+    ivec3 dy = ivec3(0, direction.y, 0);
+    ivec3 dz = ivec3(0, 0, direction.z);
+    float center = celeritas_fadeColumn(cell, dy, weight.y);
+    if (center == 1.0) return center;
+    if (weight.x > 0.0) {
+        center = celeritas_fadeEdge(center, celeritas_fadeColumn(cell + dx, dy, weight.y), weight.x);
+    }
+    if (weight.z == 0.0) return center;
+    float across = celeritas_fadeColumn(cell + dz, dy, weight.y);
+    if (weight.x > 0.0) {
+        across = celeritas_fadeEdge(across, celeritas_fadeColumn(cell + dz + dx, dy, weight.y), weight.x);
+    }
+    return celeritas_fadeEdge(center, across, weight.z);
+}
+#endif
 
 #ifdef USE_VERTEX_COMPRESSION
 in uvec4 a_PosId;
