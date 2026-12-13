@@ -41,6 +41,7 @@ import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderComponent;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderTextureSlot;
 import org.embeddedt.embeddium.impl.render.chunk.sprite.GenericSectionSpriteTicker;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
+import org.embeddedt.embeddium.impl.render.chunk.vertex.format.impl.ExtendedChunkVertex;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.common.util.TimeUtil;
 import org.embeddedt.embeddium.impl.util.PositionUtil;
@@ -110,7 +111,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         super(configuration, () -> new VintageChunkBuildContext(world, configuration), ChunkRenderer::new,
                 renderDistance, commandList, minSection, maxSection,
                 CeleritasVintage.options().performance.chunkBuilderThreads,
-                ShaderModBridge.areShadersEnabled() || CeleritasVintage.options().advanced.useSoftShaderTerrainReload,
+                configuration.defaultSolidMaterial().pass.vertexType() instanceof ExtendedChunkVertex,
                 CeleritasVintage.options().advanced.useFlatOcclusionTraversal);
         this.world = world;
         this.cameraRegionRenderRadius = renderDistance * 16;

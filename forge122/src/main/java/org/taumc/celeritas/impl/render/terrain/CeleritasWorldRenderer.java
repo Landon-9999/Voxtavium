@@ -25,6 +25,7 @@ import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.render.terrain.SimpleWorldRenderer;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.joml.Matrix4f;
+import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
@@ -96,11 +97,11 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
 
     public boolean canReuseTerrainForShaderReload() {
         return this.renderSectionManager != null
-                && this.renderSectionManager.hasShadowPass();
+                && this.getRenderPassConfiguration().defaultSolidMaterial().pass.vertexType() == chooseVertexType();
     }
 
     /**
-     * Performs a render pass for the given {@link BlockRenderLayer} and draws all visible chunks for it.
+     * Performs a render pass for the given {@link BlockRenderLayer} and draws all visible chunks in it.
      */
     public void drawChunkLayer(BlockRenderLayer renderLayer, double x, double y, double z) {
         GpuProfiler.Section section = CommonShadowRenderer.ACTIVE
@@ -288,10 +289,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
     }
 
     private ChunkVertexType chooseVertexType() {
-        if (!CeleritasVintage.options().performance.useCompactVertexFormat) {
-            return ChunkMeshFormats.VANILLA_LIKE;
-        }
-
-        return ChunkMeshFormats.COMPACT;
+        return ChunkMeshFormats.select(CeleritasVintage.options().performance.useCompactVertexFormat,
+                WorldRenderingSettings.INSTANCE.shouldUseExtendedVertexFormat());
     }
 }

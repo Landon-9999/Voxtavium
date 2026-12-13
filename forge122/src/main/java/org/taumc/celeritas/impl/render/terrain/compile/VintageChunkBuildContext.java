@@ -37,6 +37,7 @@ import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevel;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.material.Material;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexExtendedData;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexEncoder;
+import org.embeddedt.embeddium.impl.render.chunk.vertex.format.impl.ExtendedChunkVertex;
 import org.embeddedt.embeddium.impl.util.QuadUtil;
 import org.lwjgl.opengl.GL11C;
 import org.taumc.celeritas.CeleritasVintage;
@@ -60,11 +61,12 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             BlockRenderLayer.CUTOUT,
             BlockRenderLayer.TRANSLUCENT
     };
-    public final BetterFoliageCompat.Capture foliageCapture = new BetterFoliageCompat.Capture();
+    public final BetterFoliageCompat.Capture foliageCapture;
+    public final boolean extended;
     private final TextureMapExtension textureAtlas;
     private final net.minecraft.client.renderer.BufferBuilder[] worldRenderers = new net.minecraft.client.renderer.BufferBuilder[LAYERS.length];
     private final boolean[] usedWorldRenderers = new boolean[LAYERS.length];
-    private final ArrayList<QuadMetadata>[] quadMetadataByLayer = new ArrayList[LAYERS.length];
+    private final ArrayList<QuadMetadata>[] quadMetadataByLayer;
     private int offX, offY, offZ;
     @Getter
     private final WorldSlice worldSlice;
@@ -74,8 +76,8 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     private Object2IntMap<IBlockState> blockStateIds;
     private boolean preserveModdedFluidMaterials;
     private boolean useShaderUnmappedBlockIds;
-    private final IBlockState[] materialStates = new IBlockState[1024];
-    private final int[] materialIds = new int[this.materialStates.length];
+    private final IBlockState[] materialStates;
+    private final int[] materialIds;
 
     public VintageChunkBuildContext(WorldClient world, RenderPassConfiguration renderPassConfiguration) {
         super(renderPassConfiguration);
@@ -83,8 +85,15 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.worldSlice = new WorldSlice(world);
         this.textureAtlas = (TextureMapExtension) Minecraft.getMinecraft().getTextureMapBlocks();
         this.useRenderPassOptimization = CeleritasVintage.options().performance.useRenderPassOptimizations;
-        for (int i = 0; i < LAYERS.length; i++) {
-            this.quadMetadataByLayer[i] = new ArrayList<>();
+        this.extended = renderPassConfiguration.defaultSolidMaterial().pass.vertexType() instanceof ExtendedChunkVertex;
+        this.foliageCapture = this.extended ? new BetterFoliageCompat.Capture() : null;
+        this.materialStates = this.extended ? new IBlockState[1024] : null;
+        this.materialIds = this.extended ? new int[this.materialStates.length] : null;
+        this.quadMetadataByLayer = this.extended ? new ArrayList[LAYERS.length] : null;
+        if (this.extended) {
+            for (int i = 0; i < LAYERS.length; i++) {
+                this.quadMetadataByLayer[i] = new ArrayList<>();
+            }
         }
     }
 
@@ -92,6 +101,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.offX = x;
         this.offY = y;
         this.offZ = z;
+        if (!this.extended) return;
         this.blockRenderLayers = VintageWorldRenderingSettings.INSTANCE.getBlockRenderLayers();
         var ids = VintageWorldRenderingSettings.INSTANCE.getBlockStateIds();
         var options = CeleritasVintage.options();
@@ -164,8 +174,9 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             used[i] = false;
             ByteBuffer rawBuffer = bufferBuilder.getByteBuffer();
             var material = buffers.getRenderPassConfiguration().getMaterialForRenderType(LAYERS[i]);
-            copyBlockData(rawBuffer, buffers, material, this.quadMetadataByLayer[i]);
-            this.quadMetadataByLayer[i].clear();
+            var metadata = this.extended ? this.quadMetadataByLayer[i] : null;
+            copyBlockData(rawBuffer, buffers, material, metadata);
+            if (this.extended) metadata.clear();
         }
     }
 
@@ -178,7 +189,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 this.worldRenderers[i].finishDrawing();
                 this.usedWorldRenderers[i] = false;
             }
-            this.quadMetadataByLayer[i].clear();
+            if (this.extended) this.quadMetadataByLayer[i].clear();
         }
     }
 
@@ -235,14 +246,14 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 animatedSpritesList.add(sprite);
             }
             int trueNormal = QuadUtil.calculateNormal(quad);
+            ModelQuadFacing facing = QuadUtil.findNormalFace(trueNormal);
+            if (!this.extended) {
+                Material selected = selectMaterial(material, sprite);
+                buffers.get(selected).getVertexBuffer(facing).push(quad, selected);
+                continue;
+            }
             int midTexCoord = ChunkVertexExtendedData.encodeMidTexCoord(uSum * 0.25f, vSum * 0.25f);
             int tangent = ChunkVertexExtendedData.computeTangent(quad, trueNormal);
-            for (int v = 0; v < 4; v++) {
-                var vertex = quad[v];
-                vertex.vanillaNormal = trueNormal;
-                vertex.trueNormal = trueNormal;
-            }
-            ModelQuadFacing facing = QuadUtil.findNormalFace(trueNormal);
             QuadMetadata metadata = findMetadata(quadMetadata, q, metadataIndex);
             Material correctMaterial = metadata != null && metadata.overrideMaterial != null
                     ? metadata.overrideMaterial : selectMaterial(material, sprite);
@@ -266,7 +277,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             }
             buffers.get(correctMaterial).getVertexBuffer(facing).push(quad, correctMaterial);
         }
-        ChunkVertexExtendedData.clear();
+        if (this.extended) ChunkVertexExtendedData.clear();
     }
 
     private static QuadMetadata findMetadata(ArrayList<QuadMetadata> metadata, int quad, int startIndex) {

@@ -85,7 +85,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
 
         var dispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
         boolean betterFoliageCompatibility = CeleritasVintage.options().advanced.useRLFoliageCompatibility;
-        boolean captureFoliage = betterFoliageCompatibility
+        boolean captureFoliage = buildContext.extended && betterFoliageCompatibility
                 && CeleritasVintage.options().advanced.useRLFoliageShaderMaterials
                 && net.minecraftforge.fml.common.Loader.isModLoaded("betterfoliage");
 
@@ -141,7 +141,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             if (canRenderInLayer) {
                                 ForgeHooksClient.setRenderLayer(layer);
                                 var buffer = buildContext.getBufferForLayer(layer);
-                                int startVertex = buffer.getVertexCount();
+                                int startVertex = buildContext.extended ? buffer.getVertexCount() : 0;
 
                                 var previousCapture = captureFoliage ? buildContext.foliageCapture.begin(buffer) : null;
                                 try {
@@ -150,7 +150,9 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                                     } else {
                                         BetterFoliageCompat.renderBlock(dispatcher, blockState, blockPos, slice, buffer);
                                     }
-                                    buildContext.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), blockState, blockPos);
+                                    if (buildContext.extended) {
+                                        buildContext.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), blockState, blockPos);
+                                    }
                                 } finally {
                                     if (captureFoliage) {
                                         buildContext.foliageCapture.end(previousCapture);
