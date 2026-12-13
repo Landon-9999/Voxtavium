@@ -22,20 +22,24 @@ public final class EntityMaterialVertexUploader {
     private static final EntityMaterialVertexData ENCODER = new EntityMaterialVertexData();
     private static ByteBuffer attributes = BufferUtils.createByteBuffer(4096);
     private static BufferBuilder preparedBuffer;
+    private static int preparedMask;
     private static ByteBuffer preparedAttributes;
 
     private EntityMaterialVertexUploader() {
     }
 
-    public static void drawPrepared(BufferBuilder buffer, WorldVertexBufferUploader uploader, ByteBuffer attributes) {
+    public static void drawPrepared(BufferBuilder buffer, WorldVertexBufferUploader uploader, int mask, ByteBuffer attributes) {
         BufferBuilder previousBuffer = preparedBuffer;
+        int previousMask = preparedMask;
         ByteBuffer previousAttributes = preparedAttributes;
         preparedBuffer = buffer;
+        preparedMask = mask;
         preparedAttributes = attributes;
         try {
             uploader.draw(buffer);
         } finally {
             preparedBuffer = previousBuffer;
+            preparedMask = previousMask;
             preparedAttributes = previousAttributes;
         }
     }
@@ -44,6 +48,7 @@ public final class EntityMaterialVertexUploader {
         if (buffer.getDrawMode() != GL11.GL_QUADS || !CeleritasShadersApi.getInstance().isShaderPackInUse()) return false;
         VertexFormat format = buffer.getVertexFormat();
         EntityMaterialVertexData.Layout layout;
+        boolean prepared = false;
         if (format.equals(DefaultVertexFormats.ITEM)) {
             if (!CeleritasVintage.options().advanced.useShaderItemTangents) return false;
             layout = EntityMaterialVertexData.Layout.ITEM;
@@ -53,13 +58,17 @@ public final class EntityMaterialVertexUploader {
                 layout = EntityMaterialVertexData.Layout.MODEL;
             } else if (format.equals(FLOAT_NORMAL_FORMAT)) {
                 layout = EntityMaterialVertexData.Layout.SRP_MODEL;
+                prepared = buffer == preparedBuffer;
             } else {
                 return false;
             }
         }
-        int mask = EntityMaterialProgramAttributes.ALL;
-        if (!DisplayListState.isCompiling()) {
-            mask = EntityMaterialProgramAttributes.current();
+        int mask;
+        if (DisplayListState.isCompiling()) {
+            prepared = false;
+            mask = EntityMaterialProgramAttributes.ALL;
+        } else {
+            mask = prepared ? preparedMask : EntityMaterialProgramAttributes.current();
         }
         if (mask == 0) return false;
         boolean midTexCoord = (mask & EntityMaterialProgramAttributes.MID_UV) != 0;
@@ -67,9 +76,13 @@ public final class EntityMaterialVertexUploader {
         long required = (long) buffer.getVertexCount() * EntityMaterialVertexData.STRIDE;
         if (required <= 0 || required > Integer.MAX_VALUE) return false;
         ByteBuffer data;
-        if (buffer == preparedBuffer && layout == EntityMaterialVertexData.Layout.SRP_MODEL
-                && preparedAttributes != null && preparedAttributes.limit() == required) {
+        int stride = EntityMaterialVertexData.STRIDE;
+        int tangentOffset = 8;
+        if (prepared && preparedAttributes != null
+                && preparedAttributes.limit() == SrpShaderPartData.attributeBytes(mask, buffer.getVertexCount())) {
             data = preparedAttributes;
+            stride = 0;
+            tangentOffset = SrpShaderPartData.tangentOffset(mask, buffer.getVertexCount());
         } else {
             if (attributes.capacity() < required) attributes = BufferUtils.createByteBuffer((int) required);
             if (!ENCODER.encode(buffer.getByteBuffer(), buffer.getVertexCount(), layout, attributes, midTexCoord, tangents)) return false;
@@ -80,12 +93,12 @@ public final class EntityMaterialVertexUploader {
         try {
             if (midTexCoord) {
                 data.position(0);
-                GL20.glVertexAttribPointer(12, 2, GL11.GL_FLOAT, false, EntityMaterialVertexData.STRIDE, data);
+                GL20.glVertexAttribPointer(12, 2, GL11.GL_FLOAT, false, stride, data);
                 GL20.glEnableVertexAttribArray(12);
             }
             if (tangents) {
-                data.position(8);
-                GL20.glVertexAttribPointer(13, 4, GL11.GL_BYTE, true, EntityMaterialVertexData.STRIDE, data);
+                data.position(tangentOffset);
+                GL20.glVertexAttribPointer(13, 4, GL11.GL_BYTE, true, stride, data);
                 GL20.glEnableVertexAttribArray(13);
             }
             return true;

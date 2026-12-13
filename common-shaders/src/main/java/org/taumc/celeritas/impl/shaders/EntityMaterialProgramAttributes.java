@@ -59,6 +59,11 @@ public final class EntityMaterialProgramAttributes {
         return programs.get(GL11C.glGetInteger(GL20C.GL_CURRENT_PROGRAM));
     }
 
+    public static int forProgram(int program) {
+        Int2IntOpenHashMap programs = PROGRAMS.get().get(GL.getCapabilities());
+        return programs == null ? ALL : programs.get(program);
+    }
+
     public static void forget(int program) {
         Int2IntOpenHashMap programs = PROGRAMS.get().get(GL.getCapabilities());
         if (programs != null) programs.remove(program);

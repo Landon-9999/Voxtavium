@@ -17,6 +17,7 @@ public final class EntityMaterialProgramAttributesCheck {
                 int program = program(mask, false);
                 GL20.glUseProgram(program);
                 check(EntityMaterialProgramAttributes.current() == 3, "unknown program fallback");
+                check(EntityMaterialProgramAttributes.forProgram(program) == 3, "unknown program id fallback");
                 EntityMaterialProgramAttributes.register(program);
                 for (int repeat = 0; repeat < 1000; repeat++) {
                     check(EntityMaterialProgramAttributes.current() == mask, "active attributes " + mask);
@@ -29,15 +30,18 @@ public final class EntityMaterialProgramAttributesCheck {
                 check(EntityMaterialProgramAttributes.current() == 3, "foreign program fallback");
                 EntityMaterialProgramAttributes.register(foreign);
                 check(EntityMaterialProgramAttributes.current() == 3 - mask, "attribute aliases");
+                check(EntityMaterialProgramAttributes.forProgram(program) == mask, "lookup by verified id");
                 GL20.glUseProgram(program);
                 check(EntityMaterialProgramAttributes.current() == mask, "parent program restoration");
                 EntityMaterialProgramAttributes.forget(program);
                 check(EntityMaterialProgramAttributes.current() == 3, "removed metadata fallback");
+                check(EntityMaterialProgramAttributes.forProgram(program) == 3, "removed program id fallback");
                 EntityMaterialProgramAttributes.register(program);
                 check(EntityMaterialProgramAttributes.current() == mask, "metadata rebuilt");
                 GLFW.glfwMakeContextCurrent(other);
                 GL.createCapabilities();
                 check(EntityMaterialProgramAttributes.current() == 3, "other context fallback");
+                check(EntityMaterialProgramAttributes.forProgram(program) == 3, "program id context isolation");
                 GLFW.glfwMakeContextCurrent(window);
                 GL.setCapabilities(original);
                 check(EntityMaterialProgramAttributes.current() == mask, "original context restoration");

@@ -34,13 +34,30 @@ public final class EntityMaterialVertexData {
         return encode(source, count, floatNormals ? Layout.SRP_MODEL : Layout.MODEL, target);
     }
 
-    public boolean encodeSrp(int[] source, ByteBuffer target) {
+    static boolean encodeSrpMidpoints(float[] geometry, ByteBuffer target) {
+        if (geometry.length == 0 || geometry.length % 32 != 0
+                || geometry.length / 8 * 2 * Float.BYTES > target.capacity()) return false;
+        target.clear();
+        for (int first = 0; first < geometry.length; first += 32) {
+            float midU = 0, midV = 0;
+            for (int i = first; i < first + 32; i += 8) {
+                float u = geometry[i + 3], v = geometry[i + 4];
+                if (!Float.isFinite(u) || !Float.isFinite(v)) return false;
+                midU += u * 0.25f;
+                midV += v * 0.25f;
+            }
+            for (int i = 0; i < 4; i++) target.putFloat(midU).putFloat(midV);
+        }
+        target.flip();
+        return true;
+    }
+
+    boolean encodeSrpTangents(int[] source, ByteBuffer target) {
         if (source.length == 0 || source.length % 32 != 0
-                || (long) source.length / 8 * STRIDE > target.capacity()) return false;
+                || source.length / 8 * Integer.BYTES > target.capacity()) return false;
         boolean littleEndian = target.order() == ByteOrder.LITTLE_ENDIAN;
         target.clear();
         for (int first = 0; first < source.length; first += 32) {
-            float midU = 0, midV = 0;
             for (int i = 0; i < 4; i++) {
                 int offset = first + i * 8;
                 ChunkVertexEncoder.Vertex vertex = this.quad[i];
@@ -51,8 +68,6 @@ public final class EntityMaterialVertexData {
                 vertex.v = Float.intBitsToFloat(source[offset + 4]);
                 if (!Float.isFinite(vertex.x) || !Float.isFinite(vertex.y) || !Float.isFinite(vertex.z)
                         || !Float.isFinite(vertex.u) || !Float.isFinite(vertex.v)) return false;
-                midU += vertex.u * 0.25f;
-                midV += vertex.v * 0.25f;
             }
             int lastX = 0, lastY = 0, lastZ = 0, lastNormal = Integer.MIN_VALUE, tangent = 0;
             for (int i = 0; i < 4; i++) {
@@ -72,7 +87,7 @@ public final class EntityMaterialVertexData {
                     lastY = y;
                     lastZ = z;
                 }
-                target.putFloat(midU).putFloat(midV).putInt(littleEndian ? tangent : Integer.reverseBytes(tangent));
+                target.putInt(littleEndian ? tangent : Integer.reverseBytes(tangent));
             }
         }
         target.flip();

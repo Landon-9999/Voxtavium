@@ -89,15 +89,33 @@ class EntityMaterialVertexDataTest {
                 int[] data = new int[32];
                 source.asIntBuffer().get(data);
                 ByteBuffer expected = ByteBuffer.allocate(48).order(order);
-                ByteBuffer actual = ByteBuffer.allocate(48).order(order);
+                float[] geometry = new float[32];
+                source.asFloatBuffer().get(geometry);
+                ByteBuffer midpoints = ByteBuffer.allocate(32).order(order);
+                ByteBuffer tangents = ByteBuffer.allocate(16).order(order);
                 boolean accepted = encoder.encode(source, 4, true, expected);
-                assertEquals(accepted, encoder.encodeSrp(data, actual));
-                if (accepted) assertArrayEquals(expected.array(), actual.array());
+                assertEquals(accepted, encoder.encodeSrpTangents(data, tangents));
+                if (accepted) {
+                    for (int vertex = 0; vertex < 4; vertex++) {
+                        assertEquals(expected.getInt(vertex * 12 + 8), tangents.getInt(vertex * 4));
+                    }
+                }
+                boolean midpointAccepted = EntityMaterialVertexData.encodeSrpMidpoints(geometry, midpoints);
+                assertEquals(encoder.encode(source, 4, EntityMaterialVertexData.Layout.SRP_MODEL, expected, true, false),
+                        midpointAccepted);
+                if (midpointAccepted) {
+                    for (int vertex = 0; vertex < 4; vertex++) {
+                        assertEquals(expected.getLong(vertex * 12), midpoints.getLong(vertex * 8));
+                    }
+                }
             }
         }
-        assertFalse(encoder.encodeSrp(new int[0], ByteBuffer.allocate(48)));
-        assertFalse(encoder.encodeSrp(new int[31], ByteBuffer.allocate(48)));
-        assertFalse(encoder.encodeSrp(new int[32], ByteBuffer.allocate(47)));
+        assertFalse(encoder.encodeSrpTangents(new int[0], ByteBuffer.allocate(16)));
+        assertFalse(encoder.encodeSrpTangents(new int[31], ByteBuffer.allocate(16)));
+        assertFalse(encoder.encodeSrpTangents(new int[32], ByteBuffer.allocate(15)));
+        assertFalse(EntityMaterialVertexData.encodeSrpMidpoints(new float[0], ByteBuffer.allocate(32)));
+        assertFalse(EntityMaterialVertexData.encodeSrpMidpoints(new float[31], ByteBuffer.allocate(32)));
+        assertFalse(EntityMaterialVertexData.encodeSrpMidpoints(new float[32], ByteBuffer.allocate(31)));
     }
 
     private ByteBuffer quad(boolean floatNormals, boolean mirrored, boolean rotated) {

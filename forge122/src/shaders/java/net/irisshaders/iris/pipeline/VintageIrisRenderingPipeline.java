@@ -1550,10 +1550,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         return pass == 1 && this.vintageTranslucentEntity != null ? this.vintageTranslucentEntity : this.vintageOpaqueEntity;
     }
 
-    public boolean supportsSrpShaderBatching() {
+    public int getActiveSrpShaderProgram() {
         Program program = this.vintageShadowEntityRenderingActive ? this.vintageShadowEntityProgram
                 : this.vintageActiveEntity != null ? this.vintageActiveEntity.stage.program : null;
-        return program != null && GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) == program.getProgramId();
+        if (program == null) return 0;
+        int id = program.getProgramId();
+        return GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) == id ? id : 0;
     }
 
     public boolean shouldRenderVintageShadowEntities() {

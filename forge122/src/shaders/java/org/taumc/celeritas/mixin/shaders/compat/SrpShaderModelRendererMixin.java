@@ -47,8 +47,9 @@ public abstract class SrpShaderModelRendererMixin {
                 || GL11.glGetInteger(GL11.GL_RENDER_MODE) != GL11.GL_RENDER) return;
         if (GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_S) || GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_T)
                 || GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_R) || GL11.glIsEnabled(GL11.GL_TEXTURE_GEN_Q)) return;
-        if (!pipeline.supportsSrpShaderBatching()) return;
+        int program = pipeline.getActiveSrpShaderProgram();
+        if (program == 0) return;
         if (celeritas$shaderBatch == null) celeritas$shaderBatch = new SrpShaderBatch(root);
-        if (celeritas$shaderBatch.render(scale)) ci.cancel();
+        if (celeritas$shaderBatch.render(scale, program)) ci.cancel();
     }
 }
