@@ -13,11 +13,11 @@ import java.util.Map;
 @IFMLLoadingPlugin.Name("Voxtavium")
 @IFMLLoadingPlugin.MCVersion("1.12.2")
 public class CeleritasLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLoader {
-    private static final String READY_KEY = "celeritas:lwjgl3ify-ready";
+    private static final String READY_KEY = "celeritas:thallium-ready";
 
     public CeleritasLoadingPlugin() {
-        if (isModernJava() && !isLwjgl3ifyReady()) {
-            throw new IllegalStateException("Voxtavium requires Java 21 and a working lwjgl3ify/RFB bootstrap");
+        if (isModernJava() && !isThalliumReady()) {
+            throw new IllegalStateException("Voxtavium requires Java 21 and Thallium Relauncher");
         }
     }
 
@@ -30,7 +30,7 @@ public class CeleritasLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLoa
         }
     }
 
-    private static boolean isLwjgl3ifyReady() {
+    private static boolean isThalliumReady() {
         return Launch.blackboard != null && Boolean.TRUE.equals(Launch.blackboard.get(READY_KEY));
     }
 
@@ -60,7 +60,7 @@ public class CeleritasLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLoa
 
     @Override
     public List<String> getMixinConfigs() {
-        return isLwjgl3ifyReady()
+        return isThalliumReady()
                 ? Collections.singletonList("mixins.celeritas.json")
                 : Collections.emptyList();
     }

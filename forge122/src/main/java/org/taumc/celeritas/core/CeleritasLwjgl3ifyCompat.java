@@ -8,9 +8,9 @@ public final class CeleritasLwjgl3ifyCompat {
     }
 
     public static void apply(PluginContext context) {
-        var handle = context.loadedPluginsById().get("lwjgl3ify").findTransformerById("redirect");
+        var handle = context.loadedPluginsById().get("thalliumrelauncher").findTransformerById("redirect");
         if (handle == null) {
-            throw new IllegalStateException("lwjgl3ify redirect transformer is not registered");
+            throw new IllegalStateException("Thallium Relauncher's redirect transformer is not registered");
         }
         handle.exclusions().add("org.embeddedt.embeddium");
         handle.exclusions().add("org.taumc.celeritas");

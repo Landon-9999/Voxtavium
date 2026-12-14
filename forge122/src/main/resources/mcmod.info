@@ -11,6 +11,6 @@
     "credits": "The Sodium project",
     "logoFile": "icon.png",
     "screenshots": [],
-    "dependencies": ["required-after:lwjgl3ify"]
+    "dependencies": ["required-after:thalliumrelauncher"]
   }
 ]

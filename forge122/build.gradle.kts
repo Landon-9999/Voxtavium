@@ -33,7 +33,10 @@ base.archivesName = "voxtavium-forge-${minecraftVersion}"
 
 val modCompileOnly by configurations.creating
 configurations.compileOnly.get().extendsFrom(modCompileOnly)
-val lwjgl3ifyRuntime by configurations.creating
+val relauncherRuntime by configurations.creating
+val relauncherLibs = rootProject.file(providers.gradleProperty("thallium_relauncher_libs")
+        .getOrElse("../thallium-relauncher/build/libs"))
+val relauncherVersion = providers.gradleProperty("thallium_relauncher_version").get()
 val lwjgl3ifyApi by configurations.creating
 val lwjgl3ifyCompileApi = tasks.register<Jar>("lwjgl3ifyCompileApi") {
     from({ lwjgl3ifyApi.map { zipTree(it) } }) {
@@ -105,7 +108,7 @@ unimined.minecraft {
     runs.config("client") {
         javaVersion = JavaVersion.VERSION_21
         mainClass = "com.gtnewhorizons.retrofuturabootstrap.Main"
-        classpath = lwjgl3ifyRuntime + sourceSet.runtimeClasspath + bootstrap.output
+        classpath = relauncherRuntime + sourceSet.runtimeClasspath + bootstrap.output
         jvmArgs = listOf(
                 "-Dfile.encoding=UTF-8",
                 "-Djava.system.class.loader=com.gtnewhorizons.retrofuturabootstrap.RfbSystemClassLoader",
@@ -150,17 +153,12 @@ dependencies {
     compileOnly("com.gtnewhorizons.retrofuturabootstrap:RetroFuturaBootstrap:1.0.11") {
         exclude(group = "org.apache.logging.log4j")
     }
-    lwjgl3ifyRuntime("com.gtnewhorizons.retrofuturabootstrap:RetroFuturaBootstrap:1.0.11") {
-        exclude(group = "org.apache.logging.log4j")
-    }
+    relauncherRuntime(files(
+            relauncherLibs.resolve("thalliumrelauncher-$relauncherVersion-forgePatches.jar"),
+            relauncherLibs.resolve("thalliumrelauncher-$relauncherVersion-dev.jar")
+    ))
     compileOnly(files(lwjgl3ifyCompileApi))
     lwjgl3ifyApi("org.taumc:lwjgl3ify:d6af8e7:dev") {
-        isTransitive = false
-    }
-    lwjgl3ifyRuntime("org.taumc:lwjgl3ify:d6af8e7:dev") {
-        isTransitive = false
-    }
-    lwjgl3ifyRuntime("org.taumc:lwjgl3ify:d6af8e7:forgePatches") {
         isTransitive = false
     }
     modCompileOnly("maven.modrinth:fluidlogged-api:3.0.6")
@@ -183,7 +181,7 @@ tasks.named<Jar>("jar") {
     }
 }
 
-LWJGLHelper.addLwjgl3(project, lwjgl3ifyRuntime.name)
+LWJGLHelper.addLwjgl3(project, relauncherRuntime.name)
 LWJGLHelper.addLwjgl3(project, "compileOnly")
 
 ProductionJarHelper.configureProcessedResources(project)

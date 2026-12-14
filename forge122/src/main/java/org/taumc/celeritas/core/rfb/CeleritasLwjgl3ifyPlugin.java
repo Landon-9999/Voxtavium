@@ -12,12 +12,12 @@ public final class CeleritasLwjgl3ifyPlugin implements RfbPlugin {
 
     @Override
     public void onConstruction(PluginContext ctx) {
-        if (!ctx.loadedPluginsById().containsKey("lwjgl3ify")
-                || !Boolean.TRUE.equals(Launch.blackboard.get("lwjgl3ify:rfb-booted"))) {
-            throw new IllegalStateException("Voxtavium requires a working lwjgl3ify/RFB bootstrap");
+        if (!ctx.loadedPluginsById().containsKey("thalliumrelauncher")
+                || !Boolean.TRUE.equals(Launch.blackboard.get("thalliumrelauncher:rfb-booted"))) {
+            throw new IllegalStateException("Voxtavium requires Thallium Relauncher");
         }
         this.context = ctx;
-        Launch.blackboard.put("celeritas:lwjgl3ify-ready", Boolean.TRUE);
+        Launch.blackboard.put("celeritas:thallium-ready", Boolean.TRUE);
     }
 
     @Override
