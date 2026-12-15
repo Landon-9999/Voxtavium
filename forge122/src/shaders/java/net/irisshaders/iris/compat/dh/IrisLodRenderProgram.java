@@ -28,9 +28,6 @@ import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
 import net.irisshaders.iris.uniforms.builtin.BuiltinReplacementUniforms;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.init.Blocks;
 import org.embeddedt.embeddium.impl.gl.shader.GlShader;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.joml.Matrix3f;
@@ -65,11 +62,9 @@ public class IrisLodRenderProgram {
 	private final int dhProjectionInverseUniform;
 	private final int gbufferModelViewUniform;
 	private final int gbufferModelViewInverseUniform;
-	private final int dhWaterColorScaleUniform;
-	private final float[] dhWaterColorScale;
 
 	// This will bind  AbstractVertexAttribute
-	private IrisLodRenderProgram(String name, boolean isShadowPass, boolean translucent, boolean normalizeLegacyWaterTint, BlendModeOverride override, BufferBlendOverride[] bufferBlendOverrides, String vertex, String tessControl, String tessEval, String geometry, String fragment, CustomUniforms customUniforms, VintageIrisRenderingPipeline pipeline) {
+	private IrisLodRenderProgram(String name, boolean isShadowPass, boolean translucent, BlendModeOverride override, BufferBlendOverride[] bufferBlendOverrides, String vertex, String tessControl, String tessEval, String geometry, String fragment, CustomUniforms customUniforms, VintageIrisRenderingPipeline pipeline) {
 		id = GL43C.glCreateProgram();
 		shadowPass = isShadowPass;
 
@@ -146,8 +141,6 @@ public class IrisLodRenderProgram {
 		dhProjectionInverseUniform = tryGetUniformLocation2("dhProjectionInverse");
 		gbufferModelViewUniform = tryGetUniformLocation2("gbufferModelView");
 		gbufferModelViewInverseUniform = tryGetUniformLocation2("gbufferModelViewInverse");
-		dhWaterColorScaleUniform = tryGetUniformLocation2("dhWaterColorScale");
-		dhWaterColorScale = normalizeLegacyWaterTint ? getWaterColorScale() : null;
 
 		// Fog/Clip Uniforms
 		clipDistanceUniform = tryGetUniformLocation2("clipDistance");
@@ -155,13 +148,11 @@ public class IrisLodRenderProgram {
 
 	public static IrisLodRenderProgram createProgram(String name, boolean isShadowPass, boolean translucent, ProgramSource source, CustomUniforms uniforms, VintageIrisRenderingPipeline pipeline) {
         Preconditions.checkArgument(source.isValid());
-		Map<ShaderType, String> sources = source.getSourcesMap();
-		boolean normalizeLegacyWaterTint = translucent && usesLegacyPhotonWaterEncoding(sources);
 		Map<ShaderType, String> transformed = TransformPatcherBridge.patchDHTerrain(
 			name,
-			sources,
+			source.getSourcesMap(),
 			pipeline.getTextureMap(),
-			normalizeLegacyWaterTint);
+			translucent);
 		String vertex = transformed.get(ShaderType.VERTEX);
 		String tessControl = transformed.get(ShaderType.TESS_CTRL);
 		String tessEval = transformed.get(ShaderType.TESS_EVALUATE);
@@ -181,66 +172,7 @@ public class IrisLodRenderProgram {
 			}
 		});
 
-		return new IrisLodRenderProgram(name, isShadowPass, translucent, normalizeLegacyWaterTint, source.getDirectives().getBlendModeOverride().orElse(null), bufferOverrides.toArray(BufferBlendOverride[]::new), vertex, tessControl, tessEval, geometry, fragment, uniforms, pipeline);
-	}
-
-	private static boolean usesLegacyPhotonWaterEncoding(Map<ShaderType, String> sources) {
-		String vertex = sources.get(ShaderType.VERTEX);
-		String fragment = sources.get(ShaderType.FRAGMENT);
-		if (vertex == null || fragment == null) {
-			return false;
-		}
-
-		String compactVertex = vertex.replaceAll("\\s+", "");
-		String compactFragment = fragment.replaceAll("\\s+", "");
-		boolean waterMaterialCheck = compactVertex.contains("is_water=uint(dhMaterialId==DH_BLOCK_WATER)")
-			|| compactVertex.contains("is_water=uint(dhMaterialId==12)");
-		return waterMaterialCheck
-			&& compactVertex.contains("tint=gl_Color")
-			&& compactFragment.contains("gbuffer_data.x=pack_unorm_2x8(tint.rg)")
-			&& compactFragment.contains("fragment_color=vec4(0.0)");
-	}
-
-	private static float[] getWaterColorScale() {
-		TextureAtlasSprite sprite = Minecraft.getMinecraft().getBlockRendererDispatcher()
-			.getBlockModelShapes().getTexture(Blocks.WATER.getDefaultState());
-		int[][] frame = sprite.getFrameTextureData(0);
-		if (frame == null || frame.length == 0 || frame[0] == null) {
-			return new float[] {1.0f, 1.0f, 1.0f};
-		}
-
-		double red = 0.0;
-		double green = 0.0;
-		double blue = 0.0;
-		double alphaSum = 0.0;
-		for (int color : frame[0]) {
-			int alpha = color >>> 24;
-			if (alpha == 0) {
-				continue;
-			}
-			alphaSum += alpha;
-			red += srgbToLinear((color >>> 16) & 0xFF) * alpha;
-			green += srgbToLinear((color >>> 8) & 0xFF) * alpha;
-			blue += srgbToLinear(color & 0xFF) * alpha;
-		}
-		if (alphaSum == 0.0) {
-			return new float[] {1.0f, 1.0f, 1.0f};
-		}
-
-		return new float[] {
-			Math.max(linearToSrgb(red / alphaSum) * 1.45f, 1.0f / 255.0f),
-			Math.max(linearToSrgb(green / alphaSum) * 1.45f, 1.0f / 255.0f),
-			Math.max(linearToSrgb(blue / alphaSum) * 1.45f, 1.0f / 255.0f)
-		};
-	}
-
-	private static double srgbToLinear(int value) {
-		double color = value / 255.0;
-		return color <= 0.04045 ? color / 12.92 : Math.pow((color + 0.055) / 1.055, 2.4);
-	}
-
-	private static float linearToSrgb(double value) {
-		return (float) (value <= 0.0031308 ? value * 12.92 : 1.055 * Math.pow(value, 1.0 / 2.4) - 0.055);
+		return new IrisLodRenderProgram(name, isShadowPass, translucent, source.getDirectives().getBlendModeOverride().orElse(null), bufferOverrides.toArray(BufferBlendOverride[]::new), vertex, tessControl, tessEval, geometry, fragment, uniforms, pipeline);
 	}
 
 	// Noise Uniforms
@@ -304,9 +236,6 @@ public class IrisLodRenderProgram {
 		setUniform(normalMatrix3fUniform, new Matrix4f(modelView).invert().transpose3x3(new Matrix3f()));
 
 		setUniform(mircoOffsetUniform, 0.01f); // 0.01 block offset
-		if (dhWaterColorScale != null) {
-			GL43C.glUniform3f(dhWaterColorScaleUniform, dhWaterColorScale[0], dhWaterColorScale[1], dhWaterColorScale[2]);
-		}
 
 		// setUniform(skyLightUniform, skyLight);
 

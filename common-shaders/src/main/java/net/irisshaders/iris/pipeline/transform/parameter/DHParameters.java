@@ -7,12 +7,12 @@ import net.irisshaders.iris.pipeline.transform.Patch;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 
 public class DHParameters extends Parameters {
-	public final boolean normalizeLegacyWaterTint;
+	public final boolean translucent;
 
 	public DHParameters(Patch patch, Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap,
-			boolean normalizeLegacyWaterTint) {
+			boolean translucent) {
 		super(patch, textureMap);
-		this.normalizeLegacyWaterTint = normalizeLegacyWaterTint;
+		this.translucent = translucent;
 	}
 
 	@Override
@@ -22,13 +22,12 @@ public class DHParameters extends Parameters {
 
 	@Override
 	public int hashCode() {
-		return 31 * super.hashCode() + Boolean.hashCode(normalizeLegacyWaterTint);
+		return 31 * super.hashCode() + Boolean.hashCode(translucent);
 	}
 
 	@Override
 	public boolean equals(Object obj) {
-		return super.equals(obj)
-			&& normalizeLegacyWaterTint == ((DHParameters) obj).normalizeLegacyWaterTint;
+		return obj instanceof DHParameters other && translucent == other.translucent && super.equals(obj);
 	}
 
 }

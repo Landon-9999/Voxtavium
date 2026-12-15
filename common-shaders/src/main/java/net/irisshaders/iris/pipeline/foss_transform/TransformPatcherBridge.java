@@ -287,24 +287,16 @@ public class TransformPatcherBridge {
 
     public static Map<ShaderType, String> patchDHTerrain(
             String name, Map<ShaderType, String> sources,
-            Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
-        return patchDHTerrain(name, sources, textureMap, false);
-    }
-
-    public static Map<ShaderType, String> patchDHTerrain(
-            String name, Map<ShaderType, String> sources,
             Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap,
-            boolean normalizeLegacyWaterTint) {
-        return transform(name, sources,
-                new DHParameters(Patch.DH_TERRAIN, textureMap, normalizeLegacyWaterTint));
+            boolean translucent) {
+        return transform(name, sources, new DHParameters(Patch.DH_TERRAIN, textureMap, translucent));
     }
 
 
     public static Map<ShaderType, String> patchDHGeneric(
             String name, Map<ShaderType, String> sources,
             Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
-        return transform(name, sources,
-                new DHParameters(Patch.DH_GENERIC, textureMap, false));
+        return transform(name, sources, new DHParameters(Patch.DH_GENERIC, textureMap, false));
     }
 
     public static Map<ShaderType, String> patchSodium(String name, Map<ShaderType, String> sources,

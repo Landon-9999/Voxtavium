@@ -47,6 +47,7 @@ public class LodRendererEvents {
 
 	private static boolean atTranslucent = false;
 	private static volatile boolean reloadAfterDhInit = false;
+	private static volatile boolean useShaderWaterColor;
 	private static int textureWidth;
 	private static int textureHeight;
 	private static float cameraOffsetX;
@@ -149,7 +150,15 @@ public class LodRendererEvents {
 
 		boolean shouldOverride = shaderPackActive && getInstance().shouldOverride;
 		DhApi.Delayed.renderProxy.setDeferTransparentRendering(shouldOverride);
+		if (useShaderWaterColor != shouldOverride) {
+			useShaderWaterColor = shouldOverride;
+			DhApi.Delayed.renderProxy.clearRenderDataCache();
+		}
 		DhApi.Delayed.configs.graphics().fog().drawMode().setValue(shouldOverride ? EDhApiFogDrawMode.FOG_DISABLED : EDhApiFogDrawMode.FOG_ENABLED);
+	}
+
+	public static boolean useShaderWaterColor() {
+		return useShaderWaterColor;
 	}
 
 	public static void reloadIfPending() {

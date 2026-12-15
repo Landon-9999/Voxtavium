@@ -119,13 +119,14 @@ class ShaderTransformationDiskCacheTest {
     }
 
     @Test
-    void distantTerrainOptionsInvalidateAndScratchStageDoesNot() {
+    void distantTerrainPassInvalidatesAndScratchStageDoesNot() {
         Path root = temporaryDirectory.resolve("cache");
         Map<ShaderType, String> sources = Map.of(ShaderType.VERTEX, source(1));
-        var unnormalized = key(Patch.DH_TERRAIN, sources, new DHParameters(Patch.DH_TERRAIN, textures(), false));
-        var normalized = key(Patch.DH_TERRAIN, sources, new DHParameters(Patch.DH_TERRAIN, textures(), true));
-        assertMissThenHit(root, "implementation", unnormalized, 10);
-        assertMissThenHit(root, "implementation", normalized, 20);
+        var opaque = key(Patch.DH_TERRAIN, sources, new DHParameters(Patch.DH_TERRAIN, textures(), false));
+        var translucent = key(Patch.DH_TERRAIN, sources, new DHParameters(Patch.DH_TERRAIN, textures(), true));
+        assertNotEquals(opaque, translucent);
+        assertMissThenHit(root, "implementation", opaque, 10);
+        assertMissThenHit(root, "implementation", translucent, 20);
         var parameters = vanilla();
         parameters.type = ShaderType.VERTEX;
         var first = key(Patch.VANILLA, sources, parameters);

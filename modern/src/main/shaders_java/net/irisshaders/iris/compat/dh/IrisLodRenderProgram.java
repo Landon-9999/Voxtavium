@@ -140,7 +140,8 @@ public class IrisLodRenderProgram {
 		Map<ShaderType, String> transformed = TransformPatcherBridge.patchDHTerrain(
 			name,
 			source.getSourcesMap(),
-			pipeline.getTextureMap());
+			pipeline.getTextureMap(),
+			translucent);
 		String vertex = transformed.get(ShaderType.VERTEX);
 		String tessControl = transformed.get(ShaderType.TESS_CTRL);
 		String tessEval = transformed.get(ShaderType.TESS_EVALUATE);
