@@ -24,6 +24,7 @@ import net.irisshaders.iris.shaderpack.loading.ProgramId;
 import net.irisshaders.iris.shaderpack.materialmap.VintageWorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
+import net.irisshaders.iris.shaderpack.properties.CloudSetting;
 import net.irisshaders.iris.shaderpack.properties.PackDirectives;
 import net.irisshaders.iris.shaderpack.properties.ParticleRenderingSettings;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
@@ -323,6 +324,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         this.hasDedicatedSkyProgram = this.vintageSkyBasicProgram != null && programSet.getGbuffersSkyBasic().isPresent();
         this.vintageSkyTexturedProgram = this.celeritas$createVintageStageProgram(ProgramId.SkyTextured, FogMode.OFF, true, false);
         this.vintageCloudProgram = this.celeritas$createVintageStageProgram(ProgramId.Clouds, FogMode.PER_VERTEX, true, false);
+        if (this.dhCloudSetting == CloudSetting.DEFAULT && this.vintageCloudProgram != null
+                && this.resolver.has(ProgramId.Clouds) && !this.resolver.has(ProgramId.DhGeneric)) {
+            this.dhCloudSetting = CloudSetting.OFF;
+        }
         this.vintageWeatherProgram = this.celeritas$createVintageStageProgram(ProgramId.Weather, FogMode.PER_VERTEX, true, true);
         this.vintageDamagedBlockProgram = programSet.getGbuffersDamagedBlock().isPresent()
                 ? this.celeritas$createVintageStageProgram(ProgramId.DamagedBlock, FogMode.OFF, true, false,

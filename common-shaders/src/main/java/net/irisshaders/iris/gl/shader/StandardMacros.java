@@ -53,6 +53,9 @@ public class StandardMacros {
 
 		if (MINECRAFT_SHIM.isDHPresent() && DH_COMPAT.hasRenderingEnabled()) {
 			define(standardDefines, "DISTANT_HORIZONS");
+			if (DH_COMPAT.hasTerrainTextures()) {
+				define(standardDefines, "DISTANT_HORIZONS_TEXTURES");
+			}
 		}
 
 		define(standardDefines, "DH_BLOCK_UNKNOWN", String.valueOf(0));

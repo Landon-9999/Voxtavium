@@ -31,6 +31,7 @@ public class DHCompatInternal {
 	private static final DistantHorizonsClipPlanes CLIP_PLANES = new DistantHorizonsClipPlanes();
 	public static final DHCompatInternal SHADERLESS = new DHCompatInternal(null, false);
 	static boolean dhEnabled;
+	static boolean texturesEnabled;
 	private static int guiScale = -1;
 	private final VintageIrisRenderingPipeline pipeline;
 	public boolean shouldOverrideShadow;
@@ -156,9 +157,12 @@ public class DHCompatInternal {
 
 		boolean renderingEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
 		int currentGuiScale = Minecraft.getMinecraft().gameSettings.guiScale;
-		boolean changed = dhEnabled != renderingEnabled || (guiScale != -1 && guiScale != currentGuiScale);
+		boolean textured = renderingEnabled && DistantHorizonsTextures.enabled();
+		boolean changed = dhEnabled != renderingEnabled || texturesEnabled != textured
+				|| (guiScale != -1 && guiScale != currentGuiScale);
 
 		dhEnabled = renderingEnabled;
+		texturesEnabled = textured;
 		guiScale = currentGuiScale;
 
 		if (changed && IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {

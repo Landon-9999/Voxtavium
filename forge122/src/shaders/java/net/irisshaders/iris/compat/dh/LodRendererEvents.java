@@ -68,6 +68,7 @@ public class LodRendererEvents {
 				public void afterDistantHorizonsInit(DhApiEventParam<Void> event) {
 					lockVanillaGraphicsSettings();
 					DistantHorizonsCloudRendering.initialize();
+					DistantHorizonsTextures.initialize();
 					IRIS_LOGGER.info("DH Ready, binding Iris event handlers...");
 					reloadAfterDhInit = isShaderPackActive();
 
@@ -83,6 +84,7 @@ public class LodRendererEvents {
 					setupBeforeRenderPassEvent();
 					setupBeforeApplyShaderEvent();
 					DHCompatInternal.dhEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
+					DHCompatInternal.texturesEnabled = DHCompatInternal.dhEnabled && DistantHorizonsTextures.enabled();
 					IRIS_LOGGER.info("DH Iris events bound.");
 				}
 			};

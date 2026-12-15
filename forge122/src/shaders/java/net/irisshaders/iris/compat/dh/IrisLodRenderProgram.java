@@ -62,6 +62,8 @@ public class IrisLodRenderProgram {
 	private final int dhProjectionInverseUniform;
 	private final int gbufferModelViewUniform;
 	private final int gbufferModelViewInverseUniform;
+	private final int atlasReadyUniform;
+	private int blockAtlas;
 
 	// This will bind  AbstractVertexAttribute
 	private IrisLodRenderProgram(String name, boolean isShadowPass, boolean translucent, BlendModeOverride override, BufferBlendOverride[] bufferBlendOverrides, String vertex, String tessControl, String tessEval, String geometry, String fragment, CustomUniforms customUniforms, VintageIrisRenderingPipeline pipeline) {
@@ -118,6 +120,10 @@ public class IrisLodRenderProgram {
 		blend = override;
 		ProgramUniforms.Builder uniformBuilder = ProgramUniforms.builder(name, id);
 		ProgramSamplers.Builder samplerBuilder = ProgramSamplers.builder(id, IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
+		atlasReadyUniform = tryGetUniformLocation2("iris_dhAtlasReady");
+		if (atlasReadyUniform != -1) {
+			samplerBuilder.addDynamicSampler(() -> blockAtlas, "iris_dhBlockAtlas");
+		}
 		pipeline.addDHCommonUniforms(uniformBuilder, FogMode.PER_VERTEX);
 		customUniforms.assignTo(uniformBuilder);
 		BuiltinReplacementUniforms.addBuiltinReplacementUniforms(uniformBuilder);
@@ -245,6 +251,10 @@ public class IrisLodRenderProgram {
 		float dhNearClipDistance = DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(partialTicks);
 		setUniform(clipDistanceUniform, dhNearClipDistance);
 
+		if (atlasReadyUniform != -1) {
+			blockAtlas = DistantHorizonsTextures.atlasId();
+			GL43C.glUniform1i(atlasReadyUniform, blockAtlas != 0 ? 1 : 0);
+		}
 		samplers.update();
 		bindLightmap();
 		uniforms.update();

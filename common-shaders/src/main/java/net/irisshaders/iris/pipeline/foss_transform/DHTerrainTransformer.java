@@ -6,6 +6,8 @@ import net.irisshaders.iris.pipeline.transform.parameter.DHParameters;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderType;
 import org.taumc.glsl.Transformer;
 
+import java.util.Map;
+
 public final class DHTerrainTransformer {
     private DHTerrainTransformer() {
     }
@@ -67,6 +69,70 @@ public final class DHTerrainTransformer {
 
         translationUnit.replaceExpression("gl_ModelViewProjectionMatrix", "(iris_ProjectionMatrix * iris_ModelViewMatrix)");
         ShaderTransformer.applyIntelHd4000Workaround(translationUnit);
+    }
+
+    static void patchTextures(Map<ShaderType, Transformer> stages, boolean terrain) {
+        Transformer fragment = stages.get(ShaderType.FRAGMENT);
+        if (fragment == null) return;
+        boolean sample = fragment.containsCall("dh_sampleTexture");
+        if (!sample && !fragment.containsCall("dh_hasTexture")) return;
+
+        fragment.mutateTree(tree -> {
+            for (var declaration : tree.external_declaration()) {
+                var function = declaration.function_definition();
+                if (function == null) continue;
+                String name = function.function_prototype().IDENTIFIER().getText();
+                if (name.equals("dh_hasTexture") || name.equals("dh_sampleTexture")) return;
+            }
+            Transformer vertex = terrain && stages.size() == 2 ? stages.get(ShaderType.VERTEX) : null;
+            injectTextureApi(vertex, fragment, sample);
+        });
+    }
+
+    private static void injectTextureApi(Transformer vertex, Transformer fragment, boolean sample) {
+        if (vertex == null) {
+            fragment.injectFunction("bool dh_hasTexture() { return false; }");
+            fragment.injectFunction("vec4 dh_sampleTexture() { return vec4(0.5, 0.5, 0.5, 0.0); }");
+            return;
+        }
+
+        vertex.injectVariable("flat out uvec2 iris_dhTile;");
+        vertex.prependMain("iris_dhTile = irisExtra.zw;");
+        fragment.injectVariable("flat in uvec2 iris_dhTile;");
+        fragment.injectVariable("uniform bool iris_dhAtlasReady;");
+        if (sample) injectTextureSampling(vertex, fragment);
+        fragment.injectFunction("""
+                bool dh_hasTexture() {
+                    return iris_dhAtlasReady && any(notEqual(iris_dhTile, uvec2(0u)));
+                }
+                """);
+    }
+
+    private static void injectTextureSampling(Transformer vertex, Transformer fragment) {
+        vertex.injectVariable("out vec2 iris_dhUv;");
+        vertex.prependMain("""
+                {
+                    vec3 grid = vec3(vPosition.xyz);
+                    uint face = irisExtra.y;
+                    if (face < 2u) {
+                        iris_dhUv = vec2(grid.x, face == 0u ? -grid.z : grid.z);
+                    } else {
+                        float horizontal = face < 4u ? grid.x : grid.z;
+                        iris_dhUv = vec2(face == 2u || face == 5u ? -horizontal : horizontal, -grid.y);
+                    }
+                }
+                """);
+
+        fragment.injectVariable("in vec2 iris_dhUv;");
+        fragment.injectVariable("uniform sampler2D iris_dhBlockAtlas;");
+        fragment.injectFunction("""
+                vec4 dh_sampleTexture() {
+                    if (!dh_hasTexture()) return vec4(0.5, 0.5, 0.5, 0.0);
+                    vec2 scale = vec2(16.0) / vec2(textureSize(iris_dhBlockAtlas, 0));
+                    vec2 uv = (vec2(iris_dhTile) + fract(iris_dhUv)) * scale;
+                    return textureGrad(iris_dhBlockAtlas, uv, dFdx(iris_dhUv) * scale, dFdy(iris_dhUv) * scale);
+                }
+                """);
     }
 
     private static void injectVertexState(Transformer translationUnit) {

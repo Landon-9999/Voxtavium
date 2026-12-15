@@ -9,4 +9,8 @@ public interface DHCompatService {
         return false;
     }
 
+    default boolean hasTerrainTextures() {
+        return false;
+    }
+
 }
