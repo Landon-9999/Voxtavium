@@ -533,18 +533,14 @@ public class MixinRenderGlobal_Shaders {
         }
 
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        if (pipeline != null) {
-            pipeline.beginTranslucents();
+        if (pipeline == null) {
+            return;
         }
-    }
 
-    @Inject(method = "renderBlockLayer", at = @At("RETURN"))
-    private void celeritas$renderDeferredDistantHorizons(BlockRenderLayer blockLayerIn, double partialTicks, int pass,
-            Entity entityIn, CallbackInfoReturnable<Integer> cir) {
-        if (blockLayerIn == BlockRenderLayer.TRANSLUCENT
+        pipeline.beginTranslucents();
+        if (pipeline instanceof VintageIrisRenderingPipeline
                 && Loader.isModLoaded("distanthorizons")
-                && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()
-                && this.celeritas$getVintagePipeline() != null) {
+                && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
             DistantHorizonsDeferredRenderer.render();
         }
     }
