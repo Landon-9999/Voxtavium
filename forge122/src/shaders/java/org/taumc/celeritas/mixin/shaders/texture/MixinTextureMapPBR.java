@@ -45,7 +45,7 @@ public abstract class MixinTextureMapPBR implements VintagePBRAtlasAccess {
 
     @Inject(method = "loadTextureAtlas", at = @At("HEAD"))
     private void celeritas$registerShaderWater(IResourceManager resourceManager, CallbackInfo ci) {
-        ShaderWaterSprite.register((TextureMap) (Object) this, resourceManager);
+        ShaderWaterSprite.register((TextureMap) (Object) this);
     }
 
     @Inject(method = "loadTextureAtlas", at = @At("RETURN"))
