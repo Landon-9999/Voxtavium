@@ -68,13 +68,9 @@ public class GlShader extends GlObject {
 
     private void checkCompileStatus() {
         int handle = this.handle();
-        String log = LWJGL.glGetShaderInfoLog(handle, 4096);
-
-        if (!log.isEmpty()) {
-            LOGGER.warn("Shader compilation log for " + this.name + ": " + log);
-        }
-
         if (LWJGL.glGetShaderi(handle, GL20.GL_COMPILE_STATUS) != GL20.GL_TRUE) {
+            String log = LWJGL.glGetShaderInfoLog(handle, 4096);
+            LOGGER.error("Shader compilation failed for {}: {}", this.name, log);
             throw new CompileException(this.name, log);
         }
     }

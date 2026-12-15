@@ -7,7 +7,7 @@ import org.apache.logging.log4j.MarkerManager;
 
 public class IrisLogging {
     public static final IrisLogging IRIS_LOGGER = new IrisLogging(IrisConstants.MODNAME);
-
+    public static final boolean VERBOSE = Boolean.getBoolean("voxtavium.verboseShaderLogging");
 
 	public static boolean ENABLE_SPAM = false; // FabricLoader.getInstance().isDevelopmentEnvironment();
     public static final Marker FATAL_MARKER = MarkerManager.getMarker("FATAL");
@@ -39,34 +39,34 @@ public class IrisLogging {
 	}
 
 	public void warn(String warning) {
-		this.logger.warn(warning);
+		if (VERBOSE) this.logger.warn(warning);
 	}
 
 	public void warn(String warning, Object... object) {
-		this.logger.warn(warning, object);
+		if (VERBOSE) this.logger.warn(warning, object);
 	}
 
 	public void warn(String warning, Throwable t) {
-		this.logger.warn(warning, t);
+		if (VERBOSE) this.logger.warn(warning, t);
 	}
 
 	public void warn(Throwable o) {
-		this.logger.warn("", o);
+		if (VERBOSE) this.logger.warn("", o);
 	}
 
 	public void info(String info) {
-		this.logger.info(info);
+		if (VERBOSE) this.logger.info(info);
 	}
 
 	public void info(String info, Object... o) {
-		this.logger.info(info, o);
+		if (VERBOSE) this.logger.info(info, o);
 	}
 
 	public void debug(String debug) {
-		this.logger.debug(debug);
+		if (VERBOSE) this.logger.debug(debug);
 	}
 
 	public void debug(String debug, Throwable t) {
-		this.logger.debug(debug, t);
+		if (VERBOSE) this.logger.debug(debug, t);
 	}
 }

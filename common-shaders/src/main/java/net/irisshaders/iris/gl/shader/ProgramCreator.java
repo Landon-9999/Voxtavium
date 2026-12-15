@@ -103,12 +103,9 @@ public class ProgramCreator {
 					compiled.get(deletedShaders++).delete();
 				}
 
-				String log = IrisRenderSystem.getProgramInfoLog(program);
-				if (!log.isEmpty()) {
-					LOGGER.warn("Program link log for " + name + ": " + log);
-				}
-
 				if (GL_STATE_MANAGER.glGetProgrami(program, GL20C.GL_LINK_STATUS) != GL20C.GL_TRUE) {
+					String log = IrisRenderSystem.getProgramInfoLog(program);
+					LOGGER.error("Shader program linking failed for {}: {}", name, log);
 					throw new ShaderCompileException(name, log);
 				}
 

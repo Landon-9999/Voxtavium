@@ -19,7 +19,6 @@ import net.minecraft.world.level.block.state.properties.Property;
 import org.embeddedt.embeddium.compat.iris.IBlockEntry;
 import org.embeddedt.embeddium.impl.util.ResourceLocationUtil;
 import org.jetbrains.annotations.NotNull;
-import org.taumc.celeritas.shaders.CeleritasShaders;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -102,7 +101,7 @@ public class BlockMaterialMapping {
         *///?}
 
         if (!tagOpt.isPresent()) {
-            CeleritasShaders.logger().debug("Failed to find the block tag {}", tag.location());
+            IRIS_LOGGER.debug("Failed to find the block tag " + tag.location());
             return Collections.emptyList();
         }
 

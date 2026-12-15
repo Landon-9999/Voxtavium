@@ -46,7 +46,7 @@ public abstract class VanillaRenderingPipeline implements WorldRenderingPipeline
 
 	@Override
 	public void addDebugText(List<String> messages) {
-        messages.add("[Voxtavium Shaders]: Vanilla Rendering Pipeline");
+        messages.add("[Voxtavium]: Vanilla Rendering Pipeline");
 	}
 
 	@Override

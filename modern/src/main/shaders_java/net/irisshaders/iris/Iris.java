@@ -147,7 +147,7 @@ public class Iris {
 			success = 1;
 		}
 
-		CeleritasShaders.logger().info("Debug functionality is " + (enable ? "enabled, logging will be more verbose!" : "disabled."));
+		IRIS_LOGGER.info("Shader debug functionality is {}", enable ? "enabled" : "disabled");
 		if (Minecraft.getInstance().player != null) {
 			Minecraft.getInstance().player.displayClientMessage(Component.translatable(success != 0 ? (enable ? "iris.shaders.debug.enabled" : "iris.shaders.debug.disabled") : "iris.shaders.debug.failure"), false);
 			if (success == 2) {

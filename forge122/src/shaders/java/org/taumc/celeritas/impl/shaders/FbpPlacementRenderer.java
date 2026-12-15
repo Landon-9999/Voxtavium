@@ -48,7 +48,6 @@ public final class FbpPlacementRenderer {
     private static volatile WorldClient world;
     private static int frame = -1;
     private static int terrainUploadFrame = -1;
-    private static boolean logged;
 
     private FbpPlacementRenderer() {
     }
@@ -146,10 +145,6 @@ public final class FbpPlacementRenderer {
         pose.m31((float) (pose.m31() + camera.y - pos.getY()));
         pose.m32((float) (pose.m32() + camera.z - pos.getZ()));
         placement.pending = snapshot(buffer, pose);
-        if (!logged) {
-            org.apache.logging.log4j.LogManager.getLogger("Voxtavium").info("Using captured FBP placement models for block and shadow rendering.");
-            logged = true;
-        }
         buffer.finishDrawing();
         buffer.reset();
         return true;
@@ -439,7 +434,6 @@ public final class FbpPlacementRenderer {
         world = null;
         frame = -1;
         terrainUploadFrame = -1;
-        logged = false;
     }
 
     private record Snapshot(int[] data, Matrix4f pose) {

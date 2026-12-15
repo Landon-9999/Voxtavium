@@ -5,6 +5,7 @@ import java.util.*;
 
 import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
+import static net.irisshaders.iris.IrisLogging.VERBOSE;
 import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINECRAFT_SHIM;
 
 import com.google.common.collect.ImmutableList;
@@ -293,7 +294,9 @@ public class ProgramUniforms {
 				locations.put(id, name);
 				uniformNames.put(name, type);
 			} else {
-				IRIS_LOGGER.warn("[" + this.name + "] Duplicate uniform: " + type.toString().toLowerCase() + " " + name);
+				if (VERBOSE) {
+					IRIS_LOGGER.warn("[{}] Duplicate uniform: {} {}", this.name, type.toString().toLowerCase(), name);
+				}
 
 				return OptionalInt.empty();
 			}

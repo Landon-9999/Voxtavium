@@ -84,13 +84,8 @@ public class GlProgram<T> extends GlObject implements ShaderBindingContext {
     }
 
     private static <U> GlProgram<U> finishProgram(int program, String name, Function<ShaderBindingContext, U> factory) {
-        String log = LWJGL.glGetProgramInfoLog(program, 4096);
-
-        if (!log.isEmpty()) {
-            LOGGER.warn("Program link log for " + name + ": " + log);
-        }
-
         if (LWJGL.glGetProgrami(program, GL20.GL_LINK_STATUS) != GL20.GL_TRUE) {
+            LOGGER.error("Shader program linking failed for {}: {}", name, LWJGL.glGetProgramInfoLog(program, 4096));
             throw new RuntimeException("Shader program linking failed for " + name + ", see log for details");
         }
 
