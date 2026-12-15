@@ -48,7 +48,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.gen.Invoker;
@@ -73,6 +75,10 @@ public abstract class MixinEntityRenderer_Shaders {
 
     @Shadow
     protected abstract void setupFog(int mode, float partialTicks);
+
+    @Invoker("renderCloudsCheck")
+    protected abstract void iris$invokeRenderCloudsCheck(RenderGlobal renderer, float partialTicks, int pass,
+            double x, double y, double z);
 
     @Invoker("renderHand")
     protected abstract void iris$invokeRenderHand(float partialTicks, int pass);
@@ -272,17 +278,39 @@ public abstract class MixinEntityRenderer_Shaders {
         GpuProfiler.endFrame();
     }
 
+    @Unique
+    private double celeritas$cloudOrderHeight() {
+        if (this.iris$getVintagePipeline() != null) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        return CeleritasVintage.options().quality.getCloudHeight(this.mc.world.provider.getCloudHeight());
+    }
+
+    @ModifyConstant(method = "renderWorldPass", constant = @Constant(doubleValue = 128.0D), require = 2)
+    private double celeritas$adjustCloudRenderOrderHeight(double height,
+            @Share("cloudsMoved") LocalBooleanRef cloudsMoved) {
+        return cloudsMoved.get() ? Double.POSITIVE_INFINITY : this.celeritas$cloudOrderHeight();
+    }
+
     @Inject(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/EntityRenderer;renderRainSnow(F)V"))
-    private void celeritas$applyWeatherDepthDirective(int pass, float partialTicks, long finishTimeNano,
-            CallbackInfo ci) {
+    private void celeritas$prepareWeather(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci,
+            @Local RenderGlobal renderer, @Local Entity camera, @Local(ordinal = 0) double x,
+            @Local(ordinal = 1) double y, @Local(ordinal = 2) double z,
+            @Share("cloudsMoved") LocalBooleanRef cloudsMoved) {
         VintageIrisRenderingPipeline pipeline = this.iris$getVintagePipeline();
         if (pass == 2 && pipeline != null && pipeline.getPendingParticleOrder() != ParticleRenderingSettings.AFTER) {
             pipeline.beginTranslucents();
         }
-        if (pipeline != null && pipeline.shouldWriteRainAndSnowToDepthBuffer()) {
+        if (this.mc.world.getRainStrength(partialTicks) > 0.0F && this.mc.gameSettings.shouldRenderClouds() == 2
+                && camera.posY + camera.getEyeHeight() >= this.celeritas$cloudOrderHeight()) {
             GlStateManager.depthMask(true);
+            this.iris$invokeRenderCloudsCheck(renderer, partialTicks, pass, x, y, z);
+            cloudsMoved.set(true);
+            this.setupFog(0, partialTicks);
+            this.mc.profiler.endStartSection("weather");
         }
+        GlStateManager.depthMask(pipeline != null && pipeline.shouldWriteRainAndSnowToDepthBuffer());
     }
 
     @Inject(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",

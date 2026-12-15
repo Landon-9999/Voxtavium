@@ -14,10 +14,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityRenderer.class)
@@ -33,14 +31,6 @@ public class MixinEntityRenderer_Fog {
 
     @Shadow
     public float fogColorRed, fogColorGreen, fogColorBlue;
-
-    @ModifyConstant(method = "renderWorldPass", constant = @Constant(doubleValue = 128.0D), require = 2)
-    private double celeritas$adjustCloudRenderOrderHeight(double height) {
-        if (IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
-            return Double.NEGATIVE_INFINITY;
-        }
-        return CeleritasVintage.options().quality.getCloudHeight(Minecraft.getMinecraft().world.provider.getCloudHeight());
-    }
 
     @ModifyExpressionValue(method = "updateFogColor", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/util/math/Vec3d;dotProduct(Lnet/minecraft/util/math/Vec3d;)D"))
