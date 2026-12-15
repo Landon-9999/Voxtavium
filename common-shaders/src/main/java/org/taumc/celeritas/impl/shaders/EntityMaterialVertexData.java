@@ -4,6 +4,7 @@ package org.taumc.celeritas.impl.shaders;
 import org.embeddedt.embeddium.api.util.NormI8;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexEncoder;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexExtendedData;
+import org.embeddedt.embeddium.impl.util.QuadUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -15,7 +16,8 @@ public final class EntityMaterialVertexData {
     public enum Layout {
         MODEL(24, 12, 20, false),
         SRP_MODEL(32, 12, 20, true),
-        ITEM(28, 16, 24, false);
+        ITEM(28, 16, 24, false),
+        BLOCK(28, 16, -1, false);
 
         private final int stride;
         private final int uvOffset;
@@ -27,6 +29,10 @@ public final class EntityMaterialVertexData {
             this.uvOffset = uvOffset;
             this.normalOffset = normalOffset;
             this.floatNormals = floatNormals;
+        }
+
+        public int attributeStride(boolean tangents) {
+            return this == BLOCK && tangents ? STRIDE + Integer.BYTES : STRIDE;
         }
     }
 
@@ -103,7 +109,7 @@ public final class EntityMaterialVertexData {
         int stride = layout.stride;
         boolean floatNormals = layout.floatNormals;
         if (count <= 0 || count % 4 != 0 || (long) count * stride > source.limit()
-                || (long) count * STRIDE > target.capacity()) return false;
+                || (long) count * layout.attributeStride(tangents) > target.capacity()) return false;
         target.clear();
         for (int first = 0; first < count; first += 4) {
             float midU = 0, midV = 0;
@@ -124,6 +130,16 @@ public final class EntityMaterialVertexData {
                     midV += vertex.v * 0.25f;
                 }
             }
+            if (layout == Layout.BLOCK && tangents) {
+                int normal = QuadUtil.calculateNormal(this.quad);
+                int tangent = ChunkVertexExtendedData.computeTangent(this.quad, normal);
+                for (int i = 0; i < 4; i++) {
+                    target.putFloat(midU).putFloat(midV);
+                    putPacked(target, tangent);
+                    putPacked(target, normal);
+                }
+                continue;
+            }
             int lastNormal = Integer.MIN_VALUE, tangent = 0;
             for (int i = 0; i < 4; i++) {
                 if (!tangents) {
@@ -143,11 +159,14 @@ public final class EntityMaterialVertexData {
                     lastNormal = normal;
                 }
                 target.putFloat(midU).putFloat(midV);
-                target.put((byte) tangent).put((byte) (tangent >>> 8))
-                        .put((byte) (tangent >>> 16)).put((byte) (tangent >>> 24));
+                putPacked(target, tangent);
             }
         }
         target.flip();
         return true;
+    }
+
+    private static void putPacked(ByteBuffer target, int value) {
+        target.putInt(target.order() == ByteOrder.LITTLE_ENDIAN ? value : Integer.reverseBytes(value));
     }
 }

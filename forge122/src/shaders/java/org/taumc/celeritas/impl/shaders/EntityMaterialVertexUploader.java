@@ -56,6 +56,8 @@ public final class EntityMaterialVertexUploader {
             if (!CeleritasVintage.options().advanced.useShaderEntityTangents) return false;
             if (format.equals(DefaultVertexFormats.POSITION_TEX_NORMAL)) {
                 layout = EntityMaterialVertexData.Layout.MODEL;
+            } else if (format.equals(DefaultVertexFormats.BLOCK)) {
+                layout = EntityMaterialVertexData.Layout.BLOCK;
             } else if (format.equals(FLOAT_NORMAL_FORMAT)) {
                 layout = EntityMaterialVertexData.Layout.SRP_MODEL;
                 prepared = buffer == preparedBuffer;
@@ -73,10 +75,10 @@ public final class EntityMaterialVertexUploader {
         if (mask == 0) return false;
         boolean midTexCoord = (mask & EntityMaterialProgramAttributes.MID_UV) != 0;
         boolean tangents = (mask & EntityMaterialProgramAttributes.TANGENT) != 0;
-        long required = (long) buffer.getVertexCount() * EntityMaterialVertexData.STRIDE;
+        int stride = layout.attributeStride(tangents);
+        long required = (long) buffer.getVertexCount() * stride;
         if (required <= 0 || required > Integer.MAX_VALUE) return false;
         ByteBuffer data;
-        int stride = EntityMaterialVertexData.STRIDE;
         int tangentOffset = 8;
         if (prepared && preparedAttributes != null
                 && preparedAttributes.limit() == SrpShaderPartData.attributeBytes(mask, buffer.getVertexCount())) {
@@ -100,6 +102,11 @@ public final class EntityMaterialVertexUploader {
                 data.position(tangentOffset);
                 GL20.glVertexAttribPointer(13, 4, GL11.GL_BYTE, true, stride, data);
                 GL20.glEnableVertexAttribArray(13);
+                if (layout == EntityMaterialVertexData.Layout.BLOCK) {
+                    data.position(EntityMaterialVertexData.STRIDE);
+                    GL11.glNormalPointer(GL11.GL_BYTE, stride, data);
+                    GL11.glEnableClientState(GL11.GL_NORMAL_ARRAY);
+                }
             }
             return true;
         } catch (RuntimeException | Error e) {
