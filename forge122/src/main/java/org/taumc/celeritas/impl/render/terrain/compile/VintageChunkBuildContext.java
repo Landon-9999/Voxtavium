@@ -43,6 +43,7 @@ import org.lwjgl.opengl.GL11C;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.compat.betterfoliage.BetterFoliageCompat;
 import org.taumc.celeritas.impl.extensions.TextureMapExtension;
+import org.taumc.celeritas.impl.shaders.ShaderWaterSprite;
 import org.taumc.celeritas.impl.world.WorldSlice;
 
 import java.nio.ByteBuffer;
@@ -156,6 +157,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 endQuad,
                 shaderBlockId(materialState),
                 shaderRenderType(materialState),
+                materialState.getBlock() == Blocks.WATER || materialState.getBlock() == Blocks.FLOWING_WATER,
                 pos.getX() - this.offX,
                 pos.getY() - this.offY,
                 pos.getZ() - this.offZ,
@@ -242,6 +244,13 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 ptr += vsize;
             }
             TextureAtlasSprite sprite = this.textureAtlas.celeritas$findFromUV(uSum * 0.25f, vSum * 0.25f);
+            QuadMetadata metadata = this.extended ? findMetadata(quadMetadata, q, metadataIndex) : null;
+            if (metadata != null && metadata.vanillaWater && sprite != null) {
+                TextureAtlasSprite water = ShaderWaterSprite.remap(sprite, quad);
+                uSum += (water.getMinU() - sprite.getMinU()) * 4.0f;
+                vSum += (water.getMinV() - sprite.getMinV()) * 4.0f;
+                sprite = water;
+            }
             if (sprite != null && sprite.hasAnimationMetadata()) {
                 animatedSpritesList.add(sprite);
             }
@@ -254,7 +263,6 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             }
             int midTexCoord = ChunkVertexExtendedData.encodeMidTexCoord(uSum * 0.25f, vSum * 0.25f);
             int tangent = ChunkVertexExtendedData.computeTangent(quad, trueNormal);
-            QuadMetadata metadata = findMetadata(quadMetadata, q, metadataIndex);
             Material correctMaterial = metadata != null && metadata.overrideMaterial != null
                     ? metadata.overrideMaterial : selectMaterial(material, sprite);
             if (metadata != null) {
@@ -446,7 +454,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         return state.getMaterial().isLiquid() ? (short) 1 : (short) 0;
     }
 
-    private record QuadMetadata(int startQuad, int endQuad, int blockId, short renderType,
+    private record QuadMetadata(int startQuad, int endQuad, int blockId, short renderType, boolean vanillaWater,
                                 int localX, int localY, int localZ, byte lightValue, Material overrideMaterial) {
     }
 }

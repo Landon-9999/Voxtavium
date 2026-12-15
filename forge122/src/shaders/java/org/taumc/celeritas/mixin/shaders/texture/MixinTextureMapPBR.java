@@ -19,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.impl.shader.pbr.VintageAtlasTexture;
 import org.taumc.celeritas.impl.shader.pbr.VintagePBRAtlasAccess;
 import org.taumc.celeritas.impl.shader.pbr.VintagePBRAtlasTexture;
+import org.taumc.celeritas.impl.shaders.ShaderWaterSprite;
 
 import java.util.Map;
 
@@ -42,9 +43,15 @@ public abstract class MixinTextureMapPBR implements VintagePBRAtlasAccess {
         return this.basePath;
     }
 
+    @Inject(method = "loadTextureAtlas", at = @At("HEAD"))
+    private void celeritas$registerShaderWater(IResourceManager resourceManager, CallbackInfo ci) {
+        ShaderWaterSprite.register((TextureMap) (Object) this, resourceManager);
+    }
+
     @Inject(method = "loadTextureAtlas", at = @At("RETURN"))
     private void celeritas$trackAtlas(IResourceManager resourceManager, CallbackInfo ci) {
         TextureMap atlas = (TextureMap) (Object) this;
+        ShaderWaterSprite.finishRegistration(atlas);
         TextureTracker.INSTANCE.trackTexture(atlas.getGlTextureId(), new VintageAtlasTexture(atlas));
     }
 

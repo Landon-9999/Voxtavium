@@ -13,6 +13,9 @@ public interface MixinTextureAtlasSpritePBRAccessor {
     @Accessor("animationMetadata")
     AnimationMetadataSection celeritas$getAnimationMetadata();
 
+    @Accessor("animationMetadata")
+    void celeritas$setAnimationMetadata(AnimationMetadataSection animation);
+
     @Accessor("frameCounter")
     int celeritas$getFrameCounter();
 
