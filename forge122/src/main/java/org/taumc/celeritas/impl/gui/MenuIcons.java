@@ -36,7 +36,8 @@ public enum MenuIcons {
     STAR,
     STAR_FILLED,
     ARROW_UP,
-    ARROW_DOWN;
+    ARROW_DOWN,
+    BLOCKS;
 
     public static final int SIZE = 12;
     private static final int COLUMNS = 8;
@@ -48,6 +49,7 @@ public enum MenuIcons {
 
     public static MenuIcons forPage(OptionIdentifier<?> id) {
         if (id.getModId().equals("zume")) return ZOOM;
+        if (id.getModId().equals("fbp")) return BLOCKS;
         if (!id.getModId().equals("celeritas")) return PACKAGE;
         return switch (id.getPath()) {
             case "quick_access" -> STAR_FILLED;

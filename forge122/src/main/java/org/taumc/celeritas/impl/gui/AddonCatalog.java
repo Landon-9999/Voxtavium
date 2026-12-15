@@ -25,15 +25,7 @@ public final class AddonCatalog {
         add(entries, "betterbiomeblend", "Betterer Biome Blender", biomeBlendInstalled,
                 biomeBlendSupported, null, CURSEFORGE + "bbb-unforged", OptionImpact.VARIES);
         boolean zumeInstalled = Loader.isModLoaded("zume");
-        OptionPage zumePage = null;
-        if (zumeInstalled) {
-            for (OptionPage candidate : addonPages) {
-                if (candidate.getId().getModId().equals("zume") && candidate.getId().getPath().equals("settings")) {
-                    zumePage = candidate;
-                    break;
-                }
-            }
-        }
+        OptionPage zumePage = zumeInstalled ? settingsPage(addonPages, "zume") : null;
         add(entries, "zume", "Zume", zumeInstalled, zumePage != null, zumePage, CURSEFORGE + "zume", OptionImpact.LOW);
         boolean citPresent = classPresent("com.sabrepotato.citnbt.CITNBT");
         add(entries, "citnbt", "CIT for NBT", Loader.isModLoaded("citnbt") || citPresent,
@@ -49,8 +41,9 @@ public final class AddonCatalog {
         add(entries, "betterfoliage", "RLFoliage", Loader.isModLoaded("betterfoliage") || foliagePresent,
                 foliagePresent, null, CURSEFORGE + "rlfoliage", OptionImpact.HIGH);
         boolean fancierBlockParticlesPresent = classPresent("dev.redstudio.fbp.renderer.CubeBatchRenderer");
+        OptionPage fbpPage = settingsPage(addonPages, "fbp");
         add(entries, "fbp", "Fancier Block Particles", Loader.isModLoaded("fbp") || fancierBlockParticlesPresent,
-                fancierBlockParticlesPresent, null, CURSEFORGE + "fbp", OptionImpact.MEDIUM);
+                fancierBlockParticlesPresent || fbpPage != null, fbpPage, CURSEFORGE + "fbp", OptionImpact.MEDIUM);
         boolean shoulderSurfingPresent = classPresent("com.teamderpy.shouldersurfing.client.ShoulderInstance");
         add(entries, "shouldersurfing", "Shoulder Surfing Reloaded", Loader.isModLoaded("shouldersurfing") || shoulderSurfingPresent,
                 shoulderSurfingPresent, null, CURSEFORGE + "shoulder-surfing-reloaded", OptionImpact.LOW);
@@ -60,6 +53,16 @@ public final class AddonCatalog {
         entries.sort((left, right) -> left.name().getUnformattedComponentText()
                 .compareToIgnoreCase(right.name().getUnformattedComponentText()));
         return List.copyOf(entries);
+    }
+
+    @Nullable
+    private static OptionPage settingsPage(List<OptionPage> pages, String modId) {
+        for (OptionPage page : pages) {
+            if (modId.equals(page.getId().getModId()) && "settings".equals(page.getId().getPath())) {
+                return page;
+            }
+        }
+        return null;
     }
 
     private static void add(List<Entry> entries, String modId, String fallbackName,

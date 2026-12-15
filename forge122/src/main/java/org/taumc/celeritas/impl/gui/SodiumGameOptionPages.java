@@ -751,6 +751,11 @@ public class SodiumGameOptionPages {
             pages.add(zumePage);
         }
 
+        OptionPage fbpPage = FbpOptionPage.create();
+        if (fbpPage != null) {
+            pages.add(fbpPage);
+        }
+
         return ImmutableList.copyOf(pages);
     }
 
