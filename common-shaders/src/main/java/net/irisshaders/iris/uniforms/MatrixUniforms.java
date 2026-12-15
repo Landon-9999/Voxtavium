@@ -17,6 +17,7 @@ public final class MatrixUniforms {
 	public static void addMatrixUniforms(UniformHolder uniforms, PackDirectives directives) {
 		addMatrix(uniforms, "ModelView", CapturedRenderingState.INSTANCE::getGbufferModelView);
 		addMatrix(uniforms, "Projection", CapturedRenderingState.INSTANCE::getGbufferProjection);
+		uniforms.uniformMatrix(PER_FRAME, "iris_VanillaProjectionInverse", new Inverted(CapturedRenderingState.INSTANCE::getGbufferProjection));
 		addDHMatrix(uniforms, "Projection", DHCompat::getProjection);
 		addShadowMatrix(uniforms, "ModelView", () -> MINECRAFT_SHIM.getShadowModelView(directives.getSunPathRotation(), directives.getShadowDirectives().getIntervalSize()));
 		addShadowMatrix(uniforms, "Projection", () -> MINECRAFT_SHIM.getShadowProjection(directives.getShadowDirectives().getDistance(),

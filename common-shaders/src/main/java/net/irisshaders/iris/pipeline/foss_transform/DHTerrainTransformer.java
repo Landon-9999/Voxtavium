@@ -54,12 +54,12 @@ public final class DHTerrainTransformer {
 
         if (parameters.type == ShaderType.FRAGMENT && parameters.translucent) {
             ShaderTransformer.addIfNotExists(translationUnit, "depthtex1", "uniform sampler2D depthtex1;");
-            ShaderTransformer.addIfNotExists(translationUnit, "gbufferProjectionInverse", "uniform mat4 gbufferProjectionInverse;");
+            translationUnit.injectVariable("uniform mat4 iris_VanillaProjectionInverse;");
             translationUnit.prependMain("""
                     {
                         float opaqueDepth = texelFetch(depthtex1, ivec2(gl_FragCoord.xy), 0).r;
                         if (opaqueDepth < 1.0) {
-                            vec4 view = gbufferProjectionInverse * vec4(0.0, 0.0, opaqueDepth * 2.0 - 1.0, 1.0);
+                            vec4 view = iris_VanillaProjectionInverse * vec4(0.0, 0.0, opaqueDepth * 2.0 - 1.0, 1.0);
                             vec4 clip = iris_ProjectionMatrix * view;
                             if (clip.z <= (gl_FragCoord.z * 2.0 - 1.0) * clip.w) discard;
                         }
