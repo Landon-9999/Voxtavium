@@ -129,7 +129,8 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     @Nullable
     private VintageStageProgram vintageActiveSkyProgram;
     private boolean vintageSkyRenderingActive;
-    private boolean vintageSkyAlphaTestOwned;
+    @Nullable
+    private VintageStageProgram vintageAlphaTestOwner;
     private boolean vintageSkyCompatibilityRenderingActive;
     private boolean vintageCloudRenderingActive;
     private boolean vintageWeatherRenderingActive;
@@ -455,10 +456,10 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program program = null;
         try {
+            AlphaTest alphaTest = source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha);
             String fragmentSource = this.celeritas$stageSource(programId, source, ShaderType.FRAGMENT);
             if (fallbackAlpha != null) {
-                fragmentSource = TransformPatcherBridge.patchAlphaTest(
-                        fragmentSource, source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha));
+                fragmentSource = TransformPatcherBridge.patchAlphaTest(fragmentSource, alphaTest);
             }
             String vertexSource = this.celeritas$stageSource(programId, source, ShaderType.VERTEX);
             String geometrySource = this.celeritas$stageSource(programId, source, ShaderType.GEOMETRY);
@@ -495,7 +496,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                     fragmentSource,
                     IrisSamplers.WORLD_RESERVED_TEXTURE_UNITS);
 
-            CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, fogMode);
+            CommonUniforms.addCommonUniforms(builder, this.pack.getIdMap(), this.packDirectives, this.updateNotifier, fogMode, alphaTest);
             this.customUniforms.assignTo(builder);
             this.addGbufferOrShadowSamplers(builder, builder,
                     () -> programId == ProgramId.ShadowBlock ? ImmutableSet.of()
@@ -513,7 +514,7 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
                             : this.renderTargets.createGbufferFramebuffer(this.flippedAfterTranslucent, drawBuffers),
                     source.getDirectives().getBlendModeOverride().orElse(programId.getBlendModeOverride()),
                     this.celeritas$createBufferBlendOverrides(source),
-                    AlphaTest.ALWAYS.equals(source.getDirectives().getAlphaTestOverride().orElse(fallbackAlpha)),
+                    AlphaTest.ALWAYS.equals(alphaTest),
                     evaluationSource != null);
         } catch (RuntimeException e) {
             if (program != null) {
@@ -1184,11 +1185,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
         stage.program.use();
         this.bindVintageEntityLightmap();
         this.customUniforms.push(stage.program);
-        if ((stage == this.vintageSkyBasicProgram || stage == this.vintageSkyTexturedProgram)
-                && stage.alphaTestOff && CeleritasVintage.options().advanced.useShaderSkyAlphaTest
-                && !VintageAlphaTestStorage.isLocked()) {
+        boolean sky = stage == this.vintageSkyBasicProgram || stage == this.vintageSkyTexturedProgram;
+        if (stage.alphaTestOff && !VintageAlphaTestStorage.isLocked()
+                && ((sky && CeleritasVintage.options().advanced.useShaderSkyAlphaTest)
+                || (stage == this.vintageWeatherProgram && CeleritasVintage.options().advanced.useSourceShaderAlphaTest))) {
             VintageAlphaTestStorage.overrideOff();
-            this.vintageSkyAlphaTestOwned = true;
+            this.vintageAlphaTestOwner = stage;
         }
         return true;
     }
@@ -1200,10 +1202,9 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
 
         Program.unbind();
         this.celeritas$restoreBlendOverrides(stage.blendOverride, stage.bufferBlendOverrides);
-        if ((stage == this.vintageSkyBasicProgram || stage == this.vintageSkyTexturedProgram)
-                && this.vintageSkyAlphaTestOwned) {
+        if (stage == this.vintageAlphaTestOwner) {
             VintageAlphaTestStorage.restore();
-            this.vintageSkyAlphaTestOwned = false;
+            this.vintageAlphaTestOwner = null;
         }
     }
 

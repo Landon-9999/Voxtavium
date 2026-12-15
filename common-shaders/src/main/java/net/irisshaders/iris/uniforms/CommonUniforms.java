@@ -6,6 +6,7 @@ import static net.irisshaders.iris.uniforms.IdMapUniforms.ID_MAP_UNIFORMS;
 import static org.embeddedt.embeddium.compat.mc.MinecraftVersionShimService.MINECRAFT_SHIM;
 
 import net.irisshaders.iris.compat.dh.DHCompat;
+import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.blending.BlendMode;
 import net.irisshaders.iris.gl.state.FogMode;
 import net.irisshaders.iris.gl.state.StateUpdateNotifiers;
@@ -17,6 +18,7 @@ import net.irisshaders.iris.shaderpack.properties.PackDirectives;
 import net.irisshaders.iris.texture.TextureTracker;
 import net.irisshaders.iris.uniforms.transforms.SmoothedFloat;
 import net.irisshaders.iris.uniforms.transforms.SmoothedVec2f;
+import org.jetbrains.annotations.Nullable;
 import org.joml.*;
 import org.joml.Math;
 
@@ -33,9 +35,13 @@ public final class CommonUniforms {
 
 	// Needs to use a LocationalUniformHolder as we need it for the common uniforms
 	public static void addDynamicUniforms(DynamicUniformHolder uniforms, FogMode fogMode) {
+		addDynamicUniforms(uniforms, fogMode, null);
+	}
+
+	private static void addDynamicUniforms(DynamicUniformHolder uniforms, FogMode fogMode, @Nullable AlphaTest fixedAlphaTest) {
 		ExternallyManagedUniforms.addExternallyManagedUniforms117(uniforms);
 		FogUniforms.addFogUniforms(uniforms, fogMode);
-		IrisInternalUniforms.addFogUniforms(uniforms, fogMode);
+		IrisInternalUniforms.addInternalUniforms(uniforms, fixedAlphaTest);
 
 		// This is a fallback for when entityId via attributes cannot be used. (lightning)
 		uniforms.uniform1i( "entityId", CapturedRenderingState.INSTANCE::getCurrentRenderedEntity, StateUpdateNotifiers.fallbackEntityNotifier);
@@ -58,8 +64,13 @@ public final class CommonUniforms {
 	}
 
 	public static void addCommonUniforms(DynamicUniformHolder uniforms, IdMap idMap, PackDirectives directives, FrameUpdateNotifier updateNotifier, FogMode fogMode) {
+		addCommonUniforms(uniforms, idMap, directives, updateNotifier, fogMode, null);
+	}
+
+	public static void addCommonUniforms(DynamicUniformHolder uniforms, IdMap idMap, PackDirectives directives,
+			FrameUpdateNotifier updateNotifier, FogMode fogMode, @Nullable AlphaTest fixedAlphaTest) {
 		CommonUniforms.addNonDynamicUniforms(uniforms, idMap, directives, updateNotifier);
-		CommonUniforms.addDynamicUniforms(uniforms, fogMode);
+		CommonUniforms.addDynamicUniforms(uniforms, fogMode, fixedAlphaTest);
 	}
 
 	public static void addNonDynamicUniforms(UniformHolder uniforms, IdMap idMap, PackDirectives directives, FrameUpdateNotifier updateNotifier) {
