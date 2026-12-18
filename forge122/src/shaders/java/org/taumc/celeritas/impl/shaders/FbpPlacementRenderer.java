@@ -29,6 +29,7 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.fbp.FbpBlockTextures;
 import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 
 import java.nio.ByteBuffer;
@@ -194,6 +195,7 @@ public final class FbpPlacementRenderer {
             Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelRenderer().renderModel(
                     world, Minecraft.getMinecraft().getBlockRendererDispatcher().getModelForState(state),
                     state, pos, BUFFER, false);
+            FbpBlockTextures.placement(world, pos, state, BUFFER);
             if (BUFFER.getVertexCount() > MAX_VERTICES || BUFFER.getVertexCount() % 4 != 0) {
                 placement.fallback = true;
                 return null;

@@ -27,12 +27,14 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.compat.fbp.FbpBlockTextures;
 import org.taumc.celeritas.impl.compat.fbp.PlacementBlockAccess;
 
 @Pseudo
 @Mixin(targets = "dev.redstudio.fbp.particles.FBPParticleBlock", remap = false)
 public abstract class FbpPlacementLightingMixin extends Particle implements VanillaPlacementHandoff.RetainedPlacement {
     @Shadow private IBlockState blockState;
+    @Shadow public BlockPos blockPos;
     @Shadow public abstract void killParticle();
     @Unique private VanillaPlacementHandoff celeritas$handoff;
     @Unique private FloatBuffer celeritas$finalModelView;
@@ -77,6 +79,14 @@ public abstract class FbpPlacementLightingMixin extends Particle implements Vani
         boolean changed = original.call(world, pos, state, flags);
         if (changed && pending != null) this.celeritas$handoff = pending;
         return changed;
+    }
+
+    @Inject(method = {"renderParticle", "func_180434_a"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/BufferBuilder;setTranslation(DDD)V",
+            ordinal = 1, remap = true), remap = false, require = 0)
+    private void celeritas$applyPlacementTextures(BufferBuilder buffer, Entity entity, float partialTicks,
+            float rotationX, float rotationXZ, float rotationZ, float rotationYZ, float rotationXY, CallbackInfo ci) {
+        FbpBlockTextures.placement(this.world, this.blockPos, this.blockState, buffer);
     }
 
     @Unique

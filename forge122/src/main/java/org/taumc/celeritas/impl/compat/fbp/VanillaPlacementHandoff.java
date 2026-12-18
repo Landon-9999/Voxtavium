@@ -87,6 +87,7 @@ public final class VanillaPlacementHandoff {
             try {
                 dispatcher.getBlockModelRenderer().renderModel(new PlacementBlockAccess(this.world, this.pos, this.state),
                         dispatcher.getModelForState(this.state), this.state, this.pos, buffer, false);
+                FbpBlockTextures.placement(this.world, this.pos, this.state, buffer);
             } catch (RuntimeException | Error failure) {
                 buffer.finishDrawing();
                 buffer.reset();
