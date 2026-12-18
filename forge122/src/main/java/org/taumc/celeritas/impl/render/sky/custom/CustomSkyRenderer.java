@@ -107,13 +107,23 @@ public final class CustomSkyRenderer {
                 * settings.brightness(worldTime, partialTicks, rain, thunder);
     }
 
-    public static void render(boolean endSky) {
+    public static void render(boolean standalone) {
         if (!hasLayers()) return;
         Minecraft minecraft = Minecraft.getMinecraft();
         boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         boolean depthMask = GlStateManager.depthState.maskEnabled;
-        int texture = GlStateManager.textureState[GlStateManager.activeTextureUnit].textureName;
-        if (endSky) GlStateManager.disableAlpha();
+        var textureState = GlStateManager.textureState[GlStateManager.activeTextureUnit];
+        int texture = textureState.textureName;
+        boolean enableTexture = standalone && !textureState.texture2DState.currentState;
+        boolean fog = standalone && GlStateManager.fogState.fog.currentState;
+        boolean alpha = standalone && GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+        var blend = GlStateManager.blendState;
+        boolean blending = blend.blend.currentState;
+        int src = blend.srcFactor, dst = blend.dstFactor;
+        int srcAlpha = blend.srcFactorAlpha, dstAlpha = blend.dstFactorAlpha;
+        if (enableTexture) GlStateManager.enableTexture2D();
+        if (fog) GlStateManager.disableFog();
+        if (alpha) GlStateManager.disableAlpha();
         GlStateManager.depthMask(false);
         GlStateManager.disableCull();
         try {
@@ -137,13 +147,14 @@ public final class CustomSkyRenderer {
             }
         } finally {
             GlStateManager.bindTexture(texture);
-            GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
-                    GL11.GL_ONE, GL11.GL_ZERO);
-            GlStateManager.enableBlend();
+            if (enableTexture) GlStateManager.disableTexture2D();
+            GlStateManager.tryBlendFuncSeparate(src, dst, srcAlpha, dstAlpha);
+            if (blending) GlStateManager.enableBlend(); else GlStateManager.disableBlend();
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager.depthMask(depthMask);
             if (cull) GlStateManager.enableCull();
-            if (endSky) GlStateManager.enableAlpha();
+            if (alpha) GlStateManager.enableAlpha();
+            if (fog) GlStateManager.enableFog();
         }
     }
 

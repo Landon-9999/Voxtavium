@@ -232,9 +232,21 @@ public class MixinRenderGlobal_Shaders {
         }
     }
 
+    @ModifyExpressionValue(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/WorldProvider;isSurfaceWorld()Z"))
+    private boolean celeritas$renderNonSurfaceSky(boolean surface) {
+        if (!surface) this.celeritas$renderStandaloneSky();
+        return surface;
+    }
+
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/RenderGlobal;renderSkyEnd()V", shift = At.Shift.AFTER))
     private void celeritas$renderCustomEndSky(float partialTicks, int pass, CallbackInfo ci) {
+        this.celeritas$renderStandaloneSky();
+    }
+
+    @Unique
+    private void celeritas$renderStandaloneSky() {
         if (!CustomSkyRenderer.hasLayers()) return;
         VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
         boolean shaderSky = this.celeritas$skyShaderBridgeActive && pipeline != null;
