@@ -141,7 +141,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             if (canRenderInLayer) {
                                 ForgeHooksClient.setRenderLayer(layer);
                                 var buffer = buildContext.getBufferForLayer(layer);
-                                int startVertex = buildContext.extended ? buffer.getVertexCount() : 0;
+                                int startVertex = buildContext.trackQuads() ? buffer.getVertexCount() : 0;
 
                                 var previousCapture = captureFoliage ? buildContext.foliageCapture.begin(buffer) : null;
                                 try {
@@ -150,7 +150,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                                     } else {
                                         BetterFoliageCompat.renderBlock(dispatcher, blockState, blockPos, slice, buffer);
                                     }
-                                    if (buildContext.extended) {
+                                    if (buildContext.trackQuads()) {
                                         buildContext.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), blockState, blockPos);
                                     }
                                 } finally {

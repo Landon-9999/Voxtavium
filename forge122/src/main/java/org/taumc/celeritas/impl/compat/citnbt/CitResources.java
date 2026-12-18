@@ -51,6 +51,14 @@ public final class CitResources implements IResourcePack {
         return Collections.unmodifiableSet(SOURCES.keySet());
     }
 
+    public static int priority(ResourceLocation id) {
+        return SOURCES.get(id).priority;
+    }
+
+    public static boolean isCtmPath(String path) {
+        return path.startsWith("optifine/ctm/") || path.startsWith("mcpatcher/ctm/");
+    }
+
     public static List<IResourcePack> prepare(List<IResourcePack> packs) {
         SOURCES.clear();
         MODELS.clear();
@@ -58,7 +66,8 @@ public final class CitResources implements IResourcePack {
         originalPacks = List.of();
         CitAnimations.clear();
         CitRegistry.discover();
-        if (!CitRegistry.enabled()) return packs;
+        boolean cit = CitRegistry.enabled();
+        boolean ctm = false;
         List<IResourcePack> result = new ArrayList<>(packs.size() + 1);
         for (IResourcePack pack : packs) {
             if (pack == ALIASES) continue;
@@ -78,15 +87,21 @@ public final class CitResources implements IResourcePack {
                 Source source = new Source(pack, priority);
                 for (String name : CitPackFiles.scan(root, flattened)) {
                     int slash = name.indexOf('/');
-                    ResourceLocation id = new ResourceLocation(name.substring(0, slash), name.substring(slash + 1));
-                    SOURCES.put(id, source);
+                    String path = name.substring(slash + 1);
+                    if (isCtmPath(path)) {
+                        ctm |= path.endsWith(".properties");
+                    } else if (!cit) {
+                        continue;
+                    }
+                    SOURCES.put(new ResourceLocation(name.substring(0, slash), path), source);
                 }
             } catch (IOException exception) {
-                CeleritasVintage.logger().warn("Unable to scan CIT resources in {}", root, exception);
+                CeleritasVintage.logger().warn("Unable to scan resource pack {}", root, exception);
             }
         }
+        rulesPending = cit;
+        if (!cit && !ctm) return result;
         originalPacks = List.copyOf(result);
-        rulesPending = true;
         result.add(ALIASES);
         return result;
     }
@@ -172,6 +187,7 @@ public final class CitResources implements IResourcePack {
     private static Optional<Alias> resolveAlias(ResourceLocation location) {
         String path = location.getPath();
         ResourceLocation raw = new ResourceLocation(location.getNamespace(), path.substring(path.indexOf('/') + 1));
+        if (!CitRegistry.enabled() && !isCtmPath(raw.getPath())) return Optional.empty();
         for (int i = originalPacks.size() - 1; i >= 0; i--) {
             IResourcePack pack = originalPacks.get(i);
             if (!pack.resourceExists(raw)) continue;

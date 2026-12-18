@@ -36,9 +36,9 @@ public class FluidloggedCompat {
                 if (block.canRenderInLayer(renderState, layer)) {
                     ForgeHooksClient.setRenderLayer(layer);
                     var buffer = context.getBufferForLayer(layer);
-                    int startVertex = context.extended ? buffer.getVertexCount() : 0;
+                    int startVertex = context.trackQuads() ? buffer.getVertexCount() : 0;
                     dispatcher.renderBlock(renderState, pos, blockAccess, buffer);
-                    if (context.extended) {
+                    if (context.trackQuads()) {
                         context.recordRenderedQuads(layer, startVertex, buffer.getVertexCount(), renderState, pos);
                     }
                 }

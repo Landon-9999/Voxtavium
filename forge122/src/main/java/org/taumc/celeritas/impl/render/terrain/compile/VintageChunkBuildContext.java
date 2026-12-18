@@ -45,12 +45,15 @@ import org.taumc.celeritas.impl.compat.betterfoliage.BetterFoliageCompat;
 import org.taumc.celeritas.impl.extensions.SpriteExtension;
 import org.taumc.celeritas.impl.extensions.TextureMapExtension;
 import org.taumc.celeritas.impl.render.terrain.EmissiveChunkVertex;
+import org.taumc.celeritas.impl.render.terrain.ctm.ConnectedTextures;
+import org.taumc.celeritas.impl.render.terrain.ctm.CtmMesher;
 import org.taumc.celeritas.impl.shaders.ShaderWaterSprite;
 import org.taumc.celeritas.impl.world.WorldSlice;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +69,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     };
     public final BetterFoliageCompat.Capture foliageCapture;
     public final boolean extended;
+    private CtmMesher ctm;
     private final boolean emissive;
     private final TextureMapExtension textureAtlas;
     private final net.minecraft.client.renderer.BufferBuilder[] worldRenderers = new net.minecraft.client.renderer.BufferBuilder[LAYERS.length];
@@ -107,6 +111,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.offX = x;
         this.offY = y;
         this.offZ = z;
+        this.ctm = ConnectedTextures.mesher(this.worldSlice, this.ctm);
         if (!this.extended) return;
         this.blockRenderLayers = VintageWorldRenderingSettings.INSTANCE.getBlockRenderLayers();
         var ids = VintageWorldRenderingSettings.INSTANCE.getBlockStateIds();
@@ -134,7 +139,13 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         return builder;
     }
 
+    public boolean trackQuads() {
+        return this.extended || this.ctm != null;
+    }
+
     public void recordRenderedQuads(BlockRenderLayer layer, int startVertex, int endVertex, IBlockState state, BlockPos pos) {
+        if (this.ctm != null) this.ctm.record(layer, startVertex, endVertex, state, pos);
+        if (!this.extended) return;
         BlockRenderLayer override = this.blockRenderLayers.isEmpty() ? null : this.blockRenderLayers.get(state.getBlock().getRegistryName());
         Material overrideMaterial = override == null ? null : this.renderPassConfiguration.getMaterialForRenderType(override);
         for (var range : this.foliageCapture.ranges) {
@@ -182,7 +193,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             ByteBuffer rawBuffer = bufferBuilder.getByteBuffer();
             var material = buffers.getRenderPassConfiguration().getMaterialForRenderType(LAYERS[i]);
             var metadata = this.extended ? this.quadMetadataByLayer[i] : null;
-            copyBlockData(rawBuffer, buffers, material, metadata);
+            copyBlockData(rawBuffer, buffers, material, metadata, i);
             if (this.extended) metadata.clear();
         }
     }
@@ -190,6 +201,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     @Override
     public void cleanup() {
         super.cleanup();
+        if (this.ctm != null) this.ctm.clear();
         this.worldSlice.reset();
         for (int i = 0; i < LAYERS.length; i++) {
             if (this.usedWorldRenderers[i]) {
@@ -226,7 +238,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         BLOCK_VERTEX_FORMAT_SIZE = size;
     }
 
-    private void copyBlockData(ByteBuffer source, ChunkBuildBuffers buffers, Material material, ArrayList<QuadMetadata> quadMetadata) {
+    private void copyBlockData(ByteBuffer source, ChunkBuildBuffers buffers, Material material, ArrayList<QuadMetadata> quadMetadata, int layer) {
         int vsize = BLOCK_VERTEX_FORMAT_SIZE;
         int numQuads = source.limit() / (vsize * 4);
         long ptr = LWJGL.memAddress(source);
@@ -256,30 +268,50 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 vSum += (water.getMinV() - sprite.getMinV()) * 4.0f;
                 sprite = water;
             }
-            var overlay = this.emissive && sprite != null ? ((SpriteExtension) sprite).celeritas$getEmissiveOverlay() : null;
-            if (this.emissive) {
-                for (var vertex : quad) {
-                    vertex.emissiveUv = overlay == null ? 0 : overlay.coordinates(vertex.u, vertex.v);
-                }
-            }
-            if (sprite != null && (sprite.hasAnimationMetadata() || overlay != null && overlay.sprite().hasAnimationMetadata())) {
-                animatedSpritesList.add(sprite);
-            }
             int trueNormal = QuadUtil.calculateNormal(quad);
             ModelQuadFacing facing = QuadUtil.findNormalFace(trueNormal);
-            if (!this.extended) {
-                Material selected = selectMaterial(material, sprite);
-                buffers.get(selected).getVertexBuffer(facing).push(quad, selected);
-                continue;
-            }
-            int midTexCoord = ChunkVertexExtendedData.encodeMidTexCoord(uSum * 0.25f, vSum * 0.25f);
-            int tangent = ChunkVertexExtendedData.computeTangent(quad, trueNormal);
-            Material correctMaterial = metadata != null && metadata.overrideMaterial != null
-                    ? metadata.overrideMaterial : selectMaterial(material, sprite);
             if (metadata != null) {
                 while (metadataIndex + 1 < quadMetadata.size() && q >= quadMetadata.get(metadataIndex).endQuad) {
                     metadataIndex++;
                 }
+            }
+            int count = this.ctm == null ? 0 : this.ctm.apply(layer, q, facing, sprite, quad);
+            if (count == 0) {
+                pushQuad(buffers, animatedSpritesList, material, metadata, quad, sprite, null, facing, trueNormal, uSum, vSum);
+            } else {
+                for (int i = count - 1; i >= 0; i--) {
+                    var part = this.ctm.part(i);
+                    uSum = vSum = 0;
+                    if (this.extended) {
+                        for (var v : part.vertices) {
+                            uSum += v.u;
+                            vSum += v.v;
+                        }
+                    }
+                    pushQuad(buffers, animatedSpritesList, material, metadata, part.vertices, part.sprite, part.layer,
+                            facing, trueNormal, uSum, vSum);
+                }
+            }
+        }
+        if (this.extended) ChunkVertexExtendedData.clear();
+    }
+
+    private void pushQuad(ChunkBuildBuffers buffers, Collection<TextureAtlasSprite> animatedSprites, Material material,
+                          QuadMetadata metadata, ChunkVertexEncoder.Vertex[] quad, TextureAtlasSprite sprite,
+                          BlockRenderLayer overlayLayer, ModelQuadFacing facing, int trueNormal, float uSum, float vSum) {
+        var overlay = this.emissive && sprite != null ? ((SpriteExtension) sprite).celeritas$getEmissiveOverlay() : null;
+        if (this.emissive) {
+            for (var vertex : quad) vertex.emissiveUv = overlay == null ? 0 : overlay.coordinates(vertex.u, vertex.v);
+        }
+        if (sprite != null && (sprite.hasAnimationMetadata() || overlay != null && overlay.sprite().hasAnimationMetadata())) {
+            animatedSprites.add(sprite);
+        }
+        Material selected = overlayLayer != null ? this.renderPassConfiguration.getMaterialForRenderType(overlayLayer)
+                : metadata != null && metadata.overrideMaterial != null ? metadata.overrideMaterial : selectMaterial(material, sprite);
+        if (this.extended) {
+            int midTexCoord = ChunkVertexExtendedData.encodeMidTexCoord(uSum * 0.25f, vSum * 0.25f);
+            int tangent = ChunkVertexExtendedData.computeTangent(quad, trueNormal);
+            if (metadata != null) {
                 ChunkVertexExtendedData.set(
                         metadata.blockId,
                         metadata.renderType,
@@ -294,9 +326,8 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 ChunkVertexExtendedData.clear();
                 ChunkVertexExtendedData.setGeometry(midTexCoord, trueNormal, tangent);
             }
-            buffers.get(correctMaterial).getVertexBuffer(facing).push(quad, correctMaterial);
         }
-        if (this.extended) ChunkVertexExtendedData.clear();
+        buffers.get(selected).getVertexBuffer(facing).push(quad, selected);
     }
 
     private static QuadMetadata findMetadata(ArrayList<QuadMetadata> metadata, int quad, int startIndex) {
