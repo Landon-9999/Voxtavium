@@ -98,7 +98,10 @@ public final class CitModels {
         if (!visited.add(id)) return;
         IModel model = ModelLoaderRegistry.getModel(id);
         CUSTOM.put(id, model);
-        for (ResourceLocation texture : model.getTextures()) atlas.registerSprite(texture);
+        for (ResourceLocation texture : model.getTextures()) {
+            CitResources.registerSpriteAlias(texture);
+            atlas.registerSprite(texture);
+        }
         for (ResourceLocation dependency : model.getDependencies()) loadCustom(dependency, atlas, visited);
     }
 

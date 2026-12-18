@@ -22,21 +22,26 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class CitResources implements IResourcePack {
     private static final Map<ResourceLocation, Source> SOURCES = new LinkedHashMap<>();
-    private static final Map<ResourceLocation, byte[]> MODELS = new HashMap<>();
+    private static final Map<ResourceLocation, byte[]> MODELS = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, Optional<Alias>> RESOLVED = new ConcurrentHashMap<>();
     private static final CitResources ALIASES = new CitResources();
     private static List<IResourcePack> originalPacks = List.of();
     private static boolean rulesPending;
 
     private record Source(IResourcePack pack, int priority) {
+    }
+
+    private record Alias(ResourceLocation raw, IResourcePack pack) {
     }
 
     private CitResources() {
@@ -49,6 +54,7 @@ public final class CitResources implements IResourcePack {
     public static List<IResourcePack> prepare(List<IResourcePack> packs) {
         SOURCES.clear();
         MODELS.clear();
+        RESOLVED.clear();
         originalPacks = List.of();
         CitAnimations.clear();
         CitRegistry.discover();
@@ -69,10 +75,11 @@ public final class CitResources implements IResourcePack {
                 continue;
             }
             try {
+                Source source = new Source(pack, priority);
                 for (String name : CitPackFiles.scan(root, flattened)) {
                     int slash = name.indexOf('/');
                     ResourceLocation id = new ResourceLocation(name.substring(0, slash), name.substring(slash + 1));
-                    SOURCES.put(id, new Source(pack, priority));
+                    SOURCES.put(id, source);
                 }
             } catch (IOException exception) {
                 CeleritasVintage.logger().warn("Unable to scan CIT resources in {}", root, exception);
@@ -118,43 +125,68 @@ public final class CitResources implements IResourcePack {
                 CeleritasVintage.logger().warn("Unable to load CIT rule {} from {}", id, entry.getValue().pack.getPackName(), exception);
             }
         }
+        for (CitRule rule : rules) {
+            if (rule.texture != null) registerRuleTexture(rule.type, rule.texture);
+            for (ResourceLocation texture : rule.textures.values()) registerRuleTexture(rule.type, texture);
+        }
         rules.sort(CitRule.ORDER);
         CitRegistry.replace(rules, useGlint);
         rulesPending = false;
     }
 
-    private static ResourceLocation original(ResourceLocation id) {
-        String path = id.getPath();
+    private static boolean customPath(String path, int offset) {
+        return path.startsWith("optifine/", offset) || path.startsWith("mcpatcher/", offset);
+    }
+
+    private static void registerRuleTexture(CitRule.Type type, ResourceLocation texture) {
+        if (type == CitRule.Type.ITEM) {
+            registerSpriteAlias(texture);
+        } else {
+            ResourceLocation direct = CitArmorContext.texture(texture);
+            if (direct.getPath().startsWith("textures/")) registerTextureAlias(direct);
+        }
+    }
+
+    static void registerSpriteAlias(ResourceLocation sprite) {
+        if (!customPath(sprite.getPath(), 0)) {
+            registerTextureAlias(new ResourceLocation(sprite.getNamespace(), "textures/" + sprite.getPath() + ".png"));
+        }
+    }
+
+    private static void registerTextureAlias(ResourceLocation texture) {
+        RESOLVED.computeIfAbsent(texture, CitResources::resolveAlias);
+        ResourceLocation metadata = new ResourceLocation(texture.getNamespace(), texture.getPath() + ".mcmeta");
+        RESOLVED.computeIfAbsent(metadata, CitResources::resolveAlias);
+    }
+
+    private static Optional<Alias> alias(ResourceLocation location) {
+        String path = location.getPath();
         if (path.startsWith("textures/")) {
-            return new ResourceLocation(id.getNamespace(), path.substring(9));
+            if (!customPath(path, "textures/".length())) return RESOLVED.getOrDefault(location, Optional.empty());
+        } else if (!path.startsWith("models/") || !customPath(path, "models/".length())) {
+            return Optional.empty();
         }
-        if (path.startsWith("models/optifine/") || path.startsWith("models/mcpatcher/")) {
-            return new ResourceLocation(id.getNamespace(), path.substring(7));
-        }
-        return null;
+        return RESOLVED.computeIfAbsent(location, CitResources::resolveAlias);
     }
 
-    private static Source source(ResourceLocation location) {
+    private static Optional<Alias> resolveAlias(ResourceLocation location) {
+        String path = location.getPath();
+        ResourceLocation raw = new ResourceLocation(location.getNamespace(), path.substring(path.indexOf('/') + 1));
         for (int i = originalPacks.size() - 1; i >= 0; i--) {
-            if (originalPacks.get(i).resourceExists(location)) return new Source(originalPacks.get(i), i);
+            IResourcePack pack = originalPacks.get(i);
+            if (!pack.resourceExists(raw)) continue;
+            for (int j = originalPacks.size() - 1; j >= i; j--) {
+                if (originalPacks.get(j).resourceExists(location)) return Optional.empty();
+            }
+            return Optional.of(new Alias(raw, pack));
         }
-        return null;
-    }
-
-    private static Source alias(ResourceLocation location) {
-        ResourceLocation raw = original(location);
-        if (raw == null) return null;
-        Source alias = source(raw);
-        if (alias == null) return null;
-        Source canonical = source(location);
-        return canonical == null || alias.priority > canonical.priority ? alias : null;
+        return Optional.empty();
     }
 
     @Override
     public InputStream getInputStream(ResourceLocation id) throws IOException {
-        ResourceLocation raw = original(id);
-        Source source = alias(id);
-        if (source == null) throw new FileNotFoundException(id.toString());
+        Alias source = alias(id).orElseThrow(() -> new FileNotFoundException(id.toString()));
+        ResourceLocation raw = source.raw;
         if (!id.getPath().startsWith("models/") || !id.getPath().endsWith(".json")) {
             return source.pack.getInputStream(raw);
         }
@@ -195,8 +227,7 @@ public final class CitResources implements IResourcePack {
 
     @Override
     public boolean resourceExists(ResourceLocation location) {
-        ResourceLocation raw = original(location);
-        return raw != null && alias(location) != null;
+        return alias(location).isPresent();
     }
 
     @Override
