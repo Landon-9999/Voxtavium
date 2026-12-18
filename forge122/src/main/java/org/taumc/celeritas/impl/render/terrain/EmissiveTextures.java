@@ -79,9 +79,10 @@ public final class EmissiveTextures {
     public static void register(TextureMap atlas, IResourceManager resources,
             Map<String, TextureAtlasSprite> registered, String basePath) {
         if (atlas != Minecraft.getMinecraft().getTextureMapBlocks()) return;
-        for (String name : SPRITES.keySet()) {
+        SPRITES.forEach((name, sprite) -> {
             ((SpriteExtension) atlas.getAtlasSprite(name)).celeritas$setEmissiveOverlay(null);
-        }
+            ((SpriteExtension) sprite).celeritas$setEmissiveMask(false);
+        });
         SPRITES.clear();
         QUADS.clear();
         if (!CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()) return;
@@ -93,7 +94,9 @@ public final class EmissiveTextures {
             ResourceLocation texture = new ResourceLocation(sprite.getNamespace(),
                     basePath + "/" + overlay.getPath() + ".png");
             try (var resource = resources.getResource(texture)) {
-                SPRITES.put(name, atlas.registerSprite(overlay));
+                TextureAtlasSprite mask = atlas.registerSprite(overlay);
+                ((SpriteExtension) mask).celeritas$setEmissiveMask(true);
+                SPRITES.put(name, mask);
             } catch (FileNotFoundException ignored) {
             } catch (IOException exception) {
                 org.apache.logging.log4j.LogManager.getLogger("Voxtavium")
