@@ -40,7 +40,7 @@ public final class ConnectedTextures {
             try (var resource = resources.getResource(id); var stream = resource.getInputStream()) {
                 Properties properties = new Properties();
                 properties.load(stream);
-                pending.add(new CtmRule(id, properties, pending.size(), atlas));
+                pending.add(new CtmRule(id, properties, atlas));
             } catch (IOException | IllegalArgumentException e) {
                 CeleritasVintage.logger().warn("Skipping CTM rule {}: {}", id, e.getMessage());
             }

@@ -66,24 +66,45 @@ final class CtmFilters {
         return this.source == null ? Set.of() : this.source.states.keySet();
     }
 
-    boolean matches(IBlockState state, EnumFacing face, IBlockAccess world, BlockPos pos) {
+    static final class Sample {
+        final IBlockAccess world;
+        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        IBlockState state;
+        private IBlockState actual;
+
+        Sample(IBlockAccess world) {
+            this.world = world;
+        }
+
+        void set(IBlockState state) {
+            this.state = state;
+            this.actual = null;
+        }
+
+        IBlockState actual() {
+            if (actual == null) actual = state.getActualState(world, pos);
+            return actual;
+        }
+    }
+
+    boolean matches(Sample sample, EnumFacing face) {
         if (this.faces != ALL_FACES && (face == null || (this.faces & bit(face)) == 0)) return false;
-        if (this.heights != null && !contains(this.heights, pos.getY())) return false;
+        if (this.heights != null && !contains(this.heights, sample.pos.getY())) return false;
         if (this.source != null) {
-            if (!this.source.matches(state)) return false;
-        } else if (!matchesMetadata(state, this.metadata)) {
+            if (!this.source.matches(sample)) return false;
+        } else if (!matchesMetadata(sample.state, this.metadata)) {
             return false;
         }
         if (this.biomes == null) return true;
-        return (!this.biomes.isEmpty() && this.biomes.contains(world.getBiome(pos))) != this.invertBiomes;
+        return (!this.biomes.isEmpty() && this.biomes.contains(sample.world.getBiome(sample.pos))) != this.invertBiomes;
     }
 
     boolean hasConnectBlocks() {
         return this.neighbors != null;
     }
 
-    boolean connects(IBlockState state) {
-        return this.neighbors == null || this.neighbors.matches(state);
+    boolean connects(Sample sample) {
+        return this.neighbors == null || this.neighbors.matches(sample);
     }
 
     IBlockState tintBlock() {
@@ -185,33 +206,47 @@ final class CtmFilters {
         return mask == ALL_META || (mask & (1 << state.getBlock().getMetaFromState(state))) != 0;
     }
 
-    private record BlockFilter(Map<Block, Set<IBlockState>> states) {
+    private static final class AllowedStates {
+        static final AllowedStates ALL = new AllowedStates(Set.of());
+        final Set<IBlockState> states;
+        boolean properties;
+
+        AllowedStates(Set<IBlockState> states) {
+            this.states = states;
+        }
+
+        boolean contains(IBlockState state) {
+            return this == ALL || states.contains(state instanceof IExtendedBlockState extended ? extended.getClean() : state);
+        }
+    }
+
+    private record BlockFilter(Map<Block, AllowedStates> states) {
         static BlockFilter parse(String value, int metadata) {
-            Map<Block, Set<IBlockState>> matches = new HashMap<>();
+            Map<Block, AllowedStates> matches = new HashMap<>();
             for (String token : value.trim().split("\\s+")) {
                 if (!token.isEmpty()) add(matches, token, metadata);
             }
             return new BlockFilter(Map.copyOf(matches));
         }
 
-        boolean matches(IBlockState state) {
-            Set<IBlockState> allowed = this.states.get(state.getBlock());
-            if (allowed == null) return false;
-            return allowed.isEmpty() || allowed.contains(state instanceof IExtendedBlockState extended ? extended.getClean() : state);
+        boolean matches(Sample sample) {
+            AllowedStates allowed = this.states.get(sample.state.getBlock());
+            return allowed != null && allowed.contains(allowed.properties ? sample.actual() : sample.state);
         }
 
         IBlockState tintState() {
             if (this.states.isEmpty()) return null;
             if (this.states.size() != 1) throw new IllegalArgumentException("Expected a single tintBlock");
             Block block = this.states.keySet().iterator().next();
-            if (matches(block.getDefaultState())) return block.getDefaultState();
+            AllowedStates allowed = this.states.get(block);
+            if (allowed.contains(block.getDefaultState())) return block.getDefaultState();
             for (IBlockState state : block.getBlockState().getValidStates()) {
-                if (matches(state)) return state;
+                if (allowed.contains(state)) return state;
             }
             return null;
         }
 
-        private static void add(Map<Block, Set<IBlockState>> matches, String token, int metadata) {
+        private static void add(Map<Block, AllowedStates> matches, String token, int metadata) {
             String[] parts = token.split(":", -1);
             if (IDS.matcher(parts[0]).matches()) {
                 for (String range : parts[0].split(",")) {
@@ -243,9 +278,9 @@ final class CtmFilters {
             }
         }
 
-        private static void addStates(Map<Block, Set<IBlockState>> matches, Block block, String[] parts, int start, int metadata) {
-            Set<IBlockState> allowed = matches.get(block);
-            if (allowed != null && allowed.isEmpty()) return;
+        private static void addStates(Map<Block, AllowedStates> matches, Block block, String[] parts, int start, int metadata) {
+            AllowedStates allowed = matches.get(block);
+            if (allowed == AllowedStates.ALL) return;
             Predicate<IBlockState> properties = null;
             for (int i = start; i < parts.length; i++) {
                 String part = parts[i];
@@ -266,16 +301,21 @@ final class CtmFilters {
                 properties = properties == null ? test : properties.and(test);
             }
             if (metadata == ALL_META && properties == null) {
-                matches.put(block, Set.of());
+                matches.put(block, AllowedStates.ALL);
                 return;
             }
             for (IBlockState state : block.getBlockState().getValidStates()) {
                 if (!matchesMetadata(state, metadata) || properties != null && !properties.test(state)) continue;
                 if (allowed == null) {
-                    allowed = Collections.newSetFromMap(new IdentityHashMap<>());
+                    allowed = new AllowedStates(Collections.newSetFromMap(new IdentityHashMap<>()));
                     matches.put(block, allowed);
                 }
-                allowed.add(state);
+                allowed.properties |= properties != null;
+                allowed.states.add(state);
+                if (allowed.states.size() == block.getBlockState().getValidStates().size()) {
+                    matches.put(block, AllowedStates.ALL);
+                    return;
+                }
             }
         }
     }

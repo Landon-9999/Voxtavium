@@ -28,7 +28,6 @@ final class CtmRule {
 
     private static final Pattern RANGE = Pattern.compile("(\\d+)-(\\d+)");
     private static final int MAX_TILES = 4096;
-    final int order;
     final CtmFilters filters;
     final Set<String> matchTiles;
     final Set<String> connectTiles;
@@ -44,8 +43,7 @@ final class CtmRule {
     private final int[] weights;
     private final int symmetry, randomLoops;
 
-    CtmRule(ResourceLocation id, Properties props, int order, TextureMap atlas) {
-        this.order = order;
+    CtmRule(ResourceLocation id, Properties props, TextureMap atlas) {
         String path = id.getPath();
         if (!props.containsKey("matchBlocks") && !props.containsKey("blocks") && !props.containsKey("matchTiles")) {
             String stem = path.substring(path.lastIndexOf('/') + 1, path.length() - ".properties".length());
@@ -209,11 +207,14 @@ final class CtmRule {
     private static int[] weights(String list, int size) {
         if (list == null) return null;
         List<String> values = expand(list);
+        if (values.isEmpty()) throw new IllegalArgumentException("Empty weight list");
         int[] sums = new int[size];
         long sum = 0;
-        for (int i = 0; i < size; i++) {
+        for (int i = 0; i < size || i < values.size(); i++) {
             int weight = i < values.size() ? Integer.parseInt(values.get(i)) : (int) (sum / i);
-            if (weight < 0 || (sum += weight) > Integer.MAX_VALUE) throw new IllegalArgumentException("Invalid weight");
+            if (weight < 0) throw new IllegalArgumentException("Negative weight");
+            if (i >= size) continue;
+            if ((sum += weight) > Integer.MAX_VALUE) throw new IllegalArgumentException("Weight sum too large");
             sums[i] = (int) sum;
         }
         if (sum == 0) throw new IllegalArgumentException("Zero total weight");

@@ -8,24 +8,27 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumBlockRenderType;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.IBlockAccess;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.client.MinecraftForgeClient;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexEncoder.Vertex;
+import org.taumc.celeritas.impl.compat.fluidlogged.FluidloggedCompat;
 
 import java.util.List;
 
 final class CtmNeighbors {
-    private final IBlockAccess world;
-    private final BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
+    private final CtmFilters.Sample source;
+    private final CtmFilters.Sample neighbor;
     private final BlockPos.MutableBlockPos outside = new BlockPos.MutableBlockPos();
-    final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-    IBlockState state;
     EnumFacing face;
     private EnumFacing right, down;
 
-    CtmNeighbors(IBlockAccess world) {
-        this.world = world;
+    CtmNeighbors(CtmFilters.Sample source) {
+        this.source = source;
+        neighbor = new CtmFilters.Sample(source.world);
+    }
+
+    void clear() {
+        neighbor.set(null);
     }
 
     void orient(EnumFacing face, Vertex[] quad) {
@@ -44,6 +47,7 @@ final class CtmNeighbors {
     }
 
     private int coordinate(EnumFacing axis) {
+        var pos = source.pos;
         int value = pos.getX() * axis.getXOffset() + pos.getY() * axis.getYOffset() + pos.getZ() * axis.getZOffset();
         return axis.getAxisDirection() == EnumFacing.AxisDirection.NEGATIVE ? value - 1 : value;
     }
@@ -51,7 +55,7 @@ final class CtmNeighbors {
     int select(CtmRule rule, TextureAtlasSprite sprite) {
         return switch (rule.method) {
             case FIXED -> 0;
-            case RANDOM -> rule.random(pos, face);
+            case RANDOM -> rule.random(source.pos, face);
             case REPEAT -> rule.repeat(coordinate(right), coordinate(down));
             case TOP -> face.getAxis() != EnumFacing.Axis.Y && connected(rule, sprite, EnumFacing.UP, null) ? 0 : -1;
             case HORIZONTAL -> CtmLayout.horizontal(sides(rule, sprite, 3));
@@ -94,51 +98,61 @@ final class CtmNeighbors {
         return mask;
     }
 
+    private void readNeighbor() {
+        IBlockState other = source.world.getBlockState(neighbor.pos);
+        if (FluidloggedCompat.IS_LOADED) {
+            other = FluidloggedCompat.getCtmNeighbor(source.world, neighbor.pos, source.state, other);
+        }
+        neighbor.set(other);
+    }
+
     private boolean host(CtmRule rule, TextureAtlasSprite sprite, EnumFacing side) {
-        neighbor.setPos(pos).move(side);
-        var other = world.getBlockState(neighbor);
-        return rule.filters.matches(other, face, world, neighbor)
-                && (rule.matchTiles.isEmpty() || hasTile(other, rule, sprite, true));
+        neighbor.pos.setPos(source.pos).move(side);
+        readNeighbor();
+        return rule.filters.matches(neighbor, face)
+                && (rule.matchTiles.isEmpty() || hasTile(rule, sprite, true));
     }
 
     private boolean connected(CtmRule rule, TextureAtlasSprite sprite, EnumFacing first, EnumFacing second) {
-        neighbor.setPos(pos).move(first);
-        if (second != null) neighbor.move(second);
-        IBlockState other = world.getBlockState(neighbor);
+        neighbor.pos.setPos(source.pos).move(first);
+        if (second != null) neighbor.pos.move(second);
+        readNeighbor();
         if (rule.method == CtmRule.Method.OVERLAY) {
-            if (!other.isFullCube() || other == state) return false;
-            if (world.getBlockState(outside.setPos(neighbor).move(face)).isOpaqueCube()) return false;
+            if (!neighbor.state.isFullCube() || neighbor.state == source.state) return false;
+            if (source.world.getBlockState(outside.setPos(neighbor.pos).move(face)).isOpaqueCube()) return false;
         }
         if (rule.filters.hasConnectBlocks() || !rule.connectTiles.isEmpty()) {
-            if (rule.filters.hasConnectBlocks() && !rule.filters.connects(other)) return false;
-            if (!rule.connectTiles.isEmpty() && !hasTile(other, rule, sprite, false)) return false;
-        } else if (rule.method != CtmRule.Method.OVERLAY && !same(rule, sprite, other)) {
+            if (!rule.filters.connects(neighbor)) return false;
+            if (!rule.connectTiles.isEmpty() && !hasTile(rule, sprite, false)) return false;
+        } else if (rule.method != CtmRule.Method.OVERLAY && !same(rule, sprite)) {
             return false;
         }
         if (rule.innerSeams) {
-            neighbor.move(face);
-            if (same(rule, sprite, world.getBlockState(neighbor))) return false;
+            neighbor.pos.move(face);
+            readNeighbor();
+            if (same(rule, sprite)) return false;
         }
         return true;
     }
 
-    private boolean same(CtmRule rule, TextureAtlasSprite sprite, IBlockState other) {
-        if (other == state) return true;
+    private boolean same(CtmRule rule, TextureAtlasSprite sprite) {
+        IBlockState state = source.state, other = neighbor.state;
+        if (other == state && rule.connect != CtmRule.Connect.TILE) return true;
         return switch (rule.connect) {
             case STATE -> false;
             case BLOCK -> other.getBlock() == state.getBlock()
                     && other.getBlock().getMetaFromState(other) == state.getBlock().getMetaFromState(state);
             case MATERIAL -> other.getMaterial() == state.getMaterial();
-            case TILE -> hasTile(other, rule, sprite, false);
+            case TILE -> hasTile(rule, sprite, false);
         };
     }
 
-    private boolean hasTile(IBlockState other, CtmRule rule, TextureAtlasSprite sprite, boolean host) {
-        if (other.getRenderType() != EnumBlockRenderType.MODEL) return false;
-        var actual = other.getActualState(world, neighbor);
+    private boolean hasTile(CtmRule rule, TextureAtlasSprite sprite, boolean host) {
+        if (neighbor.state.getRenderType() != EnumBlockRenderType.MODEL) return false;
+        var actual = neighbor.actual();
         var model = Minecraft.getMinecraft().getBlockRendererDispatcher().getModelForState(actual);
-        var extended = actual.getBlock().getExtendedState(actual, world, neighbor);
-        long seed = MathHelper.getPositionRandom(neighbor);
+        var extended = actual.getBlock().getExtendedState(actual, source.world, neighbor.pos);
+        long seed = MathHelper.getPositionRandom(neighbor.pos);
         var previous = MinecraftForgeClient.getRenderLayer();
         ForgeHooksClient.setRenderLayer(actual.getBlock().getRenderLayer());
         try {

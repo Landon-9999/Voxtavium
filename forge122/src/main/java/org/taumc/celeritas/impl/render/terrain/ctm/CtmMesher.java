@@ -32,12 +32,14 @@ public final class CtmMesher {
             states[size++] = state;
         }
 
-        boolean seek(int quad, CtmNeighbors neighbors) {
+        boolean seek(int quad, CtmFilters.Sample source) {
             while (cursor < size && quad >= ends[cursor]) cursor++;
             if (cursor == size || quad < starts[cursor]) return false;
             long xyz = positions[cursor];
-            neighbors.pos.setPos((int) (xyz >> 38), (int) (xyz << 26 >> 52), (int) (xyz << 38 >> 38));
-            neighbors.state = states[cursor];
+            if (source.state != states[cursor] || source.pos.toLong() != xyz) {
+                source.pos.setPos((int) (xyz >> 38), (int) (xyz << 26 >> 52), (int) (xyz << 38 >> 38));
+                source.set(states[cursor]);
+            }
             return true;
         }
 
@@ -48,7 +50,7 @@ public final class CtmMesher {
     }
 
     final ConnectedTextures rules;
-    private final IBlockAccess world;
+    private final CtmFilters.Sample source;
     private final CtmNeighbors neighbors;
     private final Ranges[] ranges = new Ranges[BlockRenderLayer.values().length];
     private CtmQuad[] parts = new CtmQuad[8];
@@ -56,8 +58,8 @@ public final class CtmMesher {
 
     CtmMesher(ConnectedTextures rules, IBlockAccess world) {
         this.rules = rules;
-        this.world = world;
-        neighbors = new CtmNeighbors(world);
+        source = new CtmFilters.Sample(world);
+        neighbors = new CtmNeighbors(source);
     }
 
     public void record(BlockRenderLayer layer, int start, int end, IBlockState state, BlockPos pos) {
@@ -69,7 +71,8 @@ public final class CtmMesher {
 
     public void clear() {
         for (var range : ranges) if (range != null) range.clear();
-        neighbors.state = null;
+        source.set(null);
+        neighbors.clear();
     }
 
     public CtmQuad part(int index) {
@@ -84,7 +87,7 @@ public final class CtmMesher {
 
     public int apply(int layer, int index, ModelQuadFacing facing, TextureAtlasSprite sprite, Vertex[] quad) {
         if (sprite == null || facing == ModelQuadFacing.UNASSIGNED || ranges[layer] == null) return 0;
-        if (!ranges[layer].seek(index, neighbors)) return 0;
+        if (!ranges[layer].seek(index, source)) return 0;
         return apply(facing, sprite, quad);
     }
 
@@ -94,13 +97,13 @@ public final class CtmMesher {
 
     public int apply(IBlockState state, BlockPos pos, ModelQuadFacing facing, TextureAtlasSprite sprite, Vertex[] quad) {
         if (sprite == null || facing == ModelQuadFacing.UNASSIGNED) return 0;
-        neighbors.pos.setPos(pos);
-        neighbors.state = state;
+        source.pos.setPos(pos);
+        source.set(state);
         return apply(facing, sprite, quad);
     }
 
     private int apply(ModelQuadFacing facing, TextureAtlasSprite sprite, Vertex[] quad) {
-        CtmRule[] block = rules.byBlock.getOrDefault(neighbors.state.getBlock(), ConnectedTextures.NONE);
+        CtmRule[] block = rules.byBlock.getOrDefault(source.state.getBlock(), ConnectedTextures.NONE);
         CtmRule[] tile = rules.bySprite.getOrDefault(sprite, ConnectedTextures.NONE);
         if (block.length + tile.length == 0) return 0;
         EnumFacing face = switch (facing) {
@@ -114,21 +117,20 @@ public final class CtmMesher {
         };
         neighbors.orient(face, quad);
         count = 0;
-        int b = 0, t = 0;
         TextureAtlasSprite base = sprite;
         boolean selected = false;
         CtmRule compact = null;
         int compactMask = 0;
-        while (b < block.length || t < tile.length) {
-            CtmRule rule = t == tile.length || b < block.length && block[b].order < tile[t].order ? block[b++] : tile[t++];
+        for (int i = 0; i < tile.length + block.length; i++) {
+            CtmRule rule = i < tile.length ? tile[i] : block[i - tile.length];
             if (selected && rule.overlayLayer == null) continue;
-            if (!rule.filters.matches(neighbors.state, face, world, neighbors.pos)) continue;
+            if (!rule.filters.matches(source, face)) continue;
             int choice = neighbors.select(rule, sprite);
             if (choice < 0) continue;
             if (rule.overlayLayer != null) {
                 if (rule.method == CtmRule.Method.OVERLAY) {
-                    for (int i = 0; i < 4; i++) {
-                        int slot = CtmLayout.overlay(choice, i);
+                    for (int part = 0; part < 4; part++) {
+                        int slot = CtmLayout.overlay(choice, part);
                         if (slot < 0) break;
                         overlay(rule, slot, sprite, quad);
                     }
@@ -167,7 +169,7 @@ public final class CtmMesher {
             TextureAtlasSprite previous = current;
             for (var rule : matches) {
                 if (rule.overlayLayer != null || rule.method == CtmRule.Method.CTM_COMPACT
-                        || !rule.filters.matches(neighbors.state, neighbors.face, world, neighbors.pos)) continue;
+                        || !rule.filters.matches(source, neighbors.face)) continue;
                 int index = neighbors.select(rule, current);
                 if (index < 0 || rule.skip[index]) continue;
                 if (rule.tiles[index] != null) current = rule.tiles[index];
@@ -183,8 +185,8 @@ public final class CtmMesher {
         if (tile == null) return;
         int tint = -1;
         if (rule.tintIndex >= 0) {
-            var state = rule.filters.tintBlock() == null ? neighbors.state : rule.filters.tintBlock();
-            tint = Minecraft.getMinecraft().getBlockColors().colorMultiplier(state, world, neighbors.pos, rule.tintIndex);
+            var state = rule.filters.tintBlock() == null ? source.state : rule.filters.tintBlock();
+            tint = Minecraft.getMinecraft().getBlockColors().colorMultiplier(state, source.world, source.pos, rule.tintIndex);
         }
         next().remap(quad, sprite, tile, -1, neighbors.face, rule.overlayLayer, tint);
     }
