@@ -35,6 +35,7 @@ import org.taumc.celeritas.impl.render.terrain.CeleritasWorldRenderer;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.ByteOrder;
+import java.util.BitSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class FbpPlacementRenderer {
@@ -145,7 +146,9 @@ public final class FbpPlacementRenderer {
         pose.m30((float) (pose.m30() + camera.x - pos.getX()));
         pose.m31((float) (pose.m31() + camera.y - pos.getY()));
         pose.m32((float) (pose.m32() + camera.z - pos.getZ()));
-        placement.pending = snapshot(buffer, pose);
+        BitSet oppositePass = particle instanceof FbpBlockTextures.LayeredPlacement layered
+                ? layered.celeritas$oppositePassQuads() : null;
+        placement.pending = Snapshot.capture(buffer, pose, state.getBlock().getRenderLayer(), oppositePass);
         buffer.finishDrawing();
         buffer.reset();
         return true;
@@ -195,26 +198,17 @@ public final class FbpPlacementRenderer {
             Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelRenderer().renderModel(
                     world, Minecraft.getMinecraft().getBlockRendererDispatcher().getModelForState(state),
                     state, pos, BUFFER, false);
-            FbpBlockTextures.placement(world, pos, state, BUFFER);
+            BitSet oppositePass = FbpBlockTextures.placement(world, pos, state, BUFFER);
             if (BUFFER.getVertexCount() > MAX_VERTICES || BUFFER.getVertexCount() % 4 != 0) {
                 placement.fallback = true;
                 return null;
             }
-            return snapshot(BUFFER, new Matrix4f());
+            return Snapshot.capture(BUFFER, new Matrix4f(), state.getBlock().getRenderLayer(), oppositePass);
         } finally {
             BUFFER.finishDrawing();
             BUFFER.reset();
             BUFFER.setTranslation(0, 0, 0);
         }
-    }
-
-    private static Snapshot snapshot(BufferBuilder buffer, Matrix4f pose) {
-        int count = buffer.getVertexCount();
-        int[] data = new int[count * 7];
-        ByteBuffer bytes = buffer.getByteBuffer().duplicate().order(ByteOrder.nativeOrder());
-        bytes.position(0);
-        bytes.asIntBuffer().get(data);
-        return new Snapshot(data, pose);
     }
 
     private static RenderSection section(BlockPos pos) {
@@ -248,8 +242,9 @@ public final class FbpPlacementRenderer {
             if (placement.visible == null && placement.dummyInstalled && !placement.fallback) {
                 placement.visible = settledSnapshot(placement);
             }
-            return placement.restored && placement.mainTerrainReady
-                    && (!placement.shadowSeen || placement.shadowTerrainReady);
+            if (!placement.restored) return false;
+            if (placement.visible != null && placement.visible.data.length == 0) return true;
+            return placement.mainTerrainReady && (!placement.shadowSeen || placement.shadowTerrainReady);
         });
     }
 
@@ -297,7 +292,7 @@ public final class FbpPlacementRenderer {
         try {
             for (Placement placement : PLACEMENTS.values()) {
                 Snapshot mesh = placement.visible;
-                if (placement.fallback || mesh == null || (placement.state.getBlock().getRenderLayer() == BlockRenderLayer.TRANSLUCENT) != translucent) continue;
+                if (placement.fallback || mesh == null || !mesh.hasPass(translucent)) continue;
                 if (!placement.restored && (!placement.dummyInstalled || placement.dummySection == null
                         || placement.dummySection.getLastFullBuildFrame() <= placement.dummyAfter)) continue;
                 if (shadow) placement.shadowSeen = true;
@@ -316,7 +311,7 @@ public final class FbpPlacementRenderer {
                 GlStateManager.pushMatrix();
                 GlStateManager.translate(dx, dy, dz);
                 try {
-                    pipeline.renderFbpPlacement(placement.state, translucent, () -> draw(mesh));
+                    pipeline.renderFbpPlacement(placement.state, translucent, () -> draw(mesh, translucent));
                 } finally {
                     GlStateManager.popMatrix();
                 }
@@ -356,7 +351,7 @@ public final class FbpPlacementRenderer {
         return false;
     }
 
-    private static void draw(Snapshot mesh) {
+    private static void draw(Snapshot mesh, boolean translucent) {
         boolean correctAttributes = CeleritasVintage.options().advanced.useShaderFbpVertexAttributes;
         int midAttribute = correctAttributes ? 12 : 11;
         int tangentAttribute = correctAttributes ? 13 : 12;
@@ -374,7 +369,8 @@ public final class FbpPlacementRenderer {
         Vector3f tangent = new Vector3f();
         Vector3f bitangent = new Vector3f();
         try {
-            for (int base = 0; base < mesh.data.length; base += 28) {
+            int end = translucent ? mesh.data.length : mesh.opaqueEnd;
+            for (int base = translucent ? mesh.opaqueEnd : 0; base < end; base += 28) {
                 float midU = 0;
                 float midV = 0;
                 for (int v = 0; v < 4; v++) {
@@ -438,7 +434,35 @@ public final class FbpPlacementRenderer {
         terrainUploadFrame = -1;
     }
 
-    private record Snapshot(int[] data, Matrix4f pose) {
+    private record Snapshot(int[] data, Matrix4f pose, int opaqueEnd) {
+        static Snapshot capture(BufferBuilder buffer, Matrix4f pose, BlockRenderLayer layer, BitSet oppositePass) {
+            int[] data = new int[buffer.getVertexCount() * 7];
+            ByteBuffer bytes = buffer.getByteBuffer().duplicate().order(ByteOrder.nativeOrder());
+            bytes.position(0);
+            var source = bytes.asIntBuffer();
+            boolean translucent = layer == BlockRenderLayer.TRANSLUCENT;
+            if (oppositePass == null) {
+                source.get(data);
+                return new Snapshot(data, pose, translucent ? 0 : data.length);
+            }
+            int oppositeSize = oppositePass.cardinality() * 28;
+            int opaqueEnd = translucent ? oppositeSize : data.length - oppositeSize;
+            int opaqueOffset = 0, translucentOffset = opaqueEnd;
+            for (int i = 0; i < data.length; i += 28) {
+                if (translucent != oppositePass.get(i / 28)) {
+                    source.get(data, translucentOffset, 28);
+                    translucentOffset += 28;
+                } else {
+                    source.get(data, opaqueOffset, 28);
+                    opaqueOffset += 28;
+                }
+            }
+            return new Snapshot(data, pose, opaqueEnd);
+        }
+
+        boolean hasPass(boolean translucent) {
+            return translucent ? opaqueEnd < data.length : opaqueEnd > 0;
+        }
     }
 
     private static final class Placement {

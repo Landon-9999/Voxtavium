@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumBlockRenderType;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
@@ -23,10 +24,15 @@ import org.taumc.celeritas.impl.render.terrain.ctm.ConnectedTextures;
 import org.taumc.celeritas.impl.render.terrain.ctm.CtmMesher;
 
 import java.nio.ByteBuffer;
+import java.util.BitSet;
 
 public final class FbpBlockTextures {
     public interface Owner {
         FbpBlockTextures celeritas$fbpTextures();
+    }
+
+    public interface LayeredPlacement {
+        BitSet celeritas$oppositePassQuads();
     }
 
     private static final int STRIDE = 7;
@@ -34,18 +40,23 @@ public final class FbpBlockTextures {
     private final int[] packed = new int[4 * STRIDE];
     private CtmMesher mesher;
 
-    public static void placement(IBlockAccess world, BlockPos pos, IBlockState state, BufferBuilder buffer) {
+    public static BitSet placement(IBlockAccess world, BlockPos pos, IBlockState state, BufferBuilder buffer) {
         if (!(world instanceof Owner owner) || buffer.getVertexCount() == 0 || buffer.getVertexCount() % 4 != 0
-                || !DefaultVertexFormats.BLOCK.equals(buffer.getVertexFormat())) return;
+                || !DefaultVertexFormats.BLOCK.equals(buffer.getVertexFormat())) return null;
         var textures = owner.celeritas$fbpTextures();
         textures.mesher = ConnectedTextures.mesher(world, textures.mesher);
-        boolean emissive = EmissiveTextures.hasOverlays() && !CeleritasShadersApi.getInstance().isShaderPackInUse();
-        if (textures.mesher == null && !emissive) return;
+        boolean emissive = EmissiveTextures.hasOverlays();
+        if (textures.mesher == null && !emissive) return null;
+        boolean shaders = CeleritasShadersApi.getInstance().isShaderPackInUse();
+        if (textures.mesher == null && shaders) return null;
         var atlas = (TextureMapExtension) Minecraft.getMinecraft().getTextureMapBlocks();
-        textures.transform(pos, state, buffer, atlas, emissive);
+        return textures.transform(pos, state, buffer, atlas, emissive && !shaders,
+                shaders ? state.getBlock().getRenderLayer() : null);
     }
 
-    void transform(BlockPos pos, IBlockState state, BufferBuilder buffer, TextureMapExtension atlas, boolean emissive) {
+    BitSet transform(BlockPos pos, IBlockState state, BufferBuilder buffer, TextureMapExtension atlas,
+                     boolean emissive, BlockRenderLayer baseLayer) {
+        BitSet oppositePass = null;
         int originalCount = buffer.getVertexCount();
         for (int first = 0; first < originalCount; first += 4) {
             ByteBuffer bytes = buffer.getByteBuffer();
@@ -73,6 +84,11 @@ public final class FbpBlockTextures {
             }
             for (int i = count - 1; i >= 0; i--) {
                 var part = mesher.part(i);
+                if (baseLayer != null && part.layer != null
+                        && (baseLayer == BlockRenderLayer.TRANSLUCENT) != (part.layer == BlockRenderLayer.TRANSLUCENT)) {
+                    if (oppositePass == null) oppositePass = new BitSet();
+                    oppositePass.set((i == count - 1 ? first : buffer.getVertexCount()) / 4);
+                }
                 pack(part.vertices, null);
                 if (i == count - 1) {
                     for (int j = 0; j < packed.length; j++) bytes.putInt(start + j * Integer.BYTES, packed[j]);
@@ -82,6 +98,7 @@ public final class FbpBlockTextures {
                 if (emissive) appendEmissive(buffer, part.vertices, part.sprite);
             }
         }
+        return oppositePass;
     }
 
     private void appendEmissive(BufferBuilder buffer, Vertex[] vertices, TextureAtlasSprite sprite) {

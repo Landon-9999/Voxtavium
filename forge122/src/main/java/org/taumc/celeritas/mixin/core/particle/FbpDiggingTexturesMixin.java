@@ -12,21 +12,21 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.impl.compat.fbp.FbpBlockTextures;
+import org.taumc.celeritas.impl.compat.fbp.FbpEmissiveBatch;
+import org.taumc.celeritas.impl.compat.fbp.FbpFragment;
 import org.taumc.celeritas.impl.extensions.SpriteExtension;
 
 @Pseudo
 @Mixin(targets = "dev.redstudio.fbp.particles.FBPParticleDigging", remap = false)
-public abstract class FbpDiggingTexturesMixin extends ParticleDigging {
+public abstract class FbpDiggingTexturesMixin extends ParticleDigging implements FbpFragment {
     @Shadow @Final private IBlockState blockState;
     @Shadow @Final private EnumFacing facing;
-    @Unique private boolean celeritas$emissivePass;
 
     protected FbpDiggingTexturesMixin(World world, IBlockState state) {
         super(world, 0, 0, 0, 0, 0, 0, state);
@@ -34,7 +34,12 @@ public abstract class FbpDiggingTexturesMixin extends ParticleDigging {
 
     @Inject(method = "setBlockPos(Lnet/minecraft/util/math/BlockPos;)Ldev/redstudio/fbp/particles/FBPParticleDigging;",
             at = @At("RETURN"), require = 0)
-    private void celeritas$selectFragment(BlockPos pos, CallbackInfoReturnable<?> cir) {
+    private void celeritas$selectDiggingFragment(BlockPos pos, CallbackInfoReturnable<?> cir) {
+        this.celeritas$selectFragment(pos);
+    }
+
+    @Override
+    public void celeritas$selectFragment(BlockPos pos) {
         if (!(this.world instanceof FbpBlockTextures.Owner owner) || this.particleTexture == null) return;
         EnumFacing face = this.facing;
         if (face == null) {
@@ -47,18 +52,18 @@ public abstract class FbpDiggingTexturesMixin extends ParticleDigging {
 
     @ModifyReturnValue(method = {"getBrightnessForRender", "func_189214_a"}, at = @At("RETURN"), require = 0)
     private int celeritas$emissiveLight(int light) {
-        return this.celeritas$emissivePass ? 0xf000f0 : light;
+        return FbpEmissiveBatch.emitting ? 0xf000f0 : light;
     }
 
     @Inject(method = {"renderParticle", "func_180434_a"}, at = @At("RETURN"), require = 0)
     private void celeritas$renderEmissive(BufferBuilder buffer, Entity entity, float partialTicks, float rotationX,
             float rotationXZ, float rotationZ, float rotationYZ, float rotationXY, CallbackInfo ci) {
-        if (this.celeritas$emissivePass || this.particleTexture == null) return;
+        if (FbpEmissiveBatch.emitting || this.particleTexture == null) return;
         var base = this.particleTexture;
         var overlay = ((SpriteExtension) base).celeritas$getEmissiveOverlay();
         if (overlay == null || CeleritasShadersApi.getInstance().isShaderPackInUse()) return;
         float red = this.particleRed, green = this.particleGreen, blue = this.particleBlue;
-        this.celeritas$emissivePass = true;
+        FbpEmissiveBatch.emitting = true;
         this.particleTexture = overlay.sprite();
         this.particleRed = this.particleGreen = this.particleBlue = 1;
         try {
@@ -68,7 +73,7 @@ public abstract class FbpDiggingTexturesMixin extends ParticleDigging {
             this.particleRed = red;
             this.particleGreen = green;
             this.particleBlue = blue;
-            this.celeritas$emissivePass = false;
+            FbpEmissiveBatch.emitting = false;
         }
     }
 }

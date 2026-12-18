@@ -8,6 +8,7 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.entity.Entity;
 import org.lwjgl.BufferUtils;
 import java.nio.FloatBuffer;
+import java.util.BitSet;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -32,12 +33,14 @@ import org.taumc.celeritas.impl.compat.fbp.PlacementBlockAccess;
 
 @Pseudo
 @Mixin(targets = "dev.redstudio.fbp.particles.FBPParticleBlock", remap = false)
-public abstract class FbpPlacementLightingMixin extends Particle implements VanillaPlacementHandoff.RetainedPlacement {
+public abstract class FbpPlacementLightingMixin extends Particle implements VanillaPlacementHandoff.RetainedPlacement,
+        FbpBlockTextures.LayeredPlacement {
     @Shadow private IBlockState blockState;
     @Shadow public BlockPos blockPos;
     @Shadow public abstract void killParticle();
     @Unique private VanillaPlacementHandoff celeritas$handoff;
     @Unique private FloatBuffer celeritas$finalModelView;
+    @Unique private BitSet celeritas$oppositePassQuads;
 
     protected FbpPlacementLightingMixin(World world) {
         super(world, 0, 0, 0);
@@ -46,6 +49,11 @@ public abstract class FbpPlacementLightingMixin extends Particle implements Vani
     @Override
     public boolean celeritas$hasVanillaHandoff() {
         return this.celeritas$handoff != null;
+    }
+
+    @Override
+    public BitSet celeritas$oppositePassQuads() {
+        return this.celeritas$oppositePassQuads;
     }
 
     @Inject(method = {"renderParticle", "func_180434_a"}, at = @At("HEAD"), cancellable = true, remap = false, require = 0)
@@ -86,7 +94,7 @@ public abstract class FbpPlacementLightingMixin extends Particle implements Vani
             ordinal = 1, remap = true), remap = false, require = 0)
     private void celeritas$applyPlacementTextures(BufferBuilder buffer, Entity entity, float partialTicks,
             float rotationX, float rotationXZ, float rotationZ, float rotationYZ, float rotationXY, CallbackInfo ci) {
-        FbpBlockTextures.placement(this.world, this.blockPos, this.blockState, buffer);
+        this.celeritas$oppositePassQuads = FbpBlockTextures.placement(this.world, this.blockPos, this.blockState, buffer);
     }
 
     @Unique
