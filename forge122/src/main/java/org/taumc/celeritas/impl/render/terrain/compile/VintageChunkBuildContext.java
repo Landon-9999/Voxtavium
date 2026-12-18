@@ -301,7 +301,10 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                           BlockRenderLayer overlayLayer, ModelQuadFacing facing, int trueNormal, float uSum, float vSum) {
         var overlay = this.emissive && sprite != null ? ((SpriteExtension) sprite).celeritas$getEmissiveOverlay() : null;
         if (this.emissive) {
-            for (var vertex : quad) vertex.emissiveUv = overlay == null ? 0 : overlay.coordinates(vertex.u, vertex.v);
+            for (var vertex : quad) {
+                vertex.emissiveU = overlay == null ? -1.0f : vertex.u * overlay.scaleU() + overlay.offsetU();
+                vertex.emissiveV = overlay == null ? -1.0f : vertex.v * overlay.scaleV() + overlay.offsetV();
+            }
         }
         if (sprite != null && (sprite.hasAnimationMetadata() || overlay != null && overlay.sprite().hasAnimationMetadata())) {
             animatedSprites.add(sprite);

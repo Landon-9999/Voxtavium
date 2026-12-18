@@ -11,18 +11,19 @@ import java.util.Map;
 import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
 
 public final class EmissiveChunkVertex implements ChunkVertexType {
-    static final EmissiveChunkVertex COMPACT = new EmissiveChunkVertex(ChunkMeshFormats.select(true, false));
-    static final EmissiveChunkVertex VANILLA_LIKE = new EmissiveChunkVertex(ChunkMeshFormats.select(false, false));
+    static final EmissiveChunkVertex COMPACT = new EmissiveChunkVertex(true);
+    static final EmissiveChunkVertex VANILLA_LIKE = new EmissiveChunkVertex(false);
 
     private final ChunkVertexType base;
     private final GlVertexFormat format;
 
-    private EmissiveChunkVertex(ChunkVertexType base) {
-        this.base = base;
+    private EmissiveChunkVertex(boolean compact) {
+        this.base = ChunkMeshFormats.select(compact, false);
         int offset = base.getVertexFormat().getStride();
-        this.format = GlVertexFormat.builder(offset + Integer.BYTES)
+        var type = compact ? GlVertexAttributeFormat.UNSIGNED_SHORT : GlVertexAttributeFormat.FLOAT;
+        this.format = GlVertexFormat.builder(offset + 2 * type.size())
                 .addAllElements(base.getVertexFormat())
-                .addElement("a_EmissiveTexCoord", offset, GlVertexAttributeFormat.UNSIGNED_SHORT, 2, false, false)
+                .addElement("a_EmissiveTexCoord", offset, type, 2, false, false)
                 .build();
     }
 
@@ -56,10 +57,24 @@ public final class EmissiveChunkVertex implements ChunkVertexType {
     @Override
     public ChunkVertexEncoder createEncoder() {
         var encoder = this.base.createEncoder();
+        if (this == COMPACT) {
+            return (ptr, material, vertex, sectionIndex) -> {
+                long uv = encoder.write(ptr, material, vertex, sectionIndex);
+                int packed = 0;
+                if (vertex.emissiveU >= 0) {
+                    int x = Math.round(vertex.emissiveU * 32768.0f) + 1;
+                    int y = Math.round(vertex.emissiveV * 32768.0f) + 1;
+                    packed = x | (y << 16);
+                }
+                LWJGL.memPutInt(uv, packed);
+                return uv + Integer.BYTES;
+            };
+        }
         return (ptr, material, vertex, sectionIndex) -> {
             long uv = encoder.write(ptr, material, vertex, sectionIndex);
-            LWJGL.memPutInt(uv, vertex.emissiveUv);
-            return uv + Integer.BYTES;
+            LWJGL.memPutFloat(uv, vertex.emissiveU);
+            LWJGL.memPutFloat(uv + Float.BYTES, vertex.emissiveV);
+            return uv + 2 * Float.BYTES;
         };
     }
 }

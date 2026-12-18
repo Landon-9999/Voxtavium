@@ -132,7 +132,11 @@ void main() {
             corner == 1 || corner == 2 ? 1.0 : 0.0);
     v_TexCoord = _vert_tex_diffuse_coord;
 #ifdef CELERITAS_BLOCK_EMISSIVES
+#ifdef USE_VERTEX_COMPRESSION
     v_EmissiveTexCoord = (a_EmissiveTexCoord - 1.0) / 32768.0;
+#else
+    v_EmissiveTexCoord = a_EmissiveTexCoord;
+#endif
 #endif
 
     v_MaterialMipBias = _material_mip_bias(_material_params);

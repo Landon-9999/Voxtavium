@@ -17,7 +17,8 @@ public interface ChunkVertexEncoder {
         public int rdhFactor;
         public float u;
         public float v;
-        public int emissiveUv;
+        public float emissiveU;
+        public float emissiveV;
         public int light;
         /**
          * The normal that vanilla would output for this quad. Unused by Embeddium's built-in shaders, but might be used

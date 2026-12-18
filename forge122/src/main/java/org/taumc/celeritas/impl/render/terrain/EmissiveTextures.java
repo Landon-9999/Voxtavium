@@ -49,12 +49,6 @@ public final class EmissiveTextures {
             return new Overlay(sprite, scaleU, scaleV, sprite.getMinU() - base.getMinU() * scaleU,
                     sprite.getMinV() - base.getMinV() * scaleV);
         }
-
-        public int coordinates(float u, float v) {
-            int x = Math.round((u * scaleU + offsetU) * 32768.0f) + 1;
-            int y = Math.round((v * scaleV + offsetV) * 32768.0f) + 1;
-            return x | (y << 16);
-        }
     }
 
     public static String readSuffix(IResourceManager resources) {
