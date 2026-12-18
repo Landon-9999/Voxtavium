@@ -122,7 +122,11 @@ final class CtmRule {
         for (int i = 0; i < tiles.length; i++) {
             String token = names.get(i);
             if (token.equals("<skip>")) skip[i] = true;
-            else if (!token.equals("<default>")) tiles[i] = atlas.registerSprite(texture(id, token, false));
+            else if (!token.equals("<default>")) {
+                ResourceLocation sprite = texture(id, token, false);
+                CitResources.registerCtmSpriteAlias(sprite);
+                tiles[i] = atlas.registerSprite(sprite);
+            }
         }
     }
 

@@ -19,6 +19,7 @@ import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.compat.citnbt.CitResources;
 import org.taumc.celeritas.impl.extensions.SpriteExtension;
 import org.taumc.celeritas.impl.render.terrain.sprite.SpriteUtil;
 
@@ -96,10 +97,13 @@ public final class EmissiveTextures {
         });
         SPRITES.clear();
         QUADS.clear();
-        terrainUsage = null
-        if (!CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()) return;
+        terrainUsage = null;
+        var mode = CeleritasVintage.options().advanced.emissiveTextureMode;
+        if (!mode.usesVanillaTextures() && !mode.usesLabPbrTextures()) return;
         String suffix = readSuffix(resources);
         if (suffix == null) return;
+        CitResources.registerEmissiveAliases(suffix);
+        if (!mode.usesVanillaTextures()) return;
         for (String name : new ArrayList<>(registered.keySet())) {
             ResourceLocation sprite = new ResourceLocation(name);
             ResourceLocation overlay = new ResourceLocation(sprite.getNamespace(), sprite.getPath() + suffix);

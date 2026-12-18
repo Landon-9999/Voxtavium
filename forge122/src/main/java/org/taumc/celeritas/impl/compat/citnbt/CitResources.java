@@ -22,6 +22,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,9 @@ public final class CitResources implements IResourcePack {
     private static final Map<ResourceLocation, Source> SOURCES = new LinkedHashMap<>();
     private static final Map<ResourceLocation, byte[]> MODELS = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, Optional<Alias>> RESOLVED = new ConcurrentHashMap<>();
+    private static final Set<ResourceLocation> REGISTERED = ConcurrentHashMap.newKeySet();
+    private static final Set<ResourceLocation> SPRITES = new HashSet<>();
+    private static String emissiveSuffix;
     private static final CitResources ALIASES = new CitResources();
     private static List<IResourcePack> originalPacks = List.of();
     private static boolean rulesPending;
@@ -56,13 +60,20 @@ public final class CitResources implements IResourcePack {
     }
 
     public static boolean isCtmPath(String path) {
-        return path.startsWith("optifine/ctm/") || path.startsWith("mcpatcher/ctm/");
+        return isCtmPath(path, 0);
+    }
+
+    private static boolean isCtmPath(String path, int offset) {
+        return path.startsWith("optifine/ctm/", offset) || path.startsWith("mcpatcher/ctm/", offset);
     }
 
     public static List<IResourcePack> prepare(List<IResourcePack> packs) {
         SOURCES.clear();
         MODELS.clear();
         RESOLVED.clear();
+        REGISTERED.clear();
+        SPRITES.clear();
+        emissiveSuffix = null;
         originalPacks = List.of();
         CitAnimations.clear();
         CitRegistry.discover();
@@ -150,7 +161,8 @@ public final class CitResources implements IResourcePack {
         rulesPending = false;
     }
 
-    private static boolean customPath(String path, int offset) {
+    private static boolean implicitAlias(String path, int offset) {
+        if (!CitRegistry.enabled()) return isCtmPath(path, offset);
         return path.startsWith("optifine/", offset) || path.startsWith("mcpatcher/", offset);
     }
 
@@ -163,23 +175,38 @@ public final class CitResources implements IResourcePack {
         }
     }
 
+    public static void registerCtmSpriteAlias(ResourceLocation sprite) {
+        registerSpriteAlias(sprite);
+    }
+
     static void registerSpriteAlias(ResourceLocation sprite) {
-        if (!customPath(sprite.getPath(), 0)) {
-            registerTextureAlias(new ResourceLocation(sprite.getNamespace(), "textures/" + sprite.getPath() + ".png"));
-        }
+        if (implicitAlias(sprite.getPath(), 0) || !SPRITES.add(sprite)) return;
+        registerSpriteFile(sprite, "");
+        registerSpriteFile(sprite, "_n");
+        registerSpriteFile(sprite, "_s");
+        if (emissiveSuffix != null) registerSpriteFile(sprite, emissiveSuffix);
+    }
+
+    public static void registerEmissiveAliases(String suffix) {
+        if (suffix == null || suffix.equals(emissiveSuffix)) return;
+        emissiveSuffix = suffix;
+        for (ResourceLocation sprite : SPRITES) registerSpriteFile(sprite, suffix);
+    }
+
+    private static void registerSpriteFile(ResourceLocation sprite, String suffix) {
+        registerTextureAlias(new ResourceLocation(sprite.getNamespace(), "textures/" + sprite.getPath() + suffix + ".png"));
     }
 
     private static void registerTextureAlias(ResourceLocation texture) {
-        RESOLVED.computeIfAbsent(texture, CitResources::resolveAlias);
-        ResourceLocation metadata = new ResourceLocation(texture.getNamespace(), texture.getPath() + ".mcmeta");
-        RESOLVED.computeIfAbsent(metadata, CitResources::resolveAlias);
+        REGISTERED.add(texture);
+        REGISTERED.add(new ResourceLocation(texture.getNamespace(), texture.getPath() + ".mcmeta"));
     }
 
     private static Optional<Alias> alias(ResourceLocation location) {
         String path = location.getPath();
         if (path.startsWith("textures/")) {
-            if (!customPath(path, "textures/".length())) return RESOLVED.getOrDefault(location, Optional.empty());
-        } else if (!path.startsWith("models/") || !customPath(path, "models/".length())) {
+            if (!REGISTERED.contains(location) && !implicitAlias(path, "textures/".length())) return Optional.empty();
+        } else if (!path.startsWith("models/") || !implicitAlias(path, "models/".length())) {
             return Optional.empty();
         }
         return RESOLVED.computeIfAbsent(location, CitResources::resolveAlias);
@@ -188,7 +215,6 @@ public final class CitResources implements IResourcePack {
     private static Optional<Alias> resolveAlias(ResourceLocation location) {
         String path = location.getPath();
         ResourceLocation raw = new ResourceLocation(location.getNamespace(), path.substring(path.indexOf('/') + 1));
-        if (!CitRegistry.enabled() && !isCtmPath(raw.getPath())) return Optional.empty();
         for (int i = originalPacks.size() - 1; i >= 0; i--) {
             IResourcePack pack = originalPacks.get(i);
             if (!pack.resourceExists(raw)) continue;
