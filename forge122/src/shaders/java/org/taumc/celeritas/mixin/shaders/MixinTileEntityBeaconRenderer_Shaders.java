@@ -7,14 +7,19 @@ import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.tileentity.TileEntityBeaconRenderer;
-import org.taumc.celeritas.CeleritasVintage;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.CeleritasVintage;
 
 @Mixin(TileEntityBeaconRenderer.class)
 public class MixinTileEntityBeaconRenderer_Shaders {
@@ -46,10 +51,24 @@ public class MixinTileEntityBeaconRenderer_Shaders {
     }
 
     @Inject(method = "renderBeacon(DDDDDLjava/util/List;D)V", at = @At("HEAD"), cancellable = true)
-    private void celeritas$skipShadowBeacon(CallbackInfo ci) {
-        if (CommonShadowRenderer.ACTIVE && CeleritasVintage.options().advanced.useShadowBeamSuppression) {
-            ci.cancel();
+    private void celeritas$prepareBeacon(CallbackInfo ci) {
+        if (CommonShadowRenderer.ACTIVE) {
+            if (CeleritasVintage.options().advanced.useShadowBeamSuppression) {
+                ci.cancel();
+            }
+        } else if (!(IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline)) {
+            celeritas$prepareBeamTexture();
         }
+    }
+
+    @Unique
+    private static void celeritas$prepareBeamTexture() {
+        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        GL13.glActiveTexture(OpenGlHelper.defaultTexUnit);
+        GlStateManager.enableTexture2D();
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
+        GlStateManager.textureState[0].textureName = 0;
     }
 
     @Inject(method = "renderBeamSegment(DDDDDDII[FDD)V", at = @At("HEAD"), cancellable = true)
