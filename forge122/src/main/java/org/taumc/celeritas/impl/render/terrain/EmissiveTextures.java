@@ -34,12 +34,29 @@ import java.util.Properties;
 public final class EmissiveTextures {
     private static final Map<String, TextureAtlasSprite> SPRITES = new HashMap<>();
     private static final Map<BakedQuad, BakedQuad> QUADS = new IdentityHashMap<>();
+    private static TerrainUsage terrainUsage;
 
     private EmissiveTextures() {
     }
 
     public static boolean hasOverlays() {
         return !SPRITES.isEmpty();
+    }
+
+    public static final class TerrainUsage {
+        private volatile boolean used;
+
+        public void markUsed() {
+            used = true;
+        }
+
+        boolean used() {
+            return used;
+        }
+    }
+
+    public static TerrainUsage terrainUsage() {
+        return terrainUsage;
     }
 
     public record Overlay(TextureAtlasSprite sprite, float scaleU, float scaleV, float offsetU, float offsetV) {
@@ -79,6 +96,7 @@ public final class EmissiveTextures {
         });
         SPRITES.clear();
         QUADS.clear();
+        terrainUsage = null
         if (!CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()) return;
         String suffix = readSuffix(resources);
         if (suffix == null) return;
@@ -106,6 +124,13 @@ public final class EmissiveTextures {
             TextureAtlasSprite sprite = entry.getValue();
             if (base == atlas.getMissingSprite() || atlas.getAtlasSprite(sprite.getIconName()) != sprite) return true;
             ((SpriteExtension) base).celeritas$setEmissiveOverlay(Overlay.create(base, sprite));
+            if (terrainUsage == null) terrainUsage = new TerrainUsage();
+            String name = entry.getKey();
+            int path = name.indexOf(':') + 1;
+            if (name.startsWith("blocks/", path) || name.startsWith("block/", path)
+                    || name.startsWith("optifine/ctm/", path) || name.startsWith("mcpatcher/ctm/", path)) {
+                terrainUsage.markUsed();
+            }
             return false;
         });
     }

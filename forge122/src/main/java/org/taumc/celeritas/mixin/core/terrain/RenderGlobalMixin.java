@@ -293,6 +293,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         RenderDevice.enterManagedCode();
 
         try {
+            this.renderer.checkTerrainEmissives();
             this.renderer.setupTerrain(((ViewportProvider)camera).sodium$createViewport(), CeleritasWorldRenderer.captureCameraState((float) tick),
                     frame, spectator, false);
         } finally {

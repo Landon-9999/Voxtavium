@@ -44,6 +44,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
                                           Runnable prepareRenderState, Runnable forcePrepareRenderState,
                                           boolean lightOnlyShadows, ICamera camera) {}
     private int visibleBlockEntityCount;
+    private EmissiveTextures.TerrainUsage terrainProbe;
     private final EntityShadowBatch entityShadowBatch = new EntityShadowBatch();
 
     public EntityShadowBatch getEntityShadowBatch() {
@@ -92,7 +93,16 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
 
     @Override
     protected VintageRenderSectionManager createRenderSectionManager(CommandList commandList) {
-        return VintageRenderSectionManager.create(chooseVertexType(), this.world, this.getEffectiveRenderDistance(), commandList);
+        var type = chooseVertexType();
+        this.terrainProbe = type instanceof EmissiveChunkVertex ? null : EmissiveTextures.terrainUsage();
+        return VintageRenderSectionManager.create(type, this.world, this.getEffectiveRenderDistance(), commandList);
+    }
+
+    public void checkTerrainEmissives() {
+        if (this.terrainProbe != null && this.terrainProbe.used()) {
+            this.terrainProbe = null;
+            if (chooseVertexType() instanceof EmissiveChunkVertex) this.reload();
+        }
     }
 
     public boolean canReuseTerrainForShaderReload() {
@@ -291,7 +301,8 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
     private ChunkVertexType chooseVertexType() {
         boolean compact = CeleritasVintage.options().performance.useCompactVertexFormat;
         boolean extended = WorldRenderingSettings.INSTANCE.shouldUseExtendedVertexFormat();
-        if (!extended && EmissiveTextures.hasOverlays()) {
+        var usage = EmissiveTextures.terrainUsage();
+        if (!extended && usage != null && usage.used()) {
             return compact ? EmissiveChunkVertex.COMPACT : EmissiveChunkVertex.VANILLA_LIKE;
         }
         return ChunkMeshFormats.select(compact, extended);

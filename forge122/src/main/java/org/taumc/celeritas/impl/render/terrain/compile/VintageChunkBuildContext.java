@@ -45,6 +45,7 @@ import org.taumc.celeritas.impl.compat.betterfoliage.BetterFoliageCompat;
 import org.taumc.celeritas.impl.extensions.SpriteExtension;
 import org.taumc.celeritas.impl.extensions.TextureMapExtension;
 import org.taumc.celeritas.impl.render.terrain.EmissiveChunkVertex;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 import org.taumc.celeritas.impl.render.terrain.ctm.ConnectedTextures;
 import org.taumc.celeritas.impl.render.terrain.ctm.CtmMesher;
 import org.taumc.celeritas.impl.shaders.ShaderWaterSprite;
@@ -71,6 +72,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     public final boolean extended;
     private CtmMesher ctm;
     private final boolean emissive;
+    private final EmissiveTextures.TerrainUsage terrainProbe;
     private final TextureMapExtension textureAtlas;
     private final net.minecraft.client.renderer.BufferBuilder[] worldRenderers = new net.minecraft.client.renderer.BufferBuilder[LAYERS.length];
     private final boolean[] usedWorldRenderers = new boolean[LAYERS.length];
@@ -96,6 +98,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         var vertexType = renderPassConfiguration.defaultSolidMaterial().pass.vertexType();
         this.extended = vertexType instanceof ExtendedChunkVertex;
         this.emissive = vertexType instanceof EmissiveChunkVertex;
+        this.terrainProbe = !this.extended && !this.emissive ? EmissiveTextures.terrainUsage() : null;
         this.foliageCapture = this.extended ? new BetterFoliageCompat.Capture() : null;
         this.materialStates = this.extended ? new IBlockState[1024] : null;
         this.materialIds = this.extended ? new int[this.materialStates.length] : null;
@@ -299,12 +302,15 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     private void pushQuad(ChunkBuildBuffers buffers, Collection<TextureAtlasSprite> animatedSprites, Material material,
                           QuadMetadata metadata, ChunkVertexEncoder.Vertex[] quad, TextureAtlasSprite sprite,
                           BlockRenderLayer overlayLayer, ModelQuadFacing facing, int trueNormal, float uSum, float vSum) {
-        var overlay = this.emissive && sprite != null ? ((SpriteExtension) sprite).celeritas$getEmissiveOverlay() : null;
+        var overlay = (this.emissive || this.terrainProbe != null) && sprite != null
+                ? ((SpriteExtension) sprite).celeritas$getEmissiveOverlay() : null;
         if (this.emissive) {
             for (var vertex : quad) {
                 vertex.emissiveU = overlay == null ? -1.0f : vertex.u * overlay.scaleU() + overlay.offsetU();
                 vertex.emissiveV = overlay == null ? -1.0f : vertex.v * overlay.scaleV() + overlay.offsetV();
             }
+        } else if (overlay != null) {
+            this.terrainProbe.markUsed();
         }
         if (sprite != null && (sprite.hasAnimationMetadata() || overlay != null && overlay.sprite().hasAnimationMetadata())) {
             animatedSprites.add(sprite);
