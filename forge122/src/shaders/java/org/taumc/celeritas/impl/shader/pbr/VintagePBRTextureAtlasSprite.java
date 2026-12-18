@@ -58,6 +58,8 @@ public final class VintagePBRTextureAtlasSprite extends TextureAtlasSprite {
             TextureAtlasSprite baseSprite, PBRType type, int atlasWidth, int atlasHeight, int mipmapLevels,
             boolean emissive) throws IOException {
         VintagePBRTextureAtlasSprite sprite = new VintagePBRTextureAtlasSprite(location, baseSprite);
+        int shortestSide = Math.min(baseSprite.getIconWidth(), baseSprite.getIconHeight());
+        mipmapLevels = Math.min(mipmapLevels, Integer.SIZE - 1 - Integer.numberOfLeadingZeros(shortestSide));
         PngSizeInfo size;
 
         try (IResource resource = resourceManager.getResource(location)) {
