@@ -1,7 +1,10 @@
 package org.taumc.celeritas.impl.extensions;
 
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
+
 public interface SpriteExtension {
-    void celeritas$setEmissiveSprite(net.minecraft.client.renderer.texture.TextureAtlasSprite sprite);
+    void celeritas$setEmissiveOverlay(EmissiveTextures.Overlay overlay);
+    EmissiveTextures.Overlay celeritas$getEmissiveOverlay();
     void celeritas$markActive();
     boolean celeritas$shouldUpdate();
 }

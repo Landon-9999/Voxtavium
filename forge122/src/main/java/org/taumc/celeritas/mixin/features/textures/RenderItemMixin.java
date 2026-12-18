@@ -33,7 +33,7 @@ import org.taumc.celeritas.impl.render.terrain.RetainedItemGlint;
 import org.taumc.celeritas.impl.render.model.DisplayListState;
 import org.taumc.celeritas.mixin.core.render.ModelBufferBuilderAccessor;
 import org.taumc.celeritas.impl.render.terrain.StandardItemModel;
-import org.taumc.celeritas.impl.render.terrain.EmissiveItemTextures;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 
 import java.nio.ByteOrder;
@@ -45,7 +45,7 @@ public abstract class RenderItemMixin {
     @Inject(method = "renderModel(Lnet/minecraft/client/renderer/block/model/IBakedModel;ILnet/minecraft/item/ItemStack;)V",
             at = @At("RETURN"))
     private void celeritas$renderEmissiveItem(IBakedModel model, int color, ItemStack stack, CallbackInfo ci) {
-        EmissiveItemTextures.render((RenderItem) (Object) this, model, stack);
+        EmissiveTextures.renderItem((RenderItem) (Object) this, model, stack);
     }
 
     @Shadow

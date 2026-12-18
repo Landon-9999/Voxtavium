@@ -7,7 +7,7 @@ import net.minecraft.client.renderer.texture.Stitcher;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.resources.IResourceManager;
-import org.taumc.celeritas.impl.render.terrain.EmissiveItemTextures;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 import org.embeddedt.embeddium.impl.util.collections.quadtree.QuadTree;
 import org.embeddedt.embeddium.impl.util.collections.quadtree.Rect2i;
 import org.spongepowered.asm.mixin.Final;
@@ -33,8 +33,8 @@ public class TextureAtlasMixin implements TextureMapExtension {
     @Shadow @Final private String basePath;
 
     @Inject(method = "loadTextureAtlas", at = @At("HEAD"))
-    private void celeritas$registerEmissiveItems(IResourceManager resources, CallbackInfo ci) {
-        EmissiveItemTextures.register((TextureMap) (Object) this, resources, this.mapRegisteredSprites, this.basePath);
+    private void celeritas$registerEmissiveTextures(IResourceManager resources, CallbackInfo ci) {
+        EmissiveTextures.register((TextureMap) (Object) this, resources, this.mapRegisteredSprites, this.basePath);
     }
 
     private QuadTree<TextureAtlasSprite> celeritas$quadTree;
@@ -43,7 +43,7 @@ public class TextureAtlasMixin implements TextureMapExtension {
 
     @Inject(method = "loadTextureAtlas", at = @At("RETURN"))
     private void generateQuadTree(CallbackInfo ci, @Local(ordinal = 0) Stitcher stitcher) {
-        EmissiveItemTextures.finishRegistration((TextureMap) (Object) this);
+        EmissiveTextures.finishRegistration((TextureMap) (Object) this);
         this.celeritas$width = stitcher.getCurrentWidth();
         this.celeritas$height = stitcher.getCurrentHeight();
         Rect2i treeRect = new Rect2i(0, 0, celeritas$width, celeritas$height);
@@ -58,9 +58,7 @@ public class TextureAtlasMixin implements TextureMapExtension {
 
     @Override
     public TextureAtlasSprite celeritas$findFromUV(float u, float v) {
-        int x = Math.round(u * this.celeritas$width), y = Math.round(v * this.celeritas$height);
-
-        return this.celeritas$quadTree.find(x, y);
+        return this.celeritas$quadTree.find((int) Math.floor(u * this.celeritas$width), (int) Math.floor(v * this.celeritas$height));
     }
 
     @Override

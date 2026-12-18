@@ -10,6 +10,11 @@ out vec4 v_RdhFactor;
 out vec2 v_QuadCoord;
 out vec2 v_TexCoord;
 
+#ifdef CELERITAS_BLOCK_EMISSIVES
+in vec2 a_EmissiveTexCoord;
+out vec2 v_EmissiveTexCoord;
+#endif
+
 #ifdef USE_CHUNK_FADE
 out float v_ChunkFade;
 #endif
@@ -126,6 +131,9 @@ void main() {
     v_QuadCoord = vec2(corner >= 2 ? 1.0 : 0.0,
             corner == 1 || corner == 2 ? 1.0 : 0.0);
     v_TexCoord = _vert_tex_diffuse_coord;
+#ifdef CELERITAS_BLOCK_EMISSIVES
+    v_EmissiveTexCoord = (a_EmissiveTexCoord - 1.0) / 32768.0;
+#endif
 
     v_MaterialMipBias = _material_mip_bias(_material_params);
 #ifdef USE_FRAGMENT_DISCARD

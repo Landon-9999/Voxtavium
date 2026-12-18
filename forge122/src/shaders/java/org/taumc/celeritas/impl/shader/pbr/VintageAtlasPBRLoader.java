@@ -18,7 +18,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.Map;
-import org.taumc.celeritas.impl.render.terrain.EmissiveItemTextures;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
@@ -75,7 +75,7 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
         int count = 0;
         int emissiveCount = 0;
         String emissiveSuffix = type == PBRType.SPECULAR
-                && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures() ? EmissiveItemTextures.readSuffix(resources) : null;
+                && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures() ? EmissiveTextures.readSuffix(resources) : null;
 
         for (Map.Entry<String, TextureAtlasSprite> entry : access.celeritas$getUploadedSprites().entrySet()) {
             ResourceLocation spriteName = new ResourceLocation(entry.getKey());

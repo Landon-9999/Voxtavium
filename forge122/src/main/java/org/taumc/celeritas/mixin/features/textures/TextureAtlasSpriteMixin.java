@@ -5,22 +5,28 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.impl.extensions.SpriteExtension;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 
 @Mixin(TextureAtlasSprite.class)
 public abstract class TextureAtlasSpriteMixin implements SpriteExtension {
     private boolean celeritas$isActive = false;
-    private TextureAtlasSprite celeritas$emissiveSprite;
+    private EmissiveTextures.Overlay celeritas$emissiveOverlay;
 
     @Override
-    public void celeritas$setEmissiveSprite(TextureAtlasSprite sprite) {
-        this.celeritas$emissiveSprite = sprite;
+    public void celeritas$setEmissiveOverlay(EmissiveTextures.Overlay overlay) {
+        this.celeritas$emissiveOverlay = overlay;
+    }
+
+    @Override
+    public EmissiveTextures.Overlay celeritas$getEmissiveOverlay() {
+        return this.celeritas$emissiveOverlay;
     }
 
     @Override
     public void celeritas$markActive() {
         this.celeritas$isActive = true;
-        if (this.celeritas$emissiveSprite != null) {
-            ((SpriteExtension) this.celeritas$emissiveSprite).celeritas$markActive();
+        if (this.celeritas$emissiveOverlay != null) {
+            ((SpriteExtension) this.celeritas$emissiveOverlay.sprite()).celeritas$markActive();
         }
     }
 

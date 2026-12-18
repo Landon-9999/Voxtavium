@@ -7,6 +7,10 @@ in vec4 v_RdhFactor;
 in vec2 v_QuadCoord;
 in vec2 v_TexCoord;
 
+#ifdef CELERITAS_BLOCK_EMISSIVES
+in vec2 v_EmissiveTexCoord;
+#endif
+
 #ifdef USE_CHUNK_FADE
 in float v_ChunkFade;
 #endif
@@ -75,6 +79,13 @@ void main() {
 
     // Apply per-vertex color. AO shade is applied ahead of time on the CPU.
     diffuseColor *= m_color;
+
+#ifdef CELERITAS_BLOCK_EMISSIVES
+    if (v_EmissiveTexCoord.x >= 0.0) {
+        vec4 emission = texture(u_BlockTex, v_EmissiveTexCoord, v_MaterialMipBias);
+        diffuseColor.rgb = mix(diffuseColor.rgb, emission.rgb, emission.a);
+    }
+#endif
 
 #ifdef USE_FOG
 #ifdef USE_FOG_POSTMODERN

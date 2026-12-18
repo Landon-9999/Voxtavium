@@ -289,7 +289,11 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
     }
 
     private ChunkVertexType chooseVertexType() {
-        return ChunkMeshFormats.select(CeleritasVintage.options().performance.useCompactVertexFormat,
-                WorldRenderingSettings.INSTANCE.shouldUseExtendedVertexFormat());
+        boolean compact = CeleritasVintage.options().performance.useCompactVertexFormat;
+        boolean extended = WorldRenderingSettings.INSTANCE.shouldUseExtendedVertexFormat();
+        if (!extended && EmissiveTextures.hasOverlays()) {
+            return compact ? EmissiveChunkVertex.COMPACT : EmissiveChunkVertex.VANILLA_LIKE;
+        }
+        return ChunkMeshFormats.select(compact, extended);
     }
 }

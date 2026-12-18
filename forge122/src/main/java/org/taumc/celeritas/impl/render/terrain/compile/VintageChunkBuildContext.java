@@ -42,7 +42,9 @@ import org.embeddedt.embeddium.impl.util.QuadUtil;
 import org.lwjgl.opengl.GL11C;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.compat.betterfoliage.BetterFoliageCompat;
+import org.taumc.celeritas.impl.extensions.SpriteExtension;
 import org.taumc.celeritas.impl.extensions.TextureMapExtension;
+import org.taumc.celeritas.impl.render.terrain.EmissiveChunkVertex;
 import org.taumc.celeritas.impl.shaders.ShaderWaterSprite;
 import org.taumc.celeritas.impl.world.WorldSlice;
 
@@ -64,6 +66,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     };
     public final BetterFoliageCompat.Capture foliageCapture;
     public final boolean extended;
+    private final boolean emissive;
     private final TextureMapExtension textureAtlas;
     private final net.minecraft.client.renderer.BufferBuilder[] worldRenderers = new net.minecraft.client.renderer.BufferBuilder[LAYERS.length];
     private final boolean[] usedWorldRenderers = new boolean[LAYERS.length];
@@ -86,7 +89,9 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         this.worldSlice = new WorldSlice(world);
         this.textureAtlas = (TextureMapExtension) Minecraft.getMinecraft().getTextureMapBlocks();
         this.useRenderPassOptimization = CeleritasVintage.options().performance.useRenderPassOptimizations;
-        this.extended = renderPassConfiguration.defaultSolidMaterial().pass.vertexType() instanceof ExtendedChunkVertex;
+        var vertexType = renderPassConfiguration.defaultSolidMaterial().pass.vertexType();
+        this.extended = vertexType instanceof ExtendedChunkVertex;
+        this.emissive = vertexType instanceof EmissiveChunkVertex;
         this.foliageCapture = this.extended ? new BetterFoliageCompat.Capture() : null;
         this.materialStates = this.extended ? new IBlockState[1024] : null;
         this.materialIds = this.extended ? new int[this.materialStates.length] : null;
@@ -251,7 +256,13 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                 vSum += (water.getMinV() - sprite.getMinV()) * 4.0f;
                 sprite = water;
             }
-            if (sprite != null && sprite.hasAnimationMetadata()) {
+            var overlay = this.emissive && sprite != null ? ((SpriteExtension) sprite).celeritas$getEmissiveOverlay() : null;
+            if (this.emissive) {
+                for (var vertex : quad) {
+                    vertex.emissiveUv = overlay == null ? 0 : overlay.coordinates(vertex.u, vertex.v);
+                }
+            }
+            if (sprite != null && (sprite.hasAnimationMetadata() || overlay != null && overlay.sprite().hasAnimationMetadata())) {
                 animatedSpritesList.add(sprite);
             }
             int trueNormal = QuadUtil.calculateNormal(quad);

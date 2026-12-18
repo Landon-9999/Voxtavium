@@ -31,11 +31,30 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
-public final class EmissiveItemTextures {
+public final class EmissiveTextures {
     private static final Map<String, TextureAtlasSprite> SPRITES = new HashMap<>();
     private static final Map<BakedQuad, BakedQuad> QUADS = new IdentityHashMap<>();
 
-    private EmissiveItemTextures() {
+    private EmissiveTextures() {
+    }
+
+    public static boolean hasOverlays() {
+        return !SPRITES.isEmpty();
+    }
+
+    public record Overlay(TextureAtlasSprite sprite, float scaleU, float scaleV, float offsetU, float offsetV) {
+        static Overlay create(TextureAtlasSprite base, TextureAtlasSprite sprite) {
+            float scaleU = (float) sprite.getIconWidth() / base.getIconWidth();
+            float scaleV = (float) sprite.getIconHeight() / base.getIconHeight();
+            return new Overlay(sprite, scaleU, scaleV, sprite.getMinU() - base.getMinU() * scaleU,
+                    sprite.getMinV() - base.getMinV() * scaleV);
+        }
+
+        public int coordinates(float u, float v) {
+            int x = Math.round((u * scaleU + offsetU) * 32768.0f) + 1;
+            int y = Math.round((v * scaleV + offsetV) * 32768.0f) + 1;
+            return x | (y << 16);
+        }
     }
 
     public static String readSuffix(IResourceManager resources) {
@@ -61,7 +80,7 @@ public final class EmissiveItemTextures {
             Map<String, TextureAtlasSprite> registered, String basePath) {
         if (atlas != Minecraft.getMinecraft().getTextureMapBlocks()) return;
         for (String name : SPRITES.keySet()) {
-            ((SpriteExtension) atlas.getAtlasSprite(name)).celeritas$setEmissiveSprite(null);
+            ((SpriteExtension) atlas.getAtlasSprite(name)).celeritas$setEmissiveOverlay(null);
         }
         SPRITES.clear();
         QUADS.clear();
@@ -78,19 +97,23 @@ public final class EmissiveItemTextures {
             } catch (FileNotFoundException ignored) {
             } catch (IOException exception) {
                 org.apache.logging.log4j.LogManager.getLogger("Voxtavium")
-                        .warn("Failed to read emissive item texture {}", texture, exception);
+                        .warn("Failed to read emissive texture {}", texture, exception);
             }
         }
     }
 
     public static void finishRegistration(TextureMap atlas) {
         if (atlas != Minecraft.getMinecraft().getTextureMapBlocks()) return;
-        SPRITES.values().removeIf(sprite -> atlas.getAtlasSprite(sprite.getIconName()) != sprite);
-        SPRITES.forEach((name, sprite) ->
-                ((SpriteExtension) atlas.getAtlasSprite(name)).celeritas$setEmissiveSprite(sprite));
+        SPRITES.entrySet().removeIf(entry -> {
+            TextureAtlasSprite base = atlas.getAtlasSprite(entry.getKey());
+            TextureAtlasSprite sprite = entry.getValue();
+            if (base == atlas.getMissingSprite() || atlas.getAtlasSprite(sprite.getIconName()) != sprite) return true;
+            ((SpriteExtension) base).celeritas$setEmissiveOverlay(Overlay.create(base, sprite));
+            return false;
+        });
     }
 
-    public static void render(RenderItem renderer, IBakedModel model, ItemStack stack) {
+    public static void renderItem(RenderItem renderer, IBakedModel model, ItemStack stack) {
         if (stack.isEmpty() || SPRITES.isEmpty() || !CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()
                 || CeleritasShadersApi.getInstance().isShaderPackInUse()) return;
         List<BakedQuad> overlays = new ArrayList<>();
