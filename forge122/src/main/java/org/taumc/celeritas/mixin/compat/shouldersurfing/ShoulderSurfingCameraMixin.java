@@ -2,6 +2,7 @@
 
 package org.taumc.celeritas.mixin.compat.shouldersurfing;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,22 +25,18 @@ public abstract class ShoulderSurfingCameraMixin {
     @Unique
     private boolean celeritas$transparentPlayerDepthMask;
 
-    @Redirect(method = "project2D", at = @At(value = "INVOKE",
+    @WrapWithCondition(method = "project2D", at = @At(value = "INVOKE",
             target = "Lorg/lwjgl/opengl/GL11;glGetFloat(ILjava/nio/FloatBuffer;)V"),
             remap = false)
-    private void celeritas$useTrackedCameraMatrix(int name, FloatBuffer destination) {
-        if (!CameraMatrixTracker.copyMatrix(name, destination)) {
-            GL11.glGetFloatv(name, destination);
-        }
+    private boolean celeritas$shouldReadCameraMatrix(int name, FloatBuffer destination) {
+        return !CameraMatrixTracker.copyMatrix(name, destination);
     }
 
-    @Redirect(method = "project2D", at = @At(value = "INVOKE",
+    @WrapWithCondition(method = "project2D", at = @At(value = "INVOKE",
             target = "Lorg/lwjgl/opengl/GL11;glGetInteger(ILjava/nio/IntBuffer;)V"),
             remap = false)
-    private void celeritas$useTrackedViewport(int name, IntBuffer destination) {
-        if (!CameraMatrixTracker.copyViewport(destination)) {
-            GL11.glGetIntegerv(name, destination);
-        }
+    private boolean celeritas$shouldReadViewport(int name, IntBuffer destination) {
+        return name != GL11.GL_VIEWPORT || !CameraMatrixTracker.copyViewport(destination);
     }
 
     @Redirect(method = "offsetCrosshair", at = @At(value = "INVOKE",
