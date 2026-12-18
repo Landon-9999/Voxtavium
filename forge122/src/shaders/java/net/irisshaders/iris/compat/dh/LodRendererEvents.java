@@ -33,6 +33,9 @@ import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.minecraft.block.material.Material;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.GlStateManager;
 import org.taumc.celeritas.CeleritasShaderVersionService;
 import org.joml.Matrix4f;
@@ -54,6 +57,7 @@ public class LodRendererEvents {
 	private static float cameraOffsetY;
 	private static float cameraOffsetZ;
 	private static boolean alphaTestEnabledBeforeTranslucent;
+	private static final DistantHorizonsWaterCulling waterCulling = new DistantHorizonsWaterCulling(LodRendererEvents::isCameraInWater);
 	private static final DhApiVec3f correctedModelPos = new DhApiVec3f();
 
 	// constructor //
@@ -255,6 +259,7 @@ public class LodRendererEvents {
 		DhApiBeforeRenderCleanupEvent beforeCleanupEvent = new DhApiBeforeRenderCleanupEvent() {
 			@Override
 			public void beforeCleanup(DhApiEventParam<DhApiRenderParam> event) {
+				waterCulling.restore();
 					DHCompatInternal instance = getInstance();
 					if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
 						if (event.value.renderPass == EDhApiRenderPass.OPAQUE && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
@@ -301,6 +306,7 @@ public class LodRendererEvents {
 		DhApiBeforeBufferRenderEvent beforeCleanupEvent = new DhApiBeforeBufferRenderEvent() {
 			@Override
 			public void beforeRender(DhApiEventParam<EventParam> input) {
+				waterCulling.beforeBuffer();
 				DHCompatInternal instance = getInstance();
 				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
 					DhApiVec3f modelPos = input.value.modelPos;
@@ -359,11 +365,21 @@ public class LodRendererEvents {
 
 	}
 
+	private static boolean isCameraInWater(float partialTicks) {
+		Minecraft client = Minecraft.getMinecraft();
+		var camera = client.getRenderViewEntity();
+		return client.world != null && camera != null
+			&& ActiveRenderInfo.getBlockStateAtEntityViewpoint(client.world, camera, partialTicks).getMaterial() == Material.WATER;
+	}
+
 	private static void setupBeforeRenderPassEvent() {
 		DhApiBeforeRenderPassEvent beforeCleanupEvent = new DhApiBeforeRenderPassEvent() {
 			@Override
 			public void beforeRender(DhApiEventParam<DhApiRenderParam> event) {
 				DHCompatInternal instance = getInstance();
+
+				waterCulling.begin(event.value.renderPass, GlStateManager.blendState.blend.currentState,
+					ShadowRenderingState.areShadowsCurrentlyBeingRendered(), event.value.partialTicks);
 
 				// config overrides
 				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
@@ -472,6 +488,7 @@ public class LodRendererEvents {
 		DhApiBeforeApplyShaderRenderEvent beforeApplyShaderEvent = new DhApiBeforeApplyShaderRenderEvent() {
 			@Override
 			public void beforeRender(DhApiCancelableEventParam<DhApiRenderParam> event) {
+				waterCulling.restore();
 				if (isShaderPackActive()) {
 					DHCompatInternal instance = getInstance();
 					if (!instance.shouldOverride && !instance.shouldOverrideShadow) {
