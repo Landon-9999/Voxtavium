@@ -90,7 +90,8 @@ public final class CitResources implements IResourcePack {
                     String path = name.substring(slash + 1);
                     if (isCtmPath(path)) {
                         ctm |= path.endsWith(".properties");
-                    } else if (!cit) {
+                    } else if (!cit && !(path.endsWith(".properties")
+                            && (path.startsWith("optifine/sky/") || path.startsWith("mcpatcher/sky/")))) {
                         continue;
                     }
                     SOURCES.put(new ResourceLocation(name.substring(0, slash), path), source);

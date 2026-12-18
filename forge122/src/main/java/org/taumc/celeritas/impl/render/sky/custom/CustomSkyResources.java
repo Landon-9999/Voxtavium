@@ -3,20 +3,15 @@ package org.taumc.celeritas.impl.render.sky.custom;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.AbstractResourcePack;
 import net.minecraft.client.resources.IResourceManager;
-import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.util.ResourceLocation;
 import org.taumc.celeritas.CeleritasVintage;
-import org.taumc.celeritas.impl.compat.citnbt.CitPackFiles;
 import org.taumc.celeritas.impl.compat.citnbt.CitPaths;
-import org.taumc.celeritas.mixin.compat.citnbt.CitResourcePackAccessor;
+import org.taumc.celeritas.impl.compat.citnbt.CitResources;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
-import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.math.BigInteger;
@@ -72,49 +67,30 @@ public final class CustomSkyResources {
         return value == null ? null : moon ? value.moon : value.sun;
     }
 
-    public static void reload(List<IResourcePack> packs, IResourceManager resources) {
+    public static void reload(IResourceManager resources) {
         dimensions = Int2ObjectMaps.emptyMap();
         Map<Key, Candidate> candidates = new HashMap<>();
-        for (int priority = 0; priority < packs.size(); priority++) {
-            IResourcePack pack = packs.get(priority);
-            File root;
-            boolean flattened = false;
-            if (pack instanceof AbstractResourcePack) {
-                root = ((CitResourcePackAccessor) pack).celeritas$citPackFile();
-            } else if (pack.getClass().getName().equals("com.sabrepotato.citnbt.resources.FlattenedResourcePack")) {
-                root = new File(Minecraft.getMinecraft().gameDir, "resources");
-                flattened = true;
-            } else {
+        for (ResourceLocation id : CitResources.entries()) {
+            if (!id.getPath().endsWith(".properties")) continue;
+            Matcher matcher = PROPERTIES.matcher(id.getPath());
+            if (!matcher.matches()) continue;
+            int dimension;
+            try {
+                dimension = Integer.parseInt(matcher.group(2));
+            } catch (NumberFormatException exception) {
+                CeleritasVintage.logger().warn("Invalid custom sky dimension in {}", id);
                 continue;
             }
-            try {
-                for (String name : CitPackFiles.scan(root, flattened)) {
-                    int slash = name.indexOf('/');
-                    String namespace = name.substring(0, slash);
-                    String path = name.substring(slash + 1);
-                    Matcher matcher = PROPERTIES.matcher(path);
-                    if (!matcher.matches()) continue;
-                    int dimension;
-                    try {
-                        dimension = Integer.parseInt(matcher.group(2));
-                    } catch (NumberFormatException exception) {
-                        CeleritasVintage.logger().warn("Invalid custom sky dimension in {}", name);
-                        continue;
-                    }
-                    String layerName = matcher.group(3);
-                    int celestial = layerName.equals("sun") ? 1 : layerName.equals("moon_phases") ? 2 : 0;
-                    BigInteger number = celestial == 0 ? new BigInteger(matcher.group(4)) : BigInteger.ZERO;
-                    Candidate candidate = new Candidate(new ResourceLocation(namespace, path), dimension, number,
-                            celestial, priority, matcher.group(1).equals("optifine"));
-                    Key key = new Key(namespace, dimension, layerName);
-                    Candidate previous = candidates.get(key);
-                    if (previous == null || candidate.priority > previous.priority
-                            || candidate.priority == previous.priority && candidate.modern && !previous.modern) {
-                        candidates.put(key, candidate);
-                    }
-                }
-            } catch (IOException exception) {
-                CeleritasVintage.logger().warn("Unable to scan custom skies in {}", root, exception);
+            String layerName = matcher.group(3);
+            int celestial = layerName.equals("sun") ? 1 : layerName.equals("moon_phases") ? 2 : 0;
+            BigInteger number = celestial == 0 ? new BigInteger(matcher.group(4)) : BigInteger.ZERO;
+            Candidate candidate = new Candidate(id, dimension, number, celestial, CitResources.priority(id),
+                    matcher.group(1).equals("optifine"));
+            Key key = new Key(id.getNamespace(), dimension, layerName);
+            Candidate previous = candidates.get(key);
+            if (previous == null || candidate.priority > previous.priority
+                    || candidate.priority == previous.priority && candidate.modern && !previous.modern) {
+                candidates.put(key, candidate);
             }
         }
         List<Candidate> ordered = new ArrayList<>(candidates.values());

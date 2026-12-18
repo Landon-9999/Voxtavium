@@ -14,6 +14,6 @@ import java.util.List;
 public abstract class CustomSkyResourceReloadMixin {
     @Inject(method = "reloadResources", at = @At("RETURN"))
     private void celeritas$reloadCustomSkies(List<IResourcePack> packs, CallbackInfo ci) {
-        CustomSkyResources.reload(packs, (SimpleReloadableResourceManager) (Object) this);
+        CustomSkyResources.reload((SimpleReloadableResourceManager) (Object) this);
     }
 }
