@@ -9,6 +9,8 @@ import org.taumc.glsl.Transformer;
 import java.util.Map;
 
 public final class DHTerrainTransformer {
+    public static final String WATER_MATERIAL_UNIFORM = "iris_dhBackfaceWaterMaterial";
+
     private DHTerrainTransformer() {
     }
 
@@ -69,6 +71,42 @@ public final class DHTerrainTransformer {
 
         translationUnit.replaceExpression("gl_ModelViewProjectionMatrix", "(iris_ProjectionMatrix * iris_ModelViewMatrix)");
         ShaderTransformer.applyIntelHd4000Workaround(translationUnit);
+    }
+
+    static void patchWaterCulling(Map<ShaderType, Transformer> stages) {
+        Transformer vertex = stages.get(ShaderType.VERTEX);
+        Transformer fragment = stages.get(ShaderType.FRAGMENT);
+        if (vertex == null || fragment == null) return;
+
+        vertex.injectVariable("flat out int iris_dhVertexMaterial;");
+        vertex.prependMain("iris_dhVertexMaterial = int(irisExtra.x);");
+        String material = "iris_dhVertexMaterial";
+        Transformer control = stages.get(ShaderType.TESS_CTRL);
+        if (control != null) {
+            control.injectVariable("flat in int " + material + "[];");
+            control.injectVariable("flat out int iris_dhControlMaterial[];");
+            control.prependMain("iris_dhControlMaterial[gl_InvocationID] = " + material + "[0];");
+            material = "iris_dhControlMaterial";
+        }
+        Transformer evaluation = stages.get(ShaderType.TESS_EVALUATE);
+        if (evaluation != null) {
+            evaluation.injectVariable("flat in int " + material + "[];");
+            evaluation.injectVariable("flat out int iris_dhEvalMaterial;");
+            evaluation.prependMain("iris_dhEvalMaterial = " + material + "[0];");
+            material = "iris_dhEvalMaterial";
+        }
+        Transformer geometry = stages.get(ShaderType.GEOM);
+        if (geometry != null) {
+            geometry.injectVariable("flat in int " + material + "[];");
+            geometry.injectVariable("flat out int iris_dhGeometryMaterial;");
+            geometry.rename("EmitVertex", "iris_emitDhVertex");
+            geometry.injectFunction("void iris_emitDhVertex() { iris_dhGeometryMaterial = " + material + "[0]; EmitVertex(); }");
+            material = "iris_dhGeometryMaterial";
+        }
+        fragment.injectVariable("flat in int " + material + ";");
+        fragment.injectVariable("uniform int " + WATER_MATERIAL_UNIFORM + ";");
+        fragment.prependMain("if (" + WATER_MATERIAL_UNIFORM + " != 0 && !gl_FrontFacing && "
+                + material + " != " + WATER_MATERIAL_UNIFORM + ") discard;");
     }
 
     static void patchTextures(Map<ShaderType, Transformer> stages, boolean terrain) {

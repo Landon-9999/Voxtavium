@@ -381,6 +381,9 @@ public class ShaderTransformer {
             prepatched.put(type, profileString + "\n" + extensions);
         }
         CompTransformer.transformGrouped(types, true);
+        if (patchType == Patch.DH_TERRAIN && ((DHParameters) parameters).translucent) {
+            DHTerrainTransformer.patchWaterCulling(types);
+        }
         if (patchType == Patch.DH_TERRAIN || patchType == Patch.DH_GENERIC) {
             DHTerrainTransformer.patchTextures(types, patchType == Patch.DH_TERRAIN);
         }

@@ -2,7 +2,6 @@ package net.irisshaders.iris.compat.dh;
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-import static com.mitchej123.glsm.GLStateManagerService.GL_STATE_MANAGER;
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 import com.seibel.distanthorizons.api.DhApi;
@@ -306,7 +305,6 @@ public class LodRendererEvents {
 		DhApiBeforeBufferRenderEvent beforeCleanupEvent = new DhApiBeforeBufferRenderEvent() {
 			@Override
 			public void beforeRender(DhApiEventParam<EventParam> input) {
-				waterCulling.beforeBuffer();
 				DHCompatInternal instance = getInstance();
 				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
 					DhApiVec3f modelPos = input.value.modelPos;
@@ -322,6 +320,7 @@ public class LodRendererEvents {
 						if (atTranslucent) {
 							instance.getTranslucentShader().bind();
 							instance.getTranslucentShader().setModelPos(correctedModelPos);
+							waterCulling.beforeBuffer();
 						} else {
 							instance.getSolidShader().bind();
 							instance.getSolidShader().setModelPos(correctedModelPos);
@@ -378,8 +377,7 @@ public class LodRendererEvents {
 			public void beforeRender(DhApiEventParam<DhApiRenderParam> event) {
 				DHCompatInternal instance = getInstance();
 
-				waterCulling.begin(event.value.renderPass, GlStateManager.blendState.blend.currentState,
-					ShadowRenderingState.areShadowsCurrentlyBeingRendered(), event.value.partialTicks);
+				waterCulling.restore();
 
 				// config overrides
 				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
@@ -449,10 +447,10 @@ public class LodRendererEvents {
 
 					if (instance.shouldOverride && instance.getTranslucentFB() != null) {
 						instance.getTranslucentShader().bind();
+						waterCulling.begin(partialTicks);
 						alphaTestEnabledBeforeTranslucent = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
 						GlStateManager.disableAlpha();
 						Matrix4fc projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
-                        GL_STATE_MANAGER.disableCullFace();
 
 						instance.getTranslucentShader().fillUniformData(
 							getDhProjection(projection, event.value),
