@@ -1,6 +1,7 @@
 package org.taumc.celeritas.impl.render.sky.custom;
 
 import java.util.List;
+import net.irisshaders.iris.gl.blending.BlendModeStorage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -117,6 +118,7 @@ public final class CustomSkyRenderer {
         boolean enableTexture = standalone && !textureState.texture2DState.currentState;
         boolean fog = standalone && GlStateManager.fogState.fog.currentState;
         boolean alpha = standalone && GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+        boolean manageBlend = !BlendModeStorage.isBlendLocked();
         var blend = GlStateManager.blendState;
         boolean blending = blend.blend.currentState;
         int src = blend.srcFactor, dst = blend.dstFactor;
@@ -133,7 +135,7 @@ public final class CustomSkyRenderer {
                 float brightness = brightness(settings, transitions[i]);
                 if (brightness <= 0.0F) continue;
                 minecraft.getTextureManager().bindTexture(layer.texture());
-                applyBlend(settings.blend, brightness);
+                applyBlend(settings.blend, brightness, manageBlend);
                 GlStateManager.pushMatrix();
                 try {
                     if (settings.rotate) {
@@ -148,8 +150,10 @@ public final class CustomSkyRenderer {
         } finally {
             GlStateManager.bindTexture(texture);
             if (enableTexture) GlStateManager.disableTexture2D();
-            GlStateManager.tryBlendFuncSeparate(src, dst, srcAlpha, dstAlpha);
-            if (blending) GlStateManager.enableBlend(); else GlStateManager.disableBlend();
+            if (manageBlend) {
+                GlStateManager.tryBlendFuncSeparate(src, dst, srcAlpha, dstAlpha);
+                if (blending) GlStateManager.enableBlend(); else GlStateManager.disableBlend();
+            }
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager.depthMask(depthMask);
             if (cull) GlStateManager.enableCull();
@@ -170,23 +174,25 @@ public final class CustomSkyRenderer {
             tessellator.getBuffer().reset();
             return;
         }
-        applyBlend(layer.settings().blend, brightness);
+        boolean manageBlend = !BlendModeStorage.isBlendLocked();
+        applyBlend(layer.settings().blend, brightness, manageBlend);
         try {
             tessellator.draw();
         } finally {
-            GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO);
-            GlStateManager.enableBlend();
+            if (manageBlend) {
+                GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO);
+                GlStateManager.enableBlend();
+            }
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F - rain);
         }
     }
 
-    private static void applyBlend(CustomSkyLayer.Blend blend, float brightness) {
+    private static void applyBlend(CustomSkyLayer.Blend blend, float brightness, boolean manageBlend) {
         if (blend == CustomSkyLayer.Blend.REPLACE) {
-            GlStateManager.disableBlend();
+            if (manageBlend) GlStateManager.disableBlend();
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             return;
         }
-        GlStateManager.enableBlend();
         int source;
         int destination;
         switch (blend) {
@@ -224,7 +230,10 @@ public final class CustomSkyRenderer {
             }
             default -> throw new IllegalArgumentException("Unsupported sky blend: " + blend);
         }
-        GlStateManager.blendFunc(source, destination);
+        if (manageBlend) {
+            GlStateManager.enableBlend();
+            GlStateManager.blendFunc(source, destination);
+        }
         if (blend == CustomSkyLayer.Blend.ADD || blend == CustomSkyLayer.Blend.ALPHA) {
             GlStateManager.color(1.0F, 1.0F, 1.0F, brightness);
         } else {
