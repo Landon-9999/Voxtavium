@@ -4,6 +4,7 @@ package org.taumc.celeritas.mixin.shaders;
 
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.IrisVintage;
+import net.irisshaders.iris.compat.dh.DistantHorizonsEventBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import org.spongepowered.asm.mixin.Mixin;
@@ -42,6 +43,8 @@ public class MixinMinecraft_Shaders {
         IrisCommon.getPipelineManager().destroyPipeline();
         if (worldClient != null) {
             IrisCommon.getPipelineManager().preparePipeline(IrisVintage.getDimensionId(worldClient));
+        } else {
+            DistantHorizonsEventBridge.configureForWorldRender(false);
         }
     }
 }

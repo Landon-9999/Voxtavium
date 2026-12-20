@@ -5,8 +5,10 @@ package net.irisshaders.iris.compat.dh;
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
 import com.seibel.distanthorizons.api.DhApi;
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiFogColorMode;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiFogDrawMode;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
+import com.seibel.distanthorizons.api.interfaces.config.IDhApiConfigValue;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFramebuffer;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiGenericObjectShaderProgram;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShadowCullingFrustum;
@@ -49,7 +51,10 @@ public class LodRendererEvents {
 
 	private static boolean atTranslucent = false;
 	private static volatile boolean reloadAfterDhInit = false;
-	private static volatile boolean useShaderWaterColor;
+	private static volatile boolean shaderOverrideActive;
+	private static EDhApiFogDrawMode previousFogOverride;
+	private static IDhApiConfigValue<EDhApiFogColorMode> fogColor;
+	private static boolean overridingFogColor;
 	private static int textureWidth;
 	private static int textureHeight;
 	private static float cameraOffsetX;
@@ -154,16 +159,46 @@ public class LodRendererEvents {
 		}
 
 		boolean shouldOverride = shaderPackActive && getInstance().shouldOverride;
+		var world = Minecraft.getMinecraft().world;
+		configureFogColor(!shouldOverride && world != null && !world.provider.hasSkyLight());
+		if (world == null) return;
+
 		DhApi.Delayed.renderProxy.setDeferTransparentRendering(shouldOverride);
-		if (useShaderWaterColor != shouldOverride) {
-			useShaderWaterColor = shouldOverride;
+		if (shaderOverrideActive != shouldOverride) {
+			shaderOverrideActive = shouldOverride;
+			var fog = DhApi.Delayed.configs.graphics().fog().drawMode();
+			if (shouldOverride) {
+				previousFogOverride = fog.getApiValue();
+				if (previousFogOverride != EDhApiFogDrawMode.FOG_DISABLED) {
+					fog.setValue(EDhApiFogDrawMode.FOG_DISABLED);
+				}
+			} else if (previousFogOverride != EDhApiFogDrawMode.FOG_DISABLED
+					&& fog.getApiValue() == EDhApiFogDrawMode.FOG_DISABLED) {
+				if (previousFogOverride == null) fog.clearValue();
+				else fog.setValue(previousFogOverride);
+			}
 			DhApi.Delayed.renderProxy.clearRenderDataCache();
 		}
-		DhApi.Delayed.configs.graphics().fog().drawMode().setValue(shouldOverride ? EDhApiFogDrawMode.FOG_DISABLED : EDhApiFogDrawMode.FOG_ENABLED);
+	}
+
+	private static void configureFogColor(boolean useWorldColor) {
+		if (useWorldColor == overridingFogColor) return;
+
+		if (useWorldColor) {
+			if (fogColor == null) fogColor = DhApi.Delayed.configs.graphics().fog().color();
+			if (fogColor.getApiValue() == null && fogColor.getValue() == EDhApiFogColorMode.USE_SKY_COLOR) {
+				overridingFogColor = fogColor.setValue(EDhApiFogColorMode.USE_WORLD_FOG_COLOR);
+			}
+		} else {
+			if (fogColor.getApiValue() == EDhApiFogColorMode.USE_WORLD_FOG_COLOR) {
+				fogColor.clearValue();
+			}
+			overridingFogColor = false;
+		}
 	}
 
 	public static boolean useShaderWaterColor() {
-		return useShaderWaterColor;
+		return shaderOverrideActive;
 	}
 
 	public static void reloadIfPending() {
@@ -382,14 +417,12 @@ public class LodRendererEvents {
 				// config overrides
 				if (instance.shouldOverride && (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() || instance.shouldOverrideShadow)) {
 					DhApi.Delayed.configs.graphics().ambientOcclusion().enabled().setValue(false);
-					DhApi.Delayed.configs.graphics().fog().drawMode().setValue(EDhApiFogDrawMode.FOG_DISABLED);
 
 					if (event.value.renderPass == EDhApiRenderPass.OPAQUE_AND_TRANSPARENT) {
 						IRIS_LOGGER.error("Unexpected; somehow the Opaque + Translucent pass ran with shaders on.");
 					}
 				} else {
 					DhApi.Delayed.configs.graphics().ambientOcclusion().enabled().clearValue();
-					DhApi.Delayed.configs.graphics().fog().drawMode().clearValue();
 				}
 
 
