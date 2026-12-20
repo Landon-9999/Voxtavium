@@ -220,7 +220,7 @@ public class SodiumGameOptions {
         this.quality.fovEffects = Math.clamp(this.quality.fovEffects, 0, 100);
         this.quality.dynamicLightLimit = DynamicLightFrame.clampLightLimit(this.quality.dynamicLightLimit);
         this.quality.cloudHeightOffset = Math.clamp(this.quality.cloudHeightOffset, -128, 256);
-        this.quality.terrainFogDistance = Math.clamp(this.quality.terrainFogDistance, 0, 32);
+        this.quality.terrainFogDistanceReduction = Math.clamp(this.quality.terrainFogDistanceReduction, 0, 99);
         if (this.performance.leafFaceCullingMode == null) {
             this.performance.leafFaceCullingMode = LeafFaceCullingMode.OFF;
         }
@@ -363,7 +363,7 @@ public class SodiumGameOptions {
         public boolean useSmoothSky;
         public int cloudHeightOffset = 0;
         public boolean terrainFog = true;
-        public int terrainFogDistance = 0;
+        public int terrainFogDistanceReduction = 0;
         public boolean useFastCloudCache;
         public boolean preserveModdedFluidMaterials = true;
         public boolean useProviderShaderDimensions = true;
@@ -383,8 +383,8 @@ public class SodiumGameOptions {
             return providerHeight + this.cloudHeightOffset;
         }
 
-        public float getTerrainFogDistance(float defaultDistance) {
-            return this.terrainFogDistance == 0 ? defaultDistance : this.terrainFogDistance * 16.0F;
+        public float getTerrainFogScale() {
+            return (100 - this.terrainFogDistanceReduction) * 0.01F;
         }
     }
 

@@ -8,6 +8,7 @@ import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.util.glu.Project;
 import org.taumc.celeritas.CeleritasVintage;
 import org.spongepowered.asm.mixin.Mixin;
@@ -66,7 +67,8 @@ public class MixinEntityRenderer_Fog {
             shift = At.Shift.AFTER, remap = false))
     private void celeritas$configureTerrainFog(int startCoords, float partialTicks, CallbackInfo ci) {
         var settings = CeleritasVintage.options().quality;
-        if (settings.terrainFog && settings.terrainFogDistance == 0) {
+        if ((settings.terrainFog && settings.terrainFogDistanceReduction == 0)
+                || IrisCommon.getPipelineManager().getPipelineNullable() instanceof VintageIrisRenderingPipeline) {
             return;
         }
 
@@ -77,11 +79,10 @@ public class MixinEntityRenderer_Fog {
             return;
         }
 
-        if (settings.terrainFog && settings.terrainFogDistance != 0) {
-            float distance = settings.getTerrainFogDistance(GlStateManager.fogState.end);
-            GlStateManager.setFog(GlStateManager.FogMode.LINEAR);
-            GlStateManager.setFogStart(startCoords == -1 ? 0.0F : distance * 0.75F);
-            GlStateManager.setFogEnd(distance);
+        if (settings.terrainFog && GlStateManager.fogState.mode == GL11.GL_LINEAR) {
+            float scale = settings.getTerrainFogScale();
+            GlStateManager.setFogStart(GlStateManager.fogState.start * scale);
+            GlStateManager.setFogEnd(GlStateManager.fogState.end * scale);
         }
 
         this.celeritas$ordinaryTerrainFog = true;

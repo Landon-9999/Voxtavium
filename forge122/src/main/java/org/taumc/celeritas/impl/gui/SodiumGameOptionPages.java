@@ -313,11 +313,11 @@ public class SodiumGameOptionPages {
                         .setId(StandardOptions.Option.TERRAIN_FOG_DISTANCE)
                         .setName(ComponentUtil.translatable("celeritas.options.terrain_fog_distance.name"))
                         .setTooltip(ComponentUtil.translatable("celeritas.options.terrain_fog_distance.tooltip"))
-                        .setControl(option -> new SliderControl(option, 0, 32, 1,
+                        .setControl(option -> new SliderControl(option, 0, 99, 1,
                                 value -> value == 0 ? ComponentUtil.translatable("generator.default")
-                                        : ComponentUtil.translatable("options.chunks", value)))
-                        .setBinding((opts, value) -> opts.quality.terrainFogDistance = value,
-                                opts -> opts.quality.terrainFogDistance)
+                                        : ComponentUtil.translatable("celeritas.options.terrain_fog_distance.closer", value)))
+                        .setBinding((opts, value) -> opts.quality.terrainFogDistanceReduction = value,
+                                opts -> opts.quality.terrainFogDistanceReduction)
                         .build())
                 .add(OptionImpl.createBuilder(int.class, sodiumOpts)
                         .setId(StandardOptions.Option.CHUNK_FADE_IN_DURATION)
