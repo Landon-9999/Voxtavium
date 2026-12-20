@@ -37,6 +37,7 @@ import org.taumc.celeritas.impl.render.cloud.CloudTwilight;
 import org.taumc.celeritas.impl.render.sky.SmoothSkyRenderer;
 import org.taumc.celeritas.impl.render.sky.ShaderCloudRendering;
 import org.taumc.celeritas.impl.render.sky.custom.CustomSkyRenderer;
+import net.minecraftforge.client.IRenderHandler;
 import net.minecraftforge.fml.common.Loader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -84,6 +85,13 @@ public class MixinRenderGlobal_Shaders {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
         this.celeritas$skyShaderBridgeActive = pipeline instanceof VintageIrisRenderingPipeline
                 && ((VintageIrisRenderingPipeline) pipeline).beginVintageSkyRendering();
+    }
+
+    @ModifyExpressionValue(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/WorldProvider;getSkyRenderer()Lnet/minecraftforge/client/IRenderHandler;",
+            remap = false))
+    private IRenderHandler celeritas$preferPackSky(IRenderHandler renderer) {
+        return CustomSkyRenderer.hasLayers() ? null : renderer;
     }
 
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",

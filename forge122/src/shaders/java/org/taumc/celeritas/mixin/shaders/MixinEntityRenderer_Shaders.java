@@ -450,6 +450,23 @@ public abstract class MixinEntityRenderer_Shaders {
         }
     }
 
+    @WrapOperation(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;renderSky(FI)V"))
+    private void celeritas$centerSky(RenderGlobal renderer, float partialTicks, int pass, Operation<Void> original) {
+        FloatBuffer sky = this.iris$modelViewBuffer;
+        sky.put(0, ActiveRenderInfoAccessor.getModelViewMatrix(), 0, 16);
+        sky.put(12, 0.0F).put(13, 0.0F).put(14, 0.0F);
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.loadIdentity();
+            GlStateManager.multMatrix(sky);
+            original.call(renderer, partialTicks, pass);
+        } finally {
+            GlStateManager.matrixMode(5888);
+            GlStateManager.popMatrix();
+        }
+    }
+
     @WrapWithCondition(method = "renderWorldPass(IFJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/RenderGlobal;setupTerrain(Lnet/minecraft/entity/Entity;DLnet/minecraft/client/renderer/culling/ICamera;IZ)V"))
     private boolean iris$setupTerrainAtVanillaTime(RenderGlobal renderer, Entity camera, double ticks, ICamera frustum,

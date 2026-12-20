@@ -20,6 +20,8 @@ public final class CustomSkyRenderer {
     private static WorldClient world;
     private static List<CustomSkyResources.Layer> layers = List.of();
     private static CustomSkyTransition[] transitions = new CustomSkyTransition[0];
+    private static float[] layerBrightness = new float[0];
+    private static boolean visibleLayers;
     private static CustomSkyResources.Layer sun;
     private static CustomSkyResources.Layer moon;
     private static CustomSkyTransition sunTransition = new CustomSkyTransition();
@@ -43,12 +45,15 @@ public final class CustomSkyRenderer {
         world = null;
         layers = List.of();
         transitions = new CustomSkyTransition[0];
+        layerBrightness = new float[0];
+        visibleLayers = false;
         sun = moon = null;
         biome = null;
         ROTATION_CLOCK.reset();
     }
 
     public static void beginFrame(WorldClient currentWorld, float tickDelta) {
+        visibleLayers = false;
         int dimension = currentWorld.provider.getDimension();
         List<CustomSkyResources.Layer> currentLayers = CustomSkyResources.layers(dimension);
         CustomSkyResources.Layer currentSun = CustomSkyResources.celestial(dimension, false);
@@ -59,6 +64,7 @@ public final class CustomSkyRenderer {
             sun = currentSun;
             moon = currentMoon;
             transitions = new CustomSkyTransition[layers.size()];
+            layerBrightness = new float[layers.size()];
             for (int i = 0; i < transitions.length; i++) transitions[i] = new CustomSkyTransition();
             sunTransition = new CustomSkyTransition();
             moonTransition = new CustomSkyTransition();
@@ -90,11 +96,15 @@ public final class CustomSkyRenderer {
                     Minecraft.getMinecraft().isGamePaused(), currentWorld.getGameRules().getBoolean("doDaylightCycle"));
             celestialAngle = currentWorld.provider.calculateCelestialAngle(
                     ROTATION_CLOCK.worldTime(), ROTATION_CLOCK.partialTicks());
+            for (int i = 0; i < layers.size(); i++) {
+                layerBrightness[i] = brightness(layers.get(i).settings(), transitions[i]);
+                visibleLayers |= layerBrightness[i] > 0.0F;
+            }
         }
     }
 
     public static boolean hasLayers() {
-        return !layers.isEmpty() && biome != null;
+        return visibleLayers;
     }
 
     public static ResourceLocation celestialTexture(ResourceLocation fallback, boolean isMoon) {
@@ -130,10 +140,10 @@ public final class CustomSkyRenderer {
         GlStateManager.disableCull();
         try {
             for (int i = 0; i < layers.size(); i++) {
+                float brightness = layerBrightness[i];
+                if (brightness <= 0.0F) continue;
                 CustomSkyResources.Layer layer = layers.get(i);
                 CustomSkyLayer settings = layer.settings();
-                float brightness = brightness(settings, transitions[i]);
-                if (brightness <= 0.0F) continue;
                 minecraft.getTextureManager().bindTexture(layer.texture());
                 applyBlend(settings.blend, brightness, manageBlend);
                 GlStateManager.pushMatrix();
