@@ -139,6 +139,8 @@ public class IrisChunkShaderInterface implements ChunkShaderInterface {
 
         if (blendModeOverride != null) {
             blendModeOverride.apply();
+        } else if (!this.isShadowPass && !pass.isReverseOrder()) {
+            GL_STATE_MANAGER.disableBlend();
         }
 
         if (hasOverrides) {
