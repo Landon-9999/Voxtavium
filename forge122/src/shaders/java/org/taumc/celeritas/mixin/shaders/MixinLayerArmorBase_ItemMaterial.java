@@ -10,6 +10,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 import org.taumc.celeritas.impl.shaders.RenderedItemMaterial;
 
 @Mixin(LayerArmorBase.class)
@@ -22,6 +23,7 @@ public abstract class MixinLayerArmorBase_ItemMaterial {
         try {
             RenderedItemMaterial.applyEntityStack(stack);
             draw.call(model, entity, limbSwing, swingAmount, age, yaw, pitch, scale);
+            EmissiveTextures.renderModel(model, entity, limbSwing, swingAmount, age, yaw, pitch, scale);
         } finally {
             RenderedItemMaterial.set(previous);
         }

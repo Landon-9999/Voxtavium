@@ -5,14 +5,18 @@ import net.irisshaders.iris.texture.pbr.PBRType;
 import net.irisshaders.iris.texture.pbr.loader.PBRTextureLoader;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.SimpleTexture;
+import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.util.ResourceLocation;
 import org.embeddedt.embeddium.compat.mc.MCAbstractTexture;
 import org.embeddedt.embeddium.compat.mc.MCResourceManager;
 import org.embeddedt.embeddium.impl.resource.VintageResourceManager;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
+import org.taumc.celeritas.impl.shaders.EmissiveTextureMask;
 
 import java.io.FileNotFoundException;
+import java.io.IOException;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
@@ -33,10 +37,23 @@ public final class VintageSimplePBRLoader implements PBRTextureLoader<VintageSim
 
     private static MaterialTexture load(ResourceLocation base, IResourceManager resources, PBRType type) {
         ResourceLocation location = new ResourceLocation(base.getNamespace(), type.appendSuffix(base.getPath()));
-        if (VintageDirectionalPBR.isDirectional(location, resources)) return null;
+        boolean directional = VintageDirectionalPBR.isDirectional(location, resources);
+        boolean allowEmission = type.canUseEmission(EmissiveTextures.suffix(), directional)
+                && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures();
+        if (directional && !allowEmission) return null;
         MaterialTexture texture = new MaterialTexture(location);
         try {
-            texture.loadTexture(resources);
+            if (!directional) {
+                try {
+                    texture.loadTexture(resources);
+                    return texture;
+                } catch (FileNotFoundException missing) {
+                    if (!allowEmission) throw missing;
+                }
+            }
+            ResourceLocation overlay = EmissiveTextures.standaloneLocation(base);
+            if (overlay == null) return null;
+            texture.loadEmission(resources, overlay);
             return texture;
         } catch (FileNotFoundException e) {
             texture.close();
@@ -51,6 +68,19 @@ public final class VintageSimplePBRLoader implements PBRTextureLoader<VintageSim
     private static final class MaterialTexture extends SimpleTexture implements MCAbstractTexture {
         private MaterialTexture(ResourceLocation location) {
             super(location);
+        }
+
+        private void loadEmission(IResourceManager resources, ResourceLocation location) throws IOException {
+            try (var resource = resources.getResource(location)) {
+                var image = TextureUtil.readBufferedImage(resource.getInputStream());
+                if (image == null) throw new IOException("Invalid emissive texture: " + location);
+                int width = image.getWidth();
+                int height = image.getHeight();
+                int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
+                EmissiveTextureMask.convertToLabPbr(pixels);
+                TextureUtil.allocateTexture(getGlTextureId(), width, height);
+                TextureUtil.uploadTexture(getGlTextureId(), pixels, width, height);
+            }
         }
 
         @Override

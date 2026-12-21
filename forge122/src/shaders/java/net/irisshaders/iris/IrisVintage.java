@@ -164,7 +164,7 @@ public class IrisVintage implements CeleritasShaderVersionService {
 
     @Override
     public boolean isDirectionalPbrTexture(String namespace, String path) {
-        return org.taumc.celeritas.impl.shader.pbr.VintageDirectionalPBR.isDirectional(
+        return org.taumc.celeritas.impl.shader.pbr.VintageDirectionalPBR.useDirectResource(
                 new ResourceLocation(namespace, path), Minecraft.getMinecraft().getResourceManager());
     }
 

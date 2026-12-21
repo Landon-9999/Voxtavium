@@ -171,7 +171,14 @@ public final class CitResources implements IResourcePack {
             registerSpriteAlias(texture);
         } else {
             ResourceLocation direct = CitArmorContext.texture(texture);
-            if (direct.getPath().startsWith("textures/")) registerTextureAlias(direct);
+            String path = direct.getPath();
+            if (!path.startsWith("textures/")) return;
+            if (type == CitRule.Type.ARMOR || type == CitRule.Type.ELYTRA) {
+                registerSpriteAlias(new ResourceLocation(direct.getNamespace(),
+                        path.substring("textures/".length(), path.length() - ".png".length())));
+            } else {
+                registerTextureAlias(direct);
+            }
         }
     }
 

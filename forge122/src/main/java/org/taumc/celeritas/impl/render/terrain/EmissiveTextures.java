@@ -1,6 +1,8 @@
 package org.taumc.celeritas.impl.render.terrain;
 
+import net.irisshaders.iris.texture.TextureTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -9,10 +11,12 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BakedQuadRetextured;
 import net.minecraft.client.renderer.block.model.IBakedModel;
+import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.IResourceManager;
+import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
@@ -22,6 +26,8 @@ import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.impl.compat.citnbt.CitResources;
 import org.taumc.celeritas.impl.extensions.SpriteExtension;
 import org.taumc.celeritas.impl.render.terrain.sprite.SpriteUtil;
+import org.taumc.celeritas.impl.shader.pbr.VintageSimpleTexture;
+import org.taumc.celeritas.mixin.shaders.accessor.MixinRenderManagerAccessor;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -30,11 +36,14 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 
 public final class EmissiveTextures {
     private static final Map<String, TextureAtlasSprite> SPRITES = new HashMap<>();
     private static final Map<BakedQuad, BakedQuad> QUADS = new IdentityHashMap<>();
+    private static final Map<ResourceLocation, Optional<SimpleTexture>> STANDALONE = new HashMap<>();
+    private static String suffix;
     private static TerrainUsage terrainUsage;
 
     private EmissiveTextures() {
@@ -69,7 +78,17 @@ public final class EmissiveTextures {
         }
     }
 
-    public static String readSuffix(IResourceManager resources) {
+    public static String suffix() {
+        return suffix;
+    }
+
+    public static ResourceLocation standaloneLocation(ResourceLocation base) {
+        String path = base.getPath();
+        if (suffix == null || !path.endsWith(".png")) return null;
+        return new ResourceLocation(base.getNamespace(), path.substring(0, path.length() - 4) + suffix + ".png");
+    }
+
+    private static String readSuffix(IResourceManager resources) {
         for (String path : new String[]{"optifine/emissive.properties", "mcpatcher/emissive.properties"}) {
             try (var resource = resources.getResource(new ResourceLocation("minecraft", path));
                     var stream = resource.getInputStream()) {
@@ -97,10 +116,11 @@ public final class EmissiveTextures {
         });
         SPRITES.clear();
         QUADS.clear();
+        for (var texture : STANDALONE.values()) texture.ifPresent(SimpleTexture::deleteGlTexture);
+        STANDALONE.clear();
         terrainUsage = null;
         var mode = CeleritasVintage.options().advanced.emissiveTextureMode;
-        if (!mode.usesVanillaTextures() && !mode.usesLabPbrTextures()) return;
-        String suffix = readSuffix(resources);
+        suffix = mode.usesVanillaTextures() || mode.usesLabPbrTextures() ? readSuffix(resources) : null;
         if (suffix == null) return;
         CitResources.registerEmissiveAliases(suffix);
         if (!mode.usesVanillaTextures()) return;
@@ -148,7 +168,50 @@ public final class EmissiveTextures {
         }
         collect(model.getQuads(null, null, 0L), overlays);
         if (overlays.isEmpty()) return;
+        drawFullbright(() -> {
+            Tessellator tessellator = Tessellator.getInstance();
+            BufferBuilder buffer = tessellator.getBuffer();
+            buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.ITEM);
+            renderer.renderQuads(buffer, overlays, -1, ItemStack.EMPTY);
+            tessellator.draw();
+        });
+    }
 
+    public static void renderModel(ModelBase model, Entity entity, float limbSwing, float swingAmount,
+            float age, float yaw, float pitch, float scale) {
+        if (suffix == null || !CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()
+                || CeleritasShadersApi.getInstance().isShaderPackInUse() || GlStateManager.activeTextureUnit != 0
+                || ((MixinRenderManagerAccessor) Minecraft.getMinecraft().getRenderManager()).celeritas$isRenderingOutlines()) return;
+
+        int base = GlStateManager.textureState[0].textureName;
+        if (!(TextureTracker.INSTANCE.getTexture(base) instanceof VintageSimpleTexture source)) return;
+        try {
+            var overlay = STANDALONE.computeIfAbsent(source.getLocation(), EmissiveTextures::loadStandalone);
+            if (overlay.isEmpty()) return;
+            GlStateManager.bindTexture(overlay.get().getGlTextureId());
+            drawFullbright(() -> model.render(entity, limbSwing, swingAmount, age, yaw, pitch, scale));
+        } finally {
+            GlStateManager.bindTexture(base);
+        }
+    }
+
+    private static Optional<SimpleTexture> loadStandalone(ResourceLocation base) {
+        ResourceLocation location = standaloneLocation(base);
+        if (location == null) return Optional.empty();
+        SimpleTexture texture = new SimpleTexture(location);
+        try {
+            texture.loadTexture(Minecraft.getMinecraft().getResourceManager());
+            return Optional.of(texture);
+        } catch (FileNotFoundException ignored) {
+        } catch (IOException | RuntimeException exception) {
+            org.apache.logging.log4j.LogManager.getLogger("Voxtavium")
+                    .warn("Failed to load emissive texture {}", location, exception);
+        }
+        texture.deleteGlTexture();
+        return Optional.empty();
+    }
+
+    private static void drawFullbright(Runnable draw) {
         boolean lighting = GlStateManager.lightingState.currentState;
         boolean blend = GlStateManager.blendState.blend.currentState;
         boolean depthMask = GlStateManager.depthState.maskEnabled;
@@ -167,11 +230,7 @@ public final class EmissiveTextures {
             GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
                     GL11.GL_ONE, GL11.GL_ZERO);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
-            Tessellator tessellator = Tessellator.getInstance();
-            BufferBuilder buffer = tessellator.getBuffer();
-            buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.ITEM);
-            renderer.renderQuads(buffer, overlays, -1, ItemStack.EMPTY);
-            tessellator.draw();
+            draw.run();
         } finally {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
             GlStateManager.depthMask(depthMask);
