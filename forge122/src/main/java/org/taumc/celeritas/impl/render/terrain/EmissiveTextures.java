@@ -36,13 +36,13 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Properties;
 
 public final class EmissiveTextures {
     private static final Map<String, TextureAtlasSprite> SPRITES = new HashMap<>();
     private static final Map<BakedQuad, BakedQuad> QUADS = new IdentityHashMap<>();
-    private static final Map<ResourceLocation, Optional<SimpleTexture>> STANDALONE = new HashMap<>();
+    private static final Map<ResourceLocation, SimpleTexture> STANDALONE = new HashMap<>();
+    private static int standaloneGeneration;
     private static String suffix;
     private static TerrainUsage terrainUsage;
 
@@ -116,8 +116,9 @@ public final class EmissiveTextures {
         });
         SPRITES.clear();
         QUADS.clear();
-        for (var texture : STANDALONE.values()) texture.ifPresent(SimpleTexture::deleteGlTexture);
+        for (var texture : STANDALONE.values()) texture.deleteGlTexture();
         STANDALONE.clear();
+        standaloneGeneration++;
         terrainUsage = null;
         var mode = CeleritasVintage.options().advanced.emissiveTextureMode;
         suffix = mode.usesVanillaTextures() || mode.usesLabPbrTextures() ? readSuffix(resources) : null;
@@ -177,38 +178,55 @@ public final class EmissiveTextures {
         });
     }
 
-    public static void renderModel(ModelBase model, Entity entity, float limbSwing, float swingAmount,
-            float age, float yaw, float pitch, float scale) {
+    public static int modelOverlay() {
         if (suffix == null || !CeleritasVintage.options().advanced.emissiveTextureMode.usesVanillaTextures()
                 || CeleritasShadersApi.getInstance().isShaderPackInUse() || GlStateManager.activeTextureUnit != 0
-                || ((MixinRenderManagerAccessor) Minecraft.getMinecraft().getRenderManager()).celeritas$isRenderingOutlines()) return;
+                || ((MixinRenderManagerAccessor) Minecraft.getMinecraft().getRenderManager()).celeritas$isRenderingOutlines()) return 0;
 
         int base = GlStateManager.textureState[0].textureName;
-        if (!(TextureTracker.INSTANCE.getTexture(base) instanceof VintageSimpleTexture source)) return;
+        if (!(TextureTracker.INSTANCE.getTexture(base) instanceof VintageSimpleTexture source)) return 0;
+        return source.getEmissiveTexture(standaloneGeneration, EmissiveTextures::resolveStandalone);
+    }
+
+    private static int resolveStandalone(ResourceLocation base) {
+        SimpleTexture overlay = STANDALONE.computeIfAbsent(base, EmissiveTextures::loadStandalone);
+        return overlay == null ? 0 : overlay.getGlTextureId();
+    }
+
+    public static void renderModel(ModelBase model, Entity entity, float limbSwing, float swingAmount,
+            float age, float yaw, float pitch, float scale) {
+        int overlay = modelOverlay();
+        if (overlay != 0) renderModelOverlay(overlay, model, entity, limbSwing, swingAmount, age, yaw, pitch, scale);
+    }
+
+    public static void renderModelOverlay(int overlay, ModelBase model, Entity entity, float limbSwing, float swingAmount,
+            float age, float yaw, float pitch, float scale) {
+        int base = GlStateManager.textureState[0].textureName;
         try {
-            var overlay = STANDALONE.computeIfAbsent(source.getLocation(), EmissiveTextures::loadStandalone);
-            if (overlay.isEmpty()) return;
-            GlStateManager.bindTexture(overlay.get().getGlTextureId());
+            GlStateManager.bindTexture(overlay);
             drawFullbright(() -> model.render(entity, limbSwing, swingAmount, age, yaw, pitch, scale));
         } finally {
             GlStateManager.bindTexture(base);
         }
     }
 
-    private static Optional<SimpleTexture> loadStandalone(ResourceLocation base) {
+    private static SimpleTexture loadStandalone(ResourceLocation base) {
         ResourceLocation location = standaloneLocation(base);
-        if (location == null) return Optional.empty();
+        if (location == null) return null;
         SimpleTexture texture = new SimpleTexture(location);
+        int previousTexture = GlStateManager.textureState[0].textureName;
         try {
             texture.loadTexture(Minecraft.getMinecraft().getResourceManager());
-            return Optional.of(texture);
+            return texture;
         } catch (FileNotFoundException ignored) {
         } catch (IOException | RuntimeException exception) {
             org.apache.logging.log4j.LogManager.getLogger("Voxtavium")
                     .warn("Failed to load emissive texture {}", location, exception);
+        } finally {
+            GlStateManager.bindTexture(previousTexture);
         }
         texture.deleteGlTexture();
-        return Optional.empty();
+        return null;
     }
 
     private static void drawFullbright(Runnable draw) {
@@ -225,7 +243,7 @@ public final class EmissiveTextures {
         try {
             GlStateManager.disableLighting();
             GlStateManager.depthMask(false);
-            GlStateManager.depthFunc(GL11.GL_LEQUAL);
+            if (depthFunc != GL11.GL_EQUAL) GlStateManager.depthFunc(GL11.GL_LEQUAL);
             GlStateManager.enableBlend();
             GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
                     GL11.GL_ONE, GL11.GL_ZERO);
