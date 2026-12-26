@@ -63,6 +63,7 @@ public final class RetainedItemGlintTest {
         int vao = handle(mesh, "vertexArray"), vbo = handle(mesh, "vertexBuffer");
         check(GL30.glIsVertexArray(vao) && GL15.glIsBuffer(vbo), "allocated geometry");
         retainedState(vao, vbo);
+        checkOverlayBindings(mesh, oldArray, oldBuffer);
         float[] first = null;
         boolean animated = false;
         for (int scenario = 0; scenario < 24; scenario++) {
@@ -142,6 +143,56 @@ public final class RetainedItemGlintTest {
             GL30.glBindVertexArray(previousArray);
             GL13.glClientActiveTexture(previousTexture);
         }
+    }
+
+    private static void checkOverlayBindings(RetainedItemGlint mesh, int vao, int vbo) throws Exception {
+        BatchGlState tracker = new BatchGlState();
+        var dirty = BatchGlState.class.getDeclaredField("vaoDirty");
+        dirty.setAccessible(true);
+        check(tracker.vertexArrayBinding() == vao, "initial caller VAO");
+        int list = GL11.glGenLists(1);
+        int other = GL30.glGenVertexArrays();
+        try {
+            GL11.glNewList(list, GL11.GL_COMPILE);
+            GL11.glColor4f(1, 1, 1, 1);
+            GL11.glEndList();
+            observe(tracker, BatchGlState.END_LIST, 0);
+            for (int pass = 0; pass < 3; pass++) {
+                GL11.glPushAttrib(GL11.GL_CURRENT_BIT);
+                observe(tracker, BatchGlState.PUSH_ATTRIB, GL11.GL_CURRENT_BIT);
+                GL11.glCallList(list);
+                observe(tracker, BatchGlState.CALL_LIST, list);
+                GL11.glPopAttrib();
+                observe(tracker, BatchGlState.POP_ATTRIB, 0);
+                check(!dirty.getBoolean(tracker), "overlay must not force a VAO query");
+                check(tracker.vertexArrayBinding() == vao, "overlay kept caller VAO");
+                mesh.draw();
+                state(vao, vbo);
+            }
+            GL11.glPushClientAttrib(GL11.GL_CLIENT_VERTEX_ARRAY_BIT);
+            GL30.glBindVertexArray(other);
+            observe(tracker, BatchGlState.VAO, other);
+            check(tracker.vertexArrayBinding() == other, "explicit VAO switch");
+            GL11.glPopClientAttrib();
+            observe(tracker, BatchGlState.BINDINGS, 0);
+            check(tracker.vertexArrayBinding() == vao, "client stack restored caller VAO");
+            GL30.glBindVertexArray(other);
+            observe(tracker, BatchGlState.VAO, other);
+            check(tracker.vertexArrayBinding() == other, "VAO before deletion");
+            GL30.glDeleteVertexArrays(other);
+            other = 0;
+            observe(tracker, BatchGlState.DELETE_VAOS, 0);
+            check(tracker.vertexArrayBinding() == 0, "deleting bound VAO restores zero");
+        } finally {
+            GL30.glBindVertexArray(vao);
+            if (other != 0) GL30.glDeleteVertexArrays(other);
+            GL11.glDeleteLists(list, 1);
+        }
+    }
+
+    private static void observe(BatchGlState tracker, int operation, int first) {
+        tracker.before(operation);
+        tracker.after(operation, first, 0, true);
     }
 
     private static void checkBindingTracking() throws Exception {

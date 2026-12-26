@@ -101,7 +101,8 @@ public final class BatchGlState {
         if (!success) {
             safeCompilation = false;
             if (listMutation && safeLists != null) Arrays.fill(safeLists, 0);
-            invalidate();
+            invalidateServerState();
+            vaoDirty = true;
             listDirty = true;
             return;
         }
@@ -136,6 +137,20 @@ public final class BatchGlState {
             }
             return;
         }
+        if (operation == VAO) {
+            if (first == 0 && !insideBegin && !compiling && !listDirty) {
+                vaoBinding = 0;
+                vaoDirty = false;
+            } else if (first != vaoBinding) {
+                vaoDirty = true;
+            }
+            return;
+        }
+        if (operation == DELETE_VAOS || operation == BINDINGS) {
+            vaoDirty = true;
+            if (operation == BINDINGS) uniformBufferDirty = slotDirty = true;
+            return;
+        }
         if (operation == BEGIN) {
             if (first >= GL11.GL_POINTS && first <= GL11.GL_POLYGON) insideBegin = true;
             return;
@@ -146,17 +161,17 @@ public final class BatchGlState {
         }
         if (insideBegin) {
             if (operation == MATERIAL) lightingDirty = true;
-            else if (operation == OPAQUE || operation == CALL_LIST && !isSafeList(first)) invalidate();
+            else if (operation == OPAQUE || operation == CALL_LIST && !isSafeList(first)) invalidateServerState();
             else if (operation == LIST || operation == END_LIST) safeCompilation = false;
             return;
         }
         if (operation == LIST || operation == END_LIST) {
             updateListCompilation(operation, first, second);
-            invalidate();
+            invalidateServerState();
             return;
         }
         if (listDirty || compiling) {
-            invalidate();
+            invalidateServerState();
             return;
         }
         switch (operation) {
@@ -180,14 +195,6 @@ public final class BatchGlState {
                     enablesDirty = true;
                 }
             }
-            case VAO -> {
-                if (first == 0) {
-                    vaoBinding = 0;
-                    vaoDirty = false;
-                } else if (first != vaoBinding) {
-                    vaoDirty = true;
-                }
-            }
             case BUFFER -> {
                 if (first == GL31C.GL_UNIFORM_BUFFER && second != bindings.uniformBuffer) uniformBufferDirty = true;
             }
@@ -208,8 +215,6 @@ public final class BatchGlState {
                 if (first != 0 && first == bindings.slotBuffer) slotDirty = true;
             }
             case DELETE_BUFFERS -> uniformBufferDirty = slotDirty = true;
-            case DELETE_VAOS -> vaoDirty = true;
-            case BINDINGS -> vaoDirty = uniformBufferDirty = slotDirty = true;
             case PUSH_ATTRIB -> {
                 if (attribMasks == null || stackDirty) return;
                 if ((first & ~0x200fffff) != 0 && first != GL11.GL_ALL_ATTRIB_BITS) {
@@ -220,7 +225,7 @@ public final class BatchGlState {
             }
             case POP_ATTRIB -> {
                 if (attribMasks == null || stackDirty) {
-                    invalidate();
+                    invalidateServerState();
                 } else if (attribDepth > 0) {
                     int mask = attribMasks[--attribDepth];
                     if ((mask & (GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_LIGHTING_BIT
@@ -264,9 +269,9 @@ public final class BatchGlState {
                 }
             }
             case CALL_LIST -> {
-                if (!isSafeList(first)) invalidate();
+                if (!isSafeList(first)) invalidateServerState();
             }
-            default -> invalidate();
+            default -> invalidateServerState();
         }
     }
 
@@ -318,9 +323,9 @@ public final class BatchGlState {
         return value ? bits | (1 << index) : bits & ~(1 << index);
     }
 
-    private void invalidate() {
+    private void invalidateServerState() {
         enablesDirty = lightingDirty = colorMaterialDirty = fogDirty = stackDirty = true;
-        vaoDirty = uniformBufferDirty = slotDirty = true;
+        uniformBufferDirty = slotDirty = true;
         matrixModeDirty = true;
     }
 
