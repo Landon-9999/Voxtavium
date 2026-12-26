@@ -12,6 +12,7 @@ import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 
 @Mixin(TileEntityRendererDispatcher.class)
 public class TileEntityRenderDispatcherMixin {
@@ -43,9 +44,11 @@ public class TileEntityRenderDispatcherMixin {
     private void celeritas$renderLitBlockEntity(TileEntitySpecialRenderer<?> renderer, TileEntity blockEntity,
             double x, double y, double z, float partialTicks, int destroyStage, float alpha, Operation<Void> original) {
         int token = DynamicLighting.beginLightQueries(blockEntity.getWorld());
+        boolean previous = EmissiveTextures.beginTileModel(destroyStage);
         try {
             original.call(renderer, blockEntity, x, y, z, partialTicks, destroyStage, alpha);
         } finally {
+            EmissiveTextures.setRenderingTileModel(previous);
             DynamicLighting.endLightQueries(token);
         }
     }
@@ -56,9 +59,11 @@ public class TileEntityRenderDispatcherMixin {
             double x, double y, double z, float partialTicks, int destroyStage, float alpha, BufferBuilder buffer,
             Operation<Void> original) {
         int token = DynamicLighting.beginLightQueries(blockEntity.getWorld());
+        boolean previous = EmissiveTextures.setRenderingTileModel(false);
         try {
             original.call(renderer, blockEntity, x, y, z, partialTicks, destroyStage, alpha, buffer);
         } finally {
+            EmissiveTextures.setRenderingTileModel(previous);
             DynamicLighting.endLightQueries(token);
         }
     }

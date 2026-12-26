@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 import org.taumc.celeritas.impl.shaders.EntityMaterialModelCache;
 
 import java.util.List;
@@ -30,8 +31,8 @@ public abstract class MixinModelRenderer_EntityMaterials implements EntityMateri
 
     @WrapWithCondition(method = {"render", "renderWithRotation"}, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/GlStateManager;callList(I)V"), require = 0)
-    private boolean celeritas$drawHandBoxes(int list, @Local(argsOnly = true) float scale) {
-        if (!VintageHandRenderer.isTessellating()) return true;
+    private boolean celeritas$drawModelPart(int list, @Local(argsOnly = true) float scale) {
+        if (!VintageHandRenderer.isTessellating()) return !EmissiveTextures.renderTileModelPart(list);
         var buffer = Tessellator.getInstance().getBuffer();
         for (int i = 0; i < this.cubeList.size(); i++) {
             this.cubeList.get(i).render(buffer, scale);

@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
 import org.taumc.celeritas.impl.compat.fastentityrender.FastEntityRenderShaderBatchOwner;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 import org.taumc.celeritas.impl.shaders.EntityMaterialProgramAttributes;
 import org.taumc.celeritas.impl.shaders.FastEntityMaterialBatch;
 
@@ -71,7 +72,9 @@ public abstract class FastEntityRenderShaderMixin implements FastEntityRenderSha
                 celeritas$shaderBatchActive = false;
             }
         } else {
+            int overlay = EmissiveTextures.tileModelOverlay();
             original.call(renderer);
+            if (overlay != 0) EmissiveTextures.drawModelOverlay(overlay, () -> original.call(renderer), true);
         }
     }
 
