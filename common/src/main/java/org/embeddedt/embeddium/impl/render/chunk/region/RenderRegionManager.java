@@ -75,8 +75,14 @@ public class RenderRegionManager {
     }
 
     public void uploadMeshes(CommandList commandList, Collection<ChunkJobResult.Success<? extends ChunkTaskOutput>> results, Runnable graphUpdateTrigger) {
-        for (var entry : this.createMeshUploadQueues(results)) {
-            new MeshUploader(commandList, entry.getKey(), graphUpdateTrigger).processResults(entry.getValue());
+        try {
+            for (var entry : this.createMeshUploadQueues(results)) {
+                new MeshUploader(commandList, entry.getKey(), graphUpdateTrigger).processResults(entry.getValue());
+            }
+        } finally {
+            if (this.stagingBuffer instanceof MappedStagingBuffer mapped) {
+                mapped.finishUploads(commandList);
+            }
         }
     }
 

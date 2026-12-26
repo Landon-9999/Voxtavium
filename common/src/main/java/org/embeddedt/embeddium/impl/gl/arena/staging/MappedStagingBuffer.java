@@ -36,6 +36,7 @@ public class MappedStagingBuffer implements StagingBuffer {
 
     private final int capacity;
     private int remaining;
+    private int unfencedBytes;
 
     public MappedStagingBuffer(CommandList commandList) {
         this(commandList, 1024 * 1024 * 16 /* 16 MB */);
@@ -62,6 +63,7 @@ public class MappedStagingBuffer implements StagingBuffer {
     @Override
     public void enqueueCopy(CommandList commandList, ByteBuffer data, GlBuffer dst, long writeOffset) {
         int length = data.remaining();
+        if (length == 0) return;
 
         if (length > this.remaining) {
             this.fallbackStagingBuffer.enqueueCopy(commandList, data, dst, writeOffset);
@@ -75,8 +77,8 @@ public class MappedStagingBuffer implements StagingBuffer {
         if (length > remaining) {
             int split = length - remaining;
 
-            this.addTransfer(data.slice(0, remaining), dst, this.pos, writeOffset);
-            this.addTransfer(data.slice(remaining, split), dst, 0, writeOffset + remaining);
+            this.addTransfer(data.slice(data.position(), remaining), dst, this.pos, writeOffset);
+            this.addTransfer(data.slice(data.position() + remaining, split), dst, 0, writeOffset + remaining);
 
             this.pos = split;
         } else {
@@ -84,11 +86,19 @@ public class MappedStagingBuffer implements StagingBuffer {
             this.pos += length;
         }
 
+        if (this.pos == this.capacity) this.pos = 0;
         this.remaining -= length;
     }
 
     private void addTransfer(ByteBuffer data, GlBuffer dst, long readOffset, long writeOffset) {
         this.mappedBuffer.map.write(data, (int) readOffset);
+        if (!this.pendingCopies.isEmpty()) {
+            CopyCommand last = this.pendingCopies.get(this.pendingCopies.size() - 1);
+            if (last.buffer == dst && last.writeOffset + last.bytes == writeOffset && last.readOffset + last.bytes == readOffset) {
+                last.bytes += data.remaining();
+                return;
+            }
+        }
         this.pendingCopies.add(new CopyCommand(dst, readOffset, writeOffset, data.remaining()));
     }
 
@@ -98,50 +108,25 @@ public class MappedStagingBuffer implements StagingBuffer {
             return;
         }
 
-        if (this.pos < this.start) {
-            commandList.flushMappedRange(this.mappedBuffer.map, this.start, this.capacity - this.start);
+        int end = this.pos > this.start ? this.pos : this.capacity;
+        commandList.flushMappedRange(this.mappedBuffer.map, this.start, end - this.start);
+        if (this.pos != 0 && this.pos <= this.start) {
             commandList.flushMappedRange(this.mappedBuffer.map, 0, this.pos);
-        } else {
-            commandList.flushMappedRange(this.mappedBuffer.map, this.start, this.pos - this.start);
         }
 
-        int bytes = 0;
-
-        for (CopyCommand command : consolidateCopies(this.pendingCopies)) {
-            bytes += command.bytes;
-
+        for (int i = 0; i < this.pendingCopies.size(); i++) {
+            CopyCommand command = this.pendingCopies.get(i);
             commandList.copyBufferSubData(this.mappedBuffer.buffer, command.buffer, command.readOffset, command.writeOffset, command.bytes);
+            this.unfencedBytes += command.bytes;
         }
-
-        this.fencedRegions.enqueue(new FencedMemoryRegion(commandList.createFence(), bytes));
-
+        this.pendingCopies.clear();
         this.start = this.pos;
     }
 
-    private static List<CopyCommand> consolidateCopies(List<CopyCommand> queue) {
-        List<CopyCommand> merged = new ArrayList<>();
-        CopyCommand last = null;
-
-        int numCommands = queue.size();
-        //noinspection ForLoopReplaceableByForEach
-        for (int i = 0; i < numCommands; i++) {
-            CopyCommand command = queue.get(i);
-
-            if (last != null) {
-                if (last.buffer == command.buffer &&
-                        last.writeOffset + last.bytes == command.writeOffset &&
-                        last.readOffset + last.bytes == command.readOffset) {
-                    last.bytes += command.bytes;
-                    continue;
-                }
-            }
-
-            merged.add(last = new CopyCommand(command));
-        }
-
-        queue.clear();
-
-        return merged;
+    public void finishUploads(CommandList commandList) {
+        if (this.unfencedBytes == 0) return;
+        this.fencedRegions.enqueue(new FencedMemoryRegion(commandList.createFence(), this.unfencedBytes));
+        this.unfencedBytes = 0;
     }
 
     @Override
@@ -177,20 +162,13 @@ public class MappedStagingBuffer implements StagingBuffer {
         private final long readOffset;
         private final long writeOffset;
 
-        private long bytes;
+        private int bytes;
 
-        private CopyCommand(GlBuffer buffer, long readOffset, long writeOffset, long bytes) {
+        private CopyCommand(GlBuffer buffer, long readOffset, long writeOffset, int bytes) {
             this.buffer = buffer;
             this.readOffset = readOffset;
             this.writeOffset = writeOffset;
             this.bytes = bytes;
-        }
-
-        public CopyCommand(CopyCommand command) {
-            this.buffer = command.buffer;
-            this.writeOffset = command.writeOffset;
-            this.readOffset = command.readOffset;
-            this.bytes = command.bytes;
         }
     }
 
