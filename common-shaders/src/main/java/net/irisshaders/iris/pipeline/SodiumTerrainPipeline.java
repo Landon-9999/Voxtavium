@@ -165,6 +165,10 @@ public class SodiumTerrainPipeline {
     private record PendingPass(String name, CompletableFuture<Map<ShaderType, String>> transformed) {}
 
 	public void patchShaders(RenderPassConfiguration<?> configuration) {
+		patchShaders(configuration, AlphaTests.ONE_TENTH_ALPHA);
+	}
+
+	public void patchShaders(RenderPassConfiguration<?> configuration, AlphaTest cutoutAlpha) {
 		ShaderAttributeInputs inputs = new ShaderAttributeInputs(true, true, false, true, true);
         var textureMap = parent.getTextureMap();
         Map<IrisTerrainPass, PendingPass> transforms = new EnumMap<>(IrisTerrainPass.class);
@@ -194,7 +198,7 @@ public class SodiumTerrainPipeline {
                 });
 
                 AlphaTest defaultPassAlpha = switch (pass) {
-                    case SHADOW_CUTOUT, GBUFFER_CUTOUT -> AlphaTests.ONE_TENTH_ALPHA;
+                    case SHADOW_CUTOUT, GBUFFER_CUTOUT -> cutoutAlpha;
                     case SHADOW_TRANSLUCENT -> AlphaTests.ONE_TENTH_ALPHA;
                     default -> AlphaTest.ALWAYS;
                 };

@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.function.Function;
 
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.gl.blending.AlphaTest;
+import net.irisshaders.iris.gl.blending.AlphaTestFunction;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
 import net.irisshaders.iris.gl.blending.BufferBlendOverride;
 import net.irisshaders.iris.pipeline.SodiumTerrainPipeline;
@@ -136,7 +138,8 @@ public class IrisChunkProgramOverrides {
             return;
         }
 
-        pipeline.patchShaders(configuration);
+        pipeline.patchShaders(configuration, new AlphaTest(AlphaTestFunction.GEQUAL,
+                configuration.defaultCutoutMippedMaterial().alphaCutoff.cutoff()));
 
         EnumMap<IrisTerrainPass, SubmittedProgram> submitted = new EnumMap<>(IrisTerrainPass.class);
         try {

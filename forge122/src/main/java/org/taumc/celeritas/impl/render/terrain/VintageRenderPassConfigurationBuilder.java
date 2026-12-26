@@ -70,13 +70,13 @@ public class VintageRenderPassConfigurationBuilder {
         Material solidMaterial, cutoutMaterial, cutoutMippedMaterial, translucentMaterial;
         solidMaterial = new Material(solidPass, AlphaCutoffParameter.ZERO, true);
         translucentMaterial = new Material(translucentPass, AlphaCutoffParameter.ZERO, true);
-        cutoutMippedMaterial = new Material(cutoutMippedPass, AlphaCutoffParameter.ONE_TENTH, true);
+        cutoutMippedMaterial = new Material(cutoutMippedPass, AlphaCutoffParameter.HALF, true);
 
         vanillaRenderStages.put(BlockRenderLayer.SOLID, solidPass);
         vanillaRenderStages.put(BlockRenderLayer.TRANSLUCENT, translucentPass);
 
         if (CeleritasVintage.options().performance.useRenderPassOptimizations) {
-            cutoutMaterial = new Material(cutoutMippedPass, AlphaCutoffParameter.ONE_TENTH, false);
+            cutoutMaterial = new Material(cutoutMippedPass, AlphaCutoffParameter.HALF, false);
             vanillaRenderStages.put(BlockRenderLayer.SOLID, cutoutMippedPass);
         } else {
             TerrainRenderPass cutoutPass;
@@ -87,7 +87,7 @@ public class VintageRenderPassConfigurationBuilder {
                     .useReverseOrder(false)
                     .build();
 
-            cutoutMaterial = new Material(cutoutPass, AlphaCutoffParameter.ONE_TENTH, false);
+            cutoutMaterial = new Material(cutoutPass, AlphaCutoffParameter.HALF, false);
             vanillaRenderStages.put(BlockRenderLayer.CUTOUT, cutoutPass);
             vanillaRenderStages.put(BlockRenderLayer.CUTOUT_MIPPED, cutoutMippedPass);
         }

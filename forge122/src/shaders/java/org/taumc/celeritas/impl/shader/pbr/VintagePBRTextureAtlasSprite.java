@@ -20,7 +20,7 @@ import net.minecraft.util.ResourceLocation;
 import org.embeddedt.embeddium.compat.mc.MCNativeImage;
 import org.taumc.celeritas.mixin.shaders.texture.MixinTextureAtlasSpritePBRAccessor;
 import org.taumc.celeritas.impl.shaders.EmissiveTextureMask;
-import org.taumc.celeritas.impl.render.terrain.EmissiveMipmaps;
+import org.taumc.celeritas.impl.render.terrain.SpriteMipmaps;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -82,7 +82,7 @@ public final class VintagePBRTextureAtlasSprite extends TextureAtlasSprite {
             for (int[][] frame : sprite.framesTextureData) {
                 if (frame != null) {
                     EmissiveTextureMask.convertToLabPbr(frame[0]);
-                    EmissiveMipmaps.generate(frame, sprite.width, mipmapLevels, true);
+                    SpriteMipmaps.generateLabPbrEmission(frame, sprite.width, mipmapLevels);
                 }
             }
         } else {

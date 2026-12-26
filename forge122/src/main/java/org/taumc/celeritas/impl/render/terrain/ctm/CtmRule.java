@@ -8,6 +8,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import org.taumc.celeritas.impl.compat.citnbt.CitPaths;
 import org.taumc.celeritas.impl.compat.citnbt.CitResources;
+import org.taumc.celeritas.impl.extensions.SpriteExtension;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -124,6 +125,7 @@ final class CtmRule {
                 ResourceLocation sprite = texture(id, token, false);
                 CitResources.registerCtmSpriteAlias(sprite);
                 tiles[i] = atlas.registerSprite(sprite);
+                ((SpriteExtension) tiles[i]).celeritas$registerCtmTile(overlayLayer == BlockRenderLayer.TRANSLUCENT);
             }
         }
     }
