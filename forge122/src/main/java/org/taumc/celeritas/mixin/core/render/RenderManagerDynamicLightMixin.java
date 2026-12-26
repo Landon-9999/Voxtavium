@@ -1,7 +1,6 @@
 package org.taumc.celeritas.mixin.core.render;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -84,17 +83,20 @@ public abstract class RenderManagerDynamicLightMixin {
         }
     }
 
-    @WrapWithCondition(method = "renderEntity", at = @At(value = "INVOKE",
+    @WrapOperation(method = "renderEntity", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/entity/Render;doRender(Lnet/minecraft/entity/Entity;DDDFF)V"))
-    private boolean celeritas$excludeNestedEntityModels(Render<Entity> renderer, Entity entity,
-            double x, double y, double z, float yaw, float partialTicks) {
+    private void celeritas$excludeNestedEntityModels(Render<Entity> renderer, Entity entity,
+            double x, double y, double z, float yaw, float partialTicks, Operation<Void> original) {
         boolean tileModel = EmissiveTextures.setRenderingTileModel(false);
-        if (!tileModel && !EntityTextures.enabled()) return true;
+        if (!tileModel && !EntityTextures.enabled()) {
+            original.call(renderer, entity, x, y, z, yaw, partialTicks);
+            return;
+        }
         Entity previous = EntityTextures.setCurrent(entity);
         float lightX = OpenGlHelper.lastBrightnessX;
         float lightY = OpenGlHelper.lastBrightnessY;
         try {
-            renderer.doRender(entity, x, y, z, yaw, partialTicks);
+            original.call(renderer, entity, x, y, z, yaw, partialTicks);
         } finally {
             EntityTextures.setCurrent(previous);
             EmissiveTextures.setRenderingTileModel(tileModel);
@@ -103,7 +105,6 @@ public abstract class RenderManagerDynamicLightMixin {
                 OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
             }
         }
-        return false;
     }
 
     @WrapMethod(method = "renderMultipass")
