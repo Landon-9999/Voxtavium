@@ -1,13 +1,22 @@
 package org.embeddedt.embeddium.impl.render.chunk.occlusion.bench;
 
 import org.embeddedt.embeddium.impl.gl.arena.staging.MappedStagingBuffer;
+import org.embeddedt.embeddium.impl.gl.array.GlVertexArray;
 import org.embeddedt.embeddium.impl.gl.buffer.GlBufferTarget;
 import org.embeddedt.embeddium.impl.gl.buffer.GlBufferUsage;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
+import org.embeddedt.embeddium.impl.gl.device.DirectMultiDrawBatch;
+import org.embeddedt.embeddium.impl.gl.device.IndirectMultiDrawBatch;
+import org.embeddedt.embeddium.impl.gl.device.MultiDrawBatch;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
+import org.embeddedt.embeddium.impl.gl.tessellation.GlPrimitiveType;
+import org.embeddedt.embeddium.impl.gl.tessellation.GlVertexArrayTessellation;
+import org.embeddedt.embeddium.impl.gl.tessellation.TessellationBinding;
 
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Arrays;
 
 import static org.lwjgl.opengl.GL43C.*;
 
@@ -16,11 +25,12 @@ public final class TerrainUploadCheck {
         BenchPlatform.ensureInitialized();
         try (var commands = RenderDevice.INSTANCE.createCommandList()) {
             checkRing(commands);
+            checkDraws(commands);
             require(glGetError() == GL_NO_ERROR, "OpenGL error");
         } finally {
             RenderDevice.exitManagedCode();
         }
-        System.out.println("Passed staging wrap, overflow and reclamation on " + HeadlessGl.describe());
+        System.out.println("Passed staging wrap, overflow, reclamation, indirect draws and binding cleanup on " + HeadlessGl.describe());
     }
 
     private static void checkRing(CommandList device) {
@@ -61,6 +71,57 @@ public final class TerrainUploadCheck {
             ring.delete(commands);
             commands.deleteBuffer(target);
         }
+    }
+
+    private static void checkDraws(CommandList commands) {
+        int program = glCreateProgram();
+        attach(program, GL_VERTEX_SHADER, "#version 330\nvoid main(){ gl_Position = vec4(float(gl_VertexID) - 0.5,0,0,1); }");
+        attach(program, GL_FRAGMENT_SHADER, "#version 330\nout vec4 pixel; void main(){ pixel = vec4(1); }");
+        glLinkProgram(program);
+        require(glGetProgrami(program, GL_LINK_STATUS) == GL_TRUE, glGetProgramInfoLog(program));
+        glUseProgram(program);
+        int fbo = glGenFramebuffers();
+        int color = glGenRenderbuffers();
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glBindRenderbuffer(GL_RENDERBUFFER, color);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 2, 1);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
+        glViewport(0, 0, 2, 1);
+        var indices = commands.createMutableBuffer();
+        commands.uploadData(indices, ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder()).putInt(0).putInt(5).putInt(0).flip(), GlBufferUsage.STATIC_DRAW);
+        var tessellation = new GlVertexArrayTessellation(new GlVertexArray(), new TessellationBinding[]{TessellationBinding.forElementBuffer(indices)});
+        tessellation.init(commands);
+        var direct = new DirectMultiDrawBatch(2);
+        direct.appendDrawCommand(0, 1, 0);
+        direct.appendDrawCommand(1, 1, 8);
+        for (MultiDrawBatch batch : new MultiDrawBatch[]{direct, new IndirectMultiDrawBatch(commands, direct)}) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                glClear(GL_COLOR_BUFFER_BIT);
+                batch.execute(commands, tessellation, GlPrimitiveType.POINTS);
+                int[] pixels = new int[2];
+                glReadPixels(0, 0, 2, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                require(Arrays.equals(pixels, new int[]{-1, -1}), "wrong first index or base vertex: " + batch.getClass());
+                RenderDevice.exitManagedCode();
+                require(glGetInteger(GL_DRAW_INDIRECT_BUFFER_BINDING) == 0, "indirect binding escaped managed code");
+                RenderDevice.enterManagedCode();
+            }
+            batch.delete();
+        }
+        tessellation.delete(commands);
+        commands.deleteBuffer(indices);
+        glDeleteRenderbuffers(color);
+        glDeleteFramebuffers(fbo);
+        glUseProgram(0);
+        glDeleteProgram(program);
+    }
+
+    private static void attach(int program, int stage, String source) {
+        int shader = glCreateShader(stage);
+        glShaderSource(shader, source);
+        glCompileShader(shader);
+        require(glGetShaderi(shader, GL_COMPILE_STATUS) == GL_TRUE, glGetShaderInfoLog(shader));
+        glAttachShader(program, shader);
+        glDeleteShader(shader);
     }
 
     private static void require(boolean condition, String message) {

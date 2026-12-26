@@ -6,7 +6,6 @@ import org.embeddedt.embeddium.impl.gl.tessellation.GlTessellation;
 
 import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
 import org.taumc.celeritas.lwjgl.LWJGLServiceProvider;
-import java.nio.IntBuffer;
 
 public final class DirectMultiDrawBatch extends MultiDrawBatch {
     public final long pElementPointer;
@@ -16,15 +15,12 @@ public final class DirectMultiDrawBatch extends MultiDrawBatch {
     private static final int POINTER_SHIFT = Integer.numberOfTrailingZeros(LWJGL.getPointerSize());
 
     public DirectMultiDrawBatch(int capacity) {
-        super(capacity);
-
-        int allocCount = this.capacity();
+        int allocCount = capacity + 1;
 
         this.pElementPointer = LWJGL.nmemAlignedAlloc(32, (long) allocCount * LWJGL.getPointerSize());
         if (this.pElementPointer == LWJGLServiceProvider.NULL) {
             throw new OutOfMemoryError("Failed to allocate element pointer array");
         }
-        LWJGL.memSet(this.pElementPointer, 0x0, (long) allocCount * LWJGL.getPointerSize());
 
         this.pElementCount = LWJGL.nmemAlignedAlloc(32, (long) allocCount * Integer.BYTES);
         if (this.pElementCount == LWJGLServiceProvider.NULL) {
@@ -46,7 +42,6 @@ public final class DirectMultiDrawBatch extends MultiDrawBatch {
         LWJGL.nmemAlignedFree(this.pBaseVertex);
     }
 
-    @Override
     public void appendDrawCommand(int baseVertex, int elementCount, long elementPointer) {
         int index = this.size;
 
@@ -62,7 +57,6 @@ public final class DirectMultiDrawBatch extends MultiDrawBatch {
         this.totalElementCount += elementCount;
     }
 
-    @Override
     public void mergeIntoLastCommand(int additionalElementCount) {
         long countPointer = this.pElementCount + ((long) (this.size - 1) << 2);
         int mergedCount = LWJGL.memGetInt(countPointer) + additionalElementCount;
@@ -72,9 +66,10 @@ public final class DirectMultiDrawBatch extends MultiDrawBatch {
         this.totalElementCount += additionalElementCount;
     }
 
-    @Override
-    public void upload(CommandList commandList) {
-        // no-op: the GL call reads these arrays directly out of CPU memory
+    public void clear() {
+        this.size = 0;
+        this.maxElementCount = 0;
+        this.totalElementCount = 0;
     }
 
     @Override

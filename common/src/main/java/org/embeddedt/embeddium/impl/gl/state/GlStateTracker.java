@@ -31,8 +31,13 @@ public class GlStateTracker {
         }
     }
 
+    public boolean isBufferBound(GlBufferTarget target) {
+        int handle = this.bufferState[target.ordinal()];
+        return handle != UNASSIGNED_HANDLE && handle != 0;
+    }
+
     public boolean makeBufferActive(GlBufferTarget target, @Nullable GlBuffer buffer) {
-        int handle = buffer == null ? UNASSIGNED_HANDLE : buffer.handle();
+        int handle = buffer == null ? 0 : buffer.handle();
 
         boolean changed = this.bufferState[target.ordinal()] != handle;
 
@@ -50,7 +55,7 @@ public class GlStateTracker {
         if (changed) {
             this.vertexArrayState = handle;
 
-            Arrays.fill(this.bufferState, UNASSIGNED_HANDLE);
+            this.bufferState[GlBufferTarget.ELEMENT_BUFFER.ordinal()] = UNASSIGNED_HANDLE;
         }
 
         return changed;

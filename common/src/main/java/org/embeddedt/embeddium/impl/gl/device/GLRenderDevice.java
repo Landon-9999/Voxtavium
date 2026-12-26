@@ -58,6 +58,9 @@ public class GLRenderDevice implements RenderDevice {
         //? if <1.17
         /*VertexBuffer.unbind();*/
 
+        if (this.stateTracker.isBufferBound(GlBufferTarget.DRAW_INDIRECT_BUFFER)) {
+            this.commandList.bindBuffer(GlBufferTarget.DRAW_INDIRECT_BUFFER, null);
+        }
         VANILLA_STATE_RESETTER.run();
 
         this.stateTracker.clear();
@@ -278,6 +281,7 @@ public class GLRenderDevice implements RenderDevice {
 
         @Override
         public void multiDrawElementsIndirect(GlBuffer indirectBuffer, int count, GlPrimitiveType primitiveType, GlIndexType indexType) {
+            commandList.bindBuffer(GlBufferTarget.DRAW_INDIRECT_BUFFER, indirectBuffer);
             LWJGL.glMultiDrawElementsIndirect(primitiveType.getId(), indexType.getFormatId(), 0, count, 0);
         }
 

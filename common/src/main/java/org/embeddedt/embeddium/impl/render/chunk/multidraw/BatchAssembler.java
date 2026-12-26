@@ -2,6 +2,7 @@ package org.embeddedt.embeddium.impl.render.chunk.multidraw;
 
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.DirectMultiDrawBatch;
+import org.embeddedt.embeddium.impl.gl.device.IndirectMultiDrawBatch;
 import org.embeddedt.embeddium.impl.gl.device.MultiDrawBatch;
 import org.embeddedt.embeddium.impl.model.quad.properties.ModelQuadFacing;
 import org.embeddedt.embeddium.impl.render.chunk.compile.sorting.ChunkPrimitiveType;
@@ -13,37 +14,56 @@ import org.embeddedt.embeddium.impl.render.chunk.region.RenderRegion;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import org.embeddedt.embeddium.impl.util.BitwiseMath;
+import org.taumc.celeritas.lwjgl.GL11;
+import org.taumc.celeritas.lwjgl.GLExtension;
+
+import static org.taumc.celeritas.lwjgl.LWJGLServiceProvider.LWJGL;
 
 /**
  * Turns a region's visible section list into a {@link MultiDrawBatch}.
  */
-public final class BatchAssembler {
+public enum BatchAssembler {
+    DIRECT(Integer.MAX_VALUE), RADEONSI(192), INDIRECT(1);
+
+    private final int indirectThreshold;
+
+    BatchAssembler(int indirectThreshold) {
+        this.indirectThreshold = indirectThreshold;
+    }
+
     /**
      * Magic sentinel returned by {@link BatchAssembler#uniformCullMask} when sections in the region have differing
      * cull masks.
      */
     private static final int MASK_NOT_UNIFORM = -1;
 
-    private BatchAssembler() {
+    public static BatchAssembler forCurrentDriver() {
+        if (!LWJGL.isOpenGLVersionSupported(4, 3) && !LWJGL.isExtensionSupported(GLExtension.ARB_multi_draw_indirect)) {
+            return DIRECT;
+        }
+        String renderer = LWJGL.glGetString(GL11.GL_RENDERER);
+        if (renderer == null || !renderer.contains("radeonsi")) return DIRECT;
+        String override = System.getProperty("voxtavium.radeonsiIndirect");
+        if (override == null) return RADEONSI;
+        return Boolean.parseBoolean(override) ? INDIRECT : DIRECT;
     }
 
-    private static MultiDrawBatch createBatch(int capacity) {
-        return new DirectMultiDrawBatch(capacity);
+    MultiDrawBatch finishBatch(DirectMultiDrawBatch batch, CommandList commands) {
+        if (batch == null || batch.size() < this.indirectThreshold) return batch;
+        try {
+            return new IndirectMultiDrawBatch(commands, batch);
+        } finally {
+            batch.delete();
+        }
     }
 
-    /**
-     * Assembles every draw command for one region into {@code batch}, which is cleared first.
-     * The returned batch must be uploaded before being used.
-     *
-     * @param useBlockFaceCulling whether the caller wants face culling; already false for sorted passes
-     */
-    public static MultiDrawBatch fillRegion(RenderRegion region,
-                                  SectionRenderDataStorage storage,
-                                  ChunkRenderList renderList,
-                                  CameraTransform camera,
-                                  TerrainRenderPass pass,
-                                  boolean useBlockFaceCulling,
-                                  boolean mergeAdjacentFacings) {
+    public static DirectMultiDrawBatch fillRegion(RenderRegion region,
+                                                   SectionRenderDataStorage storage,
+                                                   ChunkRenderList renderList,
+                                                   CameraTransform camera,
+                                                   TerrainRenderPass pass,
+                                                   boolean useBlockFaceCulling,
+                                                   boolean mergeAdjacentFacings) {
         var sections = renderList.getSectionsWithGeometry();
         int sectionCount = renderList.getSectionsWithGeometryCount();
 
@@ -64,13 +84,13 @@ public final class BatchAssembler {
             if (capacity == 0) {
                 return null;
             }
-            var batch = createBatch(capacity);
+            var batch = new DirectMultiDrawBatch(capacity);
             fillSorted(batch, storage, sections, sectionCount, reverse, primitiveType);
             return batch;
         }
 
         if (!mergeAdjacentFacings) {
-            var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
+            var batch = new DirectMultiDrawBatch(sectionCount * ModelQuadFacing.COUNT);
             fillUnmerged(batch, region, storage, sections, sectionCount, reverse, primitiveType,
                     camera, useBlockFaceCulling);
             return batch;
@@ -78,7 +98,7 @@ public final class BatchAssembler {
 
         if (!useBlockFaceCulling) {
             // Every facing visible everywhere.
-            var batch = createBatch(sectionCount);
+            var batch = new DirectMultiDrawBatch(sectionCount);
             fillSingleRun(batch, storage, sections, sectionCount, reverse, primitiveType, 0, ModelQuadFacing.COUNT - 1);
             return batch;
         }
@@ -88,7 +108,7 @@ public final class BatchAssembler {
         int uniformMask = uniformCullMask(region, camera);
 
         if (uniformMask == MASK_NOT_UNIFORM) {
-            var batch = createBatch(sectionCount * ModelQuadFacing.COUNT);
+            var batch = new DirectMultiDrawBatch(sectionCount * ModelQuadFacing.COUNT);
             fillPerSectionRuns(batch, region, storage, sections, sectionCount, reverse, primitiveType, camera);
             return batch;
         }
@@ -100,7 +120,7 @@ public final class BatchAssembler {
             return null;
         }
 
-        var batch = createBatch(sectionCount * runCount);
+        var batch = new DirectMultiDrawBatch(sectionCount * runCount);
         if (runCount == 1) {
             fillSingleRun(batch, storage, sections, sectionCount, reverse, primitiveType,
                     runFirst(runs, 0), runLast(runs, 0));
@@ -111,7 +131,7 @@ public final class BatchAssembler {
         return batch;
     }
 
-    public static CachedBatch createCachedBatch(RenderRegion region,
+    public CachedBatch createCachedBatch(RenderRegion region,
                                                 SectionRenderDataStorage storage,
                                                 ChunkRenderList renderList,
                                                 CameraTransform camera,
@@ -119,12 +139,8 @@ public final class BatchAssembler {
                                                 boolean useBlockFaceCulling,
                                                 boolean mergeAdjacentFacings,
                                                 CommandList commandList) {
-        var batch = fillRegion(region, storage, renderList, camera, pass,
-                useBlockFaceCulling, mergeAdjacentFacings);
-
-        if (batch != null) {
-            batch.upload(commandList);
-        }
+        var batch = finishBatch(fillRegion(region, storage, renderList, camera, pass,
+                useBlockFaceCulling, mergeAdjacentFacings), commandList);
 
         long intervalX, intervalY, intervalZ;
 
@@ -338,7 +354,7 @@ public final class BatchAssembler {
     // depending on how much changes per section/run
     // ------------------------------------------------------------------------------------------------------------
 
-    private static void fillUnmerged(MultiDrawBatch batch,
+    private static void fillUnmerged(DirectMultiDrawBatch batch,
                                      RenderRegion region,
                                      SectionRenderDataStorage storage,
                                      byte[] sections, int sectionCount, boolean reverse,
@@ -375,7 +391,7 @@ public final class BatchAssembler {
         }
     }
 
-    private static void fillSingleRun(MultiDrawBatch batch,
+    private static void fillSingleRun(DirectMultiDrawBatch batch,
                                       SectionRenderDataStorage storage,
                                       byte[] sections, int sectionCount, boolean reverse,
                                       ChunkPrimitiveType primitiveType,
@@ -395,7 +411,7 @@ public final class BatchAssembler {
     /**
      * Uniform cull mask, but with more than one run to emit
      */
-    private static void fillUniformRuns(MultiDrawBatch batch,
+    private static void fillUniformRuns(DirectMultiDrawBatch batch,
                                         SectionRenderDataStorage storage,
                                         byte[] sections, int sectionCount, boolean reverse,
                                         ChunkPrimitiveType primitiveType,
@@ -421,7 +437,7 @@ public final class BatchAssembler {
      * The worst case scenario, where the cull mask is not uniform across the region, and the cull mask must be
      * recomputed per section. Run planning is not used here.
      */
-    private static void fillPerSectionRuns(MultiDrawBatch batch,
+    private static void fillPerSectionRuns(DirectMultiDrawBatch batch,
                                            RenderRegion region,
                                            SectionRenderDataStorage storage,
                                            byte[] sections, int sectionCount, boolean reverse,
@@ -466,7 +482,7 @@ public final class BatchAssembler {
     /**
      * Sorted pass: FULL layout, one command per populated facing, real index offsets, no culling.
      */
-    private static void fillSorted(MultiDrawBatch batch,
+    private static void fillSorted(DirectMultiDrawBatch batch,
                                    SectionRenderDataStorage storage,
                                    byte[] sections, int sectionCount, boolean reverse,
                                    ChunkPrimitiveType primitiveType) {
@@ -490,7 +506,7 @@ public final class BatchAssembler {
         }
     }
 
-    private static void appendRun(MultiDrawBatch batch, long pMeshData, ChunkPrimitiveType primitiveType,
+    private static void appendRun(DirectMultiDrawBatch batch, long pMeshData, ChunkPrimitiveType primitiveType,
                                   int firstFacing, int lastFacing) {
         int start = SectionRenderDataUnsafe.Strategy.COMPACT.getVertexOffset(pMeshData, firstFacing);
         int end = SectionRenderDataUnsafe.Strategy.COMPACT.getRunVertexEnd(pMeshData, lastFacing, primitiveType);

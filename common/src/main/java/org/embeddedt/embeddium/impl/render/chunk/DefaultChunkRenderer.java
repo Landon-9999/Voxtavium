@@ -23,6 +23,7 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
     protected static final Object DEFAULT_VIEW = new Object();
 
     private final Reference2ReferenceMap<ChunkPrimitiveType, SharedQuadIndexBuffer> sharedIndexBuffers;
+    private final BatchAssembler batchAssembler = BatchAssembler.forCurrentDriver();
 
     private TerrainRenderPass currentRenderPass;
     private GlVertexFormat currentVertexFormat;
@@ -121,7 +122,7 @@ public abstract class DefaultChunkRenderer extends ShaderChunkRenderer {
                 if (cached == null || !cached.isValidFor(renderList.getSectionsWithGeometry(), renderList.getSectionsWithGeometryCount(),
                         occlusionCamera.intX, occlusionCamera.intY, occlusionCamera.intZ)) {
                     numRebuilds++;
-                    cached = BatchAssembler.createCachedBatch(region, storage, renderList, occlusionCamera, renderPass,
+                    cached = this.batchAssembler.createCachedBatch(region, storage, renderList, occlusionCamera, renderPass,
                             useBlockFaceCulling, mergeAdjacentFacings, commandList);
 
                     storage.storeCachedMultiDrawBatch(cacheParams, cached);
