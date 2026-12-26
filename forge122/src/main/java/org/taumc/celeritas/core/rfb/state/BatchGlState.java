@@ -16,7 +16,7 @@ public final class BatchGlState {
             LIST = 12, RENDER_MODE = 13, FOG = 14, LIGHT = 15, MATERIAL = 16, LIGHT_MODEL = 17,
             COLOR_MATERIAL = 18, END_LIST = 19, CALL_LIST = 20, DELETE_LISTS = 21, GEN_LISTS = 22,
             INDEXED_BUFFER = 23, INDEXED_BUFFERS = 24, BUFFER_STORAGE = 25, NAMED_BUFFER_STORAGE = 26,
-            DELETE_BUFFERS = 27, DELETE_VAOS = 28, MATRIX_MODE = 29;
+            DELETE_BUFFERS = 27, DELETE_VAOS = 28, MATRIX_MODE = 29, BIND_SAMPLERS = 30, DELETE_SAMPLERS = 31;
     private static final AtomicLong LIST_REVISION = new AtomicLong();
     private static final int[] CAPS = {GL11.GL_LIGHTING, GL11.GL_COLOR_MATERIAL, GL11.GL_LIGHT0,
             GL11.GL_LIGHT1, GL11.GL_NORMALIZE, 0x803A, GL11.GL_FOG, GL14.GL_COLOR_SUM,
@@ -27,6 +27,7 @@ public final class BatchGlState {
     private static final int[] TEXGEN = {GL11.GL_TEXTURE_GEN_S, GL11.GL_TEXTURE_GEN_T, GL11.GL_TEXTURE_GEN_R, GL11.GL_TEXTURE_GEN_Q};
     private static final MethodHandle GET_STATE;
     private static final MethodHandle SET_STATE;
+    private static final boolean TRACK_SAMPLERS;
 
     static {
         MethodHandle getter = null, setter = null;
@@ -42,6 +43,17 @@ public final class BatchGlState {
         }
         GET_STATE = getter;
         SET_STATE = setter;
+        TRACK_SAMPLERS = getter != null && tracksSamplers();
+    }
+
+    private static boolean tracksSamplers() {
+        try {
+            GL33C.class.getDeclaredField("celeritas$batchStateTracked");
+            GL44C.class.getDeclaredField("celeritas$batchStateTracked");
+            return true;
+        } catch (NoSuchFieldException ignored) {
+            return false;
+        }
     }
 
     private final FloatBuffer scratch = BufferUtils.createFloatBuffer(16);
@@ -54,6 +66,8 @@ public final class BatchGlState {
     private boolean listDirty = true, enablesDirty = true, lightingDirty = true, fogDirty = true,
             renderModeDirty = true, stackDirty = true, vaoDirty = true, uniformBufferDirty = true,
             slotDirty = true;
+    private boolean samplerZeroDirty = true;
+    private int samplerZero;
     private boolean colorMaterialDirty = true;
     private boolean matrixModeDirty = true;
     private int matrixMode;
@@ -92,6 +106,10 @@ public final class BatchGlState {
     public void after(int operation, int first, int second, boolean success) {
         if (querying) return;
         pending--;
+        if (operation == BIND_SAMPLERS || operation == DELETE_SAMPLERS) {
+            if (operation == DELETE_SAMPLERS || first == 0) samplerZeroDirty = true;
+            return;
+        }
         if (operation == RENDER_MODE) renderModeDirty = true;
         boolean listMutation = operation == LIST || operation == END_LIST || operation == DELETE_LISTS || operation == GEN_LISTS;
         if (listMutation) {
@@ -470,6 +488,19 @@ public final class BatchGlState {
         this.vaoDirty = (saved & 1) != 0;
         this.uniformBufferDirty = (saved & 2) != 0;
         this.slotDirty = (saved & 4) != 0;
+    }
+
+    public int samplerZeroBinding() {
+        if (samplerZeroDirty || !TRACK_SAMPLERS) {
+            samplerZero = GL30C.glGetIntegeri(GL33C.GL_SAMPLER_BINDING, 0);
+            samplerZeroDirty = false;
+        }
+        return samplerZero;
+    }
+
+    public void samplerZeroRestored(int sampler) {
+        samplerZero = sampler;
+        samplerZeroDirty = false;
     }
 
     public int vertexArrayBinding() {

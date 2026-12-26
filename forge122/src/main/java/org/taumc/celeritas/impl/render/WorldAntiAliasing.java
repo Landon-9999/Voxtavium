@@ -13,6 +13,7 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.core.rfb.state.BatchGlState;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions.AntiAliasingMode;
 
 import java.io.IOException;
@@ -74,9 +75,9 @@ public final class WorldAntiAliasing extends ShaderGroup {
         int active = GlStateManager.activeTextureUnit;
         int previousTexture = GlStateManager.textureState[0].textureName;
         boolean textureEnabled = GlStateManager.textureState[0].texture2DState.currentState;
-        boolean alpha = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
-        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        boolean colorMaterial = GL11.glIsEnabled(GL11.GL_COLOR_MATERIAL);
+        boolean alpha = GlStateManager.alphaState.alphaTest.currentState;
+        boolean cull = GlStateManager.cullState.cullFace.currentState;
+        boolean colorMaterial = GlStateManager.colorMaterialState.colorMaterial.currentState;
         boolean lighting = GlStateManager.lightingState.currentState;
         boolean depth = GlStateManager.depthState.depthTest.currentState;
         boolean depthMask = GlStateManager.depthState.maskEnabled;
@@ -84,7 +85,8 @@ public final class WorldAntiAliasing extends ShaderGroup {
         var blend = GlStateManager.blendState;
         boolean blending = blend.blend.currentState;
         int src = blend.srcFactor, dst = blend.dstFactor, srcAlpha = blend.srcFactorAlpha, dstAlpha = blend.dstFactorAlpha;
-        int sampler = GL30.glGetIntegeri(GL33.GL_SAMPLER_BINDING, 0);
+        BatchGlState state = BatchGlState.current();
+        int sampler = state == null ? GL30.glGetIntegeri(GL33.GL_SAMPLER_BINDING, 0) : state.samplerZeroBinding();
         try {
             GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
             if (source != main) {
@@ -107,6 +109,7 @@ public final class WorldAntiAliasing extends ShaderGroup {
             GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
         } finally {
             GL33.glBindSampler(0, sampler);
+            if (state != null) state.samplerZeroRestored(sampler);
             GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
             GlStateManager.bindTexture(previousTexture);
             if (textureEnabled) GlStateManager.enableTexture2D(); else GlStateManager.disableTexture2D();

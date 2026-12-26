@@ -108,6 +108,8 @@ public final class BatchStateTrackingTransformer implements RfbClassTransformer 
             case "glDeleteBuffers" -> 27;
             case "glDeleteVertexArrays" -> 28;
             case "glMatrixMode" -> 29;
+            case "glBindSampler", "glBindSamplers" -> 30;
+            case "glDeleteSamplers" -> 31;
             default -> 0;
         };
     }
