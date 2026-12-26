@@ -32,6 +32,7 @@ import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.compat.jed.JedSkySettings;
 import org.taumc.celeritas.impl.render.cloud.CloudGeometryRenderer;
 import org.taumc.celeritas.impl.render.cloud.CloudTwilight;
 import org.taumc.celeritas.impl.render.sky.SmoothSkyRenderer;
@@ -71,6 +72,9 @@ public class MixinRenderGlobal_Shaders {
     private boolean celeritas$drawVanillaSky;
 
     @Unique
+    private JedSkySettings celeritas$jedSky = JedSkySettings.NONE;
+
+    @Unique
     private boolean celeritas$cloudShaderBridgeActive;
 
     @Unique
@@ -91,7 +95,20 @@ public class MixinRenderGlobal_Shaders {
             target = "Lnet/minecraft/world/WorldProvider;getSkyRenderer()Lnet/minecraftforge/client/IRenderHandler;",
             remap = false))
     private IRenderHandler celeritas$preferPackSky(IRenderHandler renderer) {
-        return CustomSkyRenderer.hasLayers() ? null : renderer;
+        if (renderer != null && !CustomSkyRenderer.hasLayers()) return renderer;
+        if (renderer != this.celeritas$jedSky.renderer()) {
+            this.celeritas$jedSky = JedSkySettings.read(renderer);
+        }
+        return this.celeritas$jedSky.endSky() ? renderer : null;
+    }
+
+    @WrapWithCondition(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraftforge/client/IRenderHandler;render(FLnet/minecraft/client/multiplayer/WorldClient;Lnet/minecraft/client/Minecraft;)V",
+            remap = false))
+    private boolean celeritas$renderProviderSky(IRenderHandler renderer, float partialTicks, WorldClient world, Minecraft mc) {
+        if (!CustomSkyRenderer.hasLayers() || !this.celeritas$jedSky.endSky()) return true;
+        this.celeritas$renderStandaloneSky();
+        return false;
     }
 
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
@@ -269,6 +286,7 @@ public class MixinRenderGlobal_Shaders {
     @Inject(method = "setWorldAndLoadRenderers", at = @At("HEAD"))
     private void celeritas$clearCustomSky(WorldClient world, CallbackInfo ci) {
         CustomSkyRenderer.clear();
+        this.celeritas$jedSky = JedSkySettings.NONE;
     }
 
     @ModifyExpressionValue(method = "renderSky(FI)V", at = @At(value = "FIELD",
@@ -323,7 +341,7 @@ public class MixinRenderGlobal_Shaders {
                     target = "Lnet/minecraft/client/renderer/RenderGlobal;MOON_PHASES_TEXTURES:Lnet/minecraft/util/ResourceLocation;")))
     private void celeritas$renderSunFromPackDirective(Tessellator tessellator) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        if (pipeline == null || pipeline.shouldRenderSun()) {
+        if (!this.celeritas$jedSky.disableSun() && (pipeline == null || pipeline.shouldRenderSun())) {
             CustomSkyRenderer.drawCelestial(tessellator, false);
         } else {
             this.celeritas$discardTessellator(tessellator);
@@ -338,7 +356,7 @@ public class MixinRenderGlobal_Shaders {
                     target = "Lnet/minecraft/client/multiplayer/WorldClient;getStarBrightness(F)F")))
     private void celeritas$renderMoonFromPackDirective(Tessellator tessellator) {
         WorldRenderingPipeline pipeline = IrisCommon.getPipelineManager().getPipelineNullable();
-        if (pipeline == null || pipeline.shouldRenderMoon()) {
+        if (!this.celeritas$jedSky.disableMoon() && (pipeline == null || pipeline.shouldRenderMoon())) {
             CustomSkyRenderer.drawCelestial(tessellator, true);
         } else {
             this.celeritas$discardTessellator(tessellator);
@@ -352,6 +370,7 @@ public class MixinRenderGlobal_Shaders {
         if (this.celeritas$skyShaderBridgeActive && pipeline != null) {
             pipeline.beginVintageSkyBasicRendering(WorldRenderingPhase.STARS);
         }
+        if (this.celeritas$jedSky.disableStars() || CustomSkyRenderer.hidesVanillaStars()) return 0.0F;
         return pipeline == null || pipeline.shouldRenderStars() ? brightness : 0.0F;
     }
 

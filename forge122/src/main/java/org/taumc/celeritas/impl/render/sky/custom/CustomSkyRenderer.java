@@ -107,6 +107,10 @@ public final class CustomSkyRenderer {
         return visibleLayers;
     }
 
+    public static boolean hidesVanillaStars() {
+        return !layers.isEmpty();
+    }
+
     public static ResourceLocation celestialTexture(ResourceLocation fallback, boolean isMoon) {
         CustomSkyResources.Layer layer = isMoon ? moon : sun;
         return layer == null ? fallback : layer.texture();
