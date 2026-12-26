@@ -6,6 +6,7 @@ import org.embeddedt.embeddium.impl.util.MixinClassValidator;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
+import org.spongepowered.asm.service.MixinService;
 
 import java.io.IOException;
 import java.net.URI;
@@ -24,6 +25,8 @@ public class CeleritasVintageMixinPlugin implements IMixinConfigPlugin {
         if (!Boolean.TRUE.equals(net.minecraft.launchwrapper.Launch.blackboard.get("celeritas:thallium-ready"))) {
             throw new IllegalStateException("Voxtavium mixins loaded before Thallium Relauncher initialization");
         }
+        MixinService.getService().getTransformerProvider()
+                .addTransformerExclusion("com.unascribed.ears.asm.PlatformTransformerAdapter");
     }
 
     @Override
