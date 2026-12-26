@@ -36,6 +36,7 @@ public class TextureAtlasMixin implements TextureMapExtension {
 
     @Inject(method = "loadTextureAtlas", at = @At("HEAD"))
     private void celeritas$registerPackTextures(IResourceManager resources, CallbackInfo ci) {
+        this.celeritas$quadTree = QuadTree.empty();
         TextureMap atlas = (TextureMap) (Object) this;
         if (atlas == Minecraft.getMinecraft().getTextureMapBlocks()) ConnectedTextures.register(atlas, resources);
         EmissiveTextures.register(atlas, resources, this.mapRegisteredSprites, this.basePath);

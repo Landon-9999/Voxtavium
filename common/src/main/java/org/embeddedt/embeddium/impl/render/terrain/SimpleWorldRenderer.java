@@ -82,7 +82,7 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
      * @return The number of chunk renders which are visible in the current camera's frustum
      */
     public int getVisibleChunkCount() {
-        return this.renderSectionManager.getVisibleChunkCount();
+        return this.renderSectionManager == null ? 0 : this.renderSectionManager.getVisibleChunkCount();
     }
 
     /**
@@ -105,7 +105,7 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
      * @return True if no chunks are pending rebuilds
      */
     public boolean isTerrainRenderComplete() {
-        return this.renderSectionManager.getBuilder().isBuildQueueEmpty();
+        return this.renderSectionManager == null || this.renderSectionManager.getBuilder().isBuildQueueEmpty();
     }
 
     public abstract int getEffectiveRenderDistance();
@@ -385,6 +385,7 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
     }
 
     public String getChunksDebugString() {
+        if (this.renderSectionManager == null) return "C: 0/0";
         // C: visible/total D: distance
         return String.format("C: %d/%d D: %d %s", this.renderSectionManager.getVisibleChunkCount(),
                 this.renderSectionManager.getTotalSections(), this.renderDistance,
@@ -419,7 +420,8 @@ public abstract class SimpleWorldRenderer<WORLD, SECTIONMANAGER extends RenderSe
      * Schedules a chunk rebuild for the render belonging to the given chunk section position.
      */
     public void scheduleRebuildForChunk(int x, int y, int z, boolean important) {
-        this.renderSectionManager.scheduleRebuild(x, y, z, important);
+        var manager = this.renderSectionManager;
+        if (manager != null) manager.scheduleRebuild(x, y, z, important);
     }
 
     public Collection<String> getDebugStrings() {

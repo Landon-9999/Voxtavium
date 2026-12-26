@@ -127,14 +127,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         BenchmarkRecorder.markRendererReload();
         this.celeritas$entityIdSource = null;
         this.celeritas$entityShaderIds.clear();
-
-        RenderDevice.enterManagedCode();
-
-        try {
-            this.renderer.prepareForReload();
-        } finally {
-            RenderDevice.exitManagedCode();
-        }
+        this.renderer.releaseTerrain();
     }
 
     @Redirect(method = "loadRenderers", at = @At(value = "FIELD", target = "Lnet/minecraft/client/settings/GameSettings;renderDistanceChunks:I", ordinal = 1))
@@ -339,13 +332,7 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
 
     @Inject(method = "loadRenderers", at = @At("RETURN"))
     private void onReload(CallbackInfo ci) {
-        RenderDevice.enterManagedCode();
-
-        try {
-            this.renderer.reload();
-        } finally {
-            RenderDevice.exitManagedCode();
-        }
+        this.renderer.reloadTerrain();
     }
 
     @Inject(method = "renderEntities", at = @At("HEAD"))

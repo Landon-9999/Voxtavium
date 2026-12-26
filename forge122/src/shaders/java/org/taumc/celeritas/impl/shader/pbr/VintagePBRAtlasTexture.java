@@ -29,7 +29,6 @@ public final class VintagePBRAtlasTexture extends AbstractTexture implements MCA
     private final int magFilter;
     private final int wrapS;
     private final int wrapT;
-    private final List<VintagePBRTextureAtlasSprite> sprites = new ArrayList<>();
     private final List<VintagePBRTextureAtlasSprite> animatedSprites = new ArrayList<>();
 
     public VintagePBRAtlasTexture(PBRType type, int width, int height, int mipmapLevels,
@@ -44,26 +43,30 @@ public final class VintagePBRAtlasTexture extends AbstractTexture implements MCA
         this.wrapT = wrapT;
     }
 
-    public void addSprite(VintagePBRTextureAtlasSprite sprite) {
-        this.sprites.add(sprite);
-        if (sprite.hasAnimationMetadata()) {
-            this.animatedSprites.add(sprite);
-        }
-    }
-
-    public boolean upload() {
+    boolean upload(List<VintagePBRTextureAtlasSprite> sprites) {
+        boolean uploaded = false;
         try {
             TextureUtil.allocateTextureImpl(this.getGlTextureId(), this.mipmapLevels, this.width, this.height);
             this.bind();
             this.fillDefaultColor();
-            for (VintagePBRTextureAtlasSprite sprite : this.sprites) {
+            for (VintagePBRTextureAtlasSprite sprite : sprites) {
                 sprite.uploadCurrentFrame();
+                if (sprite.hasAnimationMetadata()) {
+                    this.animatedSprites.add(sprite);
+                } else {
+                    sprite.clearFramesTextureData();
+                }
             }
             this.applyTextureParameters();
+            uploaded = true;
             return true;
         } catch (RuntimeException exception) {
-            this.deleteGlTexture();
             return false;
+        } finally {
+            if (!uploaded) {
+                this.close();
+                this.deleteGlTexture();
+            }
         }
     }
 
@@ -101,7 +104,6 @@ public final class VintagePBRAtlasTexture extends AbstractTexture implements MCA
 
     @Override
     public void close() {
-        this.sprites.clear();
         this.animatedSprites.clear();
     }
 

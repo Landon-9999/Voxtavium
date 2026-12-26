@@ -14,11 +14,12 @@ import org.embeddedt.embeddium.compat.mc.MCResourceManager;
 import org.embeddedt.embeddium.impl.resource.VintageResourceManager;
 import org.lwjgl.opengl.GL11;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Map;
-import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 
 import static net.irisshaders.iris.IrisLogging.IRIS_LOGGER;
 
@@ -51,13 +52,19 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
 
             LoadResult normal = this.loadAtlas(resources, access, PBRType.NORMAL, width, height, mipmapLevels,
                     minFilter, magFilter, wrapS, wrapT);
-            LoadResult specular = this.loadAtlas(resources, access, PBRType.SPECULAR, width, height, mipmapLevels,
-                    minFilter, magFilter, wrapS, wrapT);
+            LoadResult specular;
+            try {
+                specular = this.loadAtlas(resources, access, PBRType.SPECULAR, width, height, mipmapLevels,
+                        minFilter, magFilter, wrapS, wrapT);
+            } catch (RuntimeException | Error failure) {
+                if (normal.atlas != null) normal.atlas.releaseId();
+                throw failure;
+            }
 
-            if (normal.atlas != null && normal.atlas.upload()) {
+            if (normal.atlas != null) {
                 pbrTextureConsumer.acceptNormalTexture(normal.atlas);
             }
-            if (specular.atlas != null && specular.atlas.upload()) {
+            if (specular.atlas != null) {
                 pbrTextureConsumer.acceptSpecularTexture(specular.atlas);
             }
             if (normal.count > 0 || specular.count > 0) {
@@ -71,8 +78,7 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
 
     private LoadResult loadAtlas(IResourceManager resources, VintagePBRAtlasAccess access, PBRType type,
             int width, int height, int mipmapLevels, int minFilter, int magFilter, int wrapS, int wrapT) {
-        VintagePBRAtlasTexture pbrAtlas = null;
-        int count = 0;
+        var sprites = new ArrayList<VintagePBRTextureAtlasSprite>();
         int emissiveCount = 0;
         String emissiveSuffix = type == PBRType.SPECULAR
                 && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures() ? EmissiveTextures.suffix() : null;
@@ -99,12 +105,7 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
                             entry.getValue(), type, width, height, mipmapLevels, true);
                     emissiveCount++;
                 }
-                if (pbrAtlas == null) {
-                    pbrAtlas = new VintagePBRAtlasTexture(type, width, height, mipmapLevels,
-                            minFilter, magFilter, wrapS, wrapT);
-                }
-                pbrAtlas.addSprite(sprite);
-                count++;
+                sprites.add(sprite);
             } catch (FileNotFoundException ignored) {
             } catch (IOException exception) {
                 IRIS_LOGGER.warn("Failed to read PBR sprite {}", pbrLocation, exception);
@@ -116,7 +117,9 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
         if (emissiveCount > 0) {
             IRIS_LOGGER.info("Converted {} emissive textures to LabPBR emission masks", emissiveCount);
         }
-        return new LoadResult(pbrAtlas, count);
+        if (sprites.isEmpty()) return new LoadResult(null, 0);
+        var atlas = new VintagePBRAtlasTexture(type, width, height, mipmapLevels, minFilter, magFilter, wrapS, wrapT);
+        return atlas.upload(sprites) ? new LoadResult(atlas, sprites.size()) : new LoadResult(null, 0);
     }
 
     private static final class LoadResult {

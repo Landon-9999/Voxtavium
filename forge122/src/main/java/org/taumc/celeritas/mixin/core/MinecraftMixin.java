@@ -1,6 +1,7 @@
 package org.taumc.celeritas.mixin.core;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
@@ -38,6 +39,12 @@ public class MinecraftMixin {
 
     @Unique
     private long celeritas$completedFrame;
+
+    @WrapMethod(method = "refreshResources")
+    private void celeritas$refreshResources(Operation<Void> original) {
+        Minecraft client = (Minecraft) (Object) this;
+        CeleritasWorldRenderer.reloadResources(client.getResourceManager(), () -> original.call());
+    }
 
     @Inject(method = "runGameLoop", at = @At("HEAD"))
     private void celeritas$beginBenchmarkFrame(CallbackInfo ci) {

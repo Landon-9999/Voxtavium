@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
+import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.network.play.server.SPacketChunkData;
 import net.minecraft.tileentity.TileEntity;
@@ -18,6 +19,7 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.world.World;
 import net.minecraftforge.client.MinecraftForgeClient;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
+import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
 import org.embeddedt.embeddium.impl.gl.profiling.GpuProfiler;
 import org.embeddedt.embeddium.impl.render.chunk.ChunkRenderMatrices;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderFogComponent;
@@ -65,6 +67,46 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
      */
     public static CeleritasWorldRenderer instanceNullable() {
         return SimpleWorldRenderer.Provider.getWorldRendererNullable(Minecraft.getMinecraft().renderGlobal);
+    }
+
+    public static void reloadResources(IResourceManager resources, Runnable reload) {
+        Minecraft client = Minecraft.getMinecraft();
+        if (client.world == null || client.renderGlobal == null || client.getResourceManager() != resources) {
+            reload.run();
+            return;
+        }
+        var renderer = instanceNullable();
+        if (renderer == null || renderer.renderSectionManager == null) {
+            reload.run();
+            return;
+        }
+        renderer.releaseTerrain();
+        try {
+            reload.run();
+        } finally {
+            if (renderer.renderSectionManager == null && renderer.world != null) {
+                renderer.reloadTerrain();
+            }
+        }
+    }
+
+    public void releaseTerrain() {
+        if (this.renderSectionManager == null) return;
+        RenderDevice.enterManagedCode();
+        try {
+            this.prepareForReload();
+        } finally {
+            RenderDevice.exitManagedCode();
+        }
+    }
+
+    public void reloadTerrain() {
+        RenderDevice.enterManagedCode();
+        try {
+            this.reload();
+        } finally {
+            RenderDevice.exitManagedCode();
+        }
     }
 
     @Override
@@ -340,7 +382,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
      * @return True if the entity is visible, otherwise false
      */
     public boolean isEntityVisible(Entity entity) {
-        if (!CeleritasVintage.options().performance.useEntityCulling
+        if (this.renderSectionManager == null || !CeleritasVintage.options().performance.useEntityCulling
                 || this.renderSectionManager.isInShadowPass()) {
             return true;
         }

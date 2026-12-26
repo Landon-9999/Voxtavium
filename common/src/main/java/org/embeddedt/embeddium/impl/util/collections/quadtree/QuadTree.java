@@ -26,109 +26,68 @@ public final class QuadTree<T> extends Rect2i
 
     public QuadTree(Rect2i rect, int minSize, Collection<T> contents, Function<T, Rect2i> sizeFactory)
     {
-        this(rect, minSize, 0);
+        super(rect);
         if (!contents.isEmpty()) {
             Objects.requireNonNull(sizeFactory);
-            contents.forEach(c -> this.insert(c, sizeFactory.apply(c)));
+            for (T item : contents) {
+                this.insert(item, sizeFactory.apply(item), minSize, 1);
+            }
             this.bake();
         }
     }
 
-    private QuadTree(Rect2i rect, int minSize, int depth)
-    {
-        super(rect);
-
-        depth++;
-
-        if (depth < MAX_DEPTH && rect.width() > minSize && rect.width() % 2 == 0)
-        {
-            int childWidth = rect.width() / 2;
-            int childHeight = rect.height() / 2;
-
-            if (rect.width() == rect.height() / 2)
-            {
-                child0 = new QuadTree<>(new Rect2i(rect.x(), rect.y(), rect.width(), childHeight), minSize, depth);
-                child1 = null;
-                child2 = null;
-                child3 = new QuadTree<>(new Rect2i(rect.x(), rect.y() + childHeight, rect.width(), childHeight), minSize, depth);
-            }
-            else if (rect.height() == rect.width() / 2)
-            {
-                child0 = new QuadTree<>(new Rect2i(rect.x(), rect.y(), childWidth, rect.height()), minSize, depth);
-                child1 = new QuadTree<>(new Rect2i(rect.x() + childWidth, rect.y(), childWidth, rect.height()), minSize, depth);
-                child2 = null;
-                child3 = null;
-            }
-            else
-            {
-                child0 = new QuadTree<>(new Rect2i(rect.x(), rect.y(), childWidth, childHeight), minSize, depth);
-                child1 = new QuadTree<>(new Rect2i(rect.x() + childWidth, rect.y(), childWidth, childHeight), minSize, depth);
-                child2 = new QuadTree<>(new Rect2i(rect.x() + childWidth, rect.y() + childHeight, childWidth, childHeight), minSize, depth);
-                child3 = new QuadTree<>(new Rect2i(rect.x(), rect.y() + childHeight, childWidth, childHeight), minSize, depth);
-            }
-        }
-        else
-        {
-            child0 = null;
-            child1 = null;
-            child2 = null;
-            child3 = null;
-        }
+    private QuadTree(int x, int y, int width, int height) {
+        super(x, y, width, height);
     }
 
     private void bake() {
-        if (entries != null) {
-            entries = List.copyOf(entries);
-        }
-        // Postorder traversal
-        if (child0 != null) {
-            child0.bake();
-            if (child0.isEmpty()) {
-                child0 = null;
-            }
-        }
-        if (child1 != null) {
-            child1.bake();
-            if (child1.isEmpty()) {
-                child1 = null;
-            }
-        }
-        if (child2 != null) {
-            child2.bake();
-            if (child2.isEmpty()) {
-                child2 = null;
-            }
-        }
-        if (child3 != null) {
-            child3.bake();
-            if (child3.isEmpty()) {
-                child3 = null;
-            }
-        }
+        if (entries != null) entries = List.copyOf(entries);
+        if (child0 != null) child0.bake();
+        if (child1 != null) child1.bake();
+        if (child2 != null) child2.bake();
+        if (child3 != null) child3.bake();
     }
 
-    private boolean isEmpty() {
-        return entries == null && child0 == null && child1 == null && child2 == null && child3 == null;
-    }
-
-    private boolean tryChildInsert(QuadTree<T> child, T item, Rect2i size) {
-        if (child != null && child.contains(size)) {
-            child.insert(item, size);
-            return true;
-        } else {
-            return false;
+    private QuadTree<T> childFor(Rect2i size) {
+        boolean splitX = width != height / 2;
+        boolean splitY = height != width / 2;
+        int w = splitX ? width / 2 : width;
+        int h = splitY ? height / 2 : height;
+        boolean right = splitX && size.x >= x + w;
+        boolean bottom = splitY && size.y >= y + h;
+        int left = right ? x + w : x;
+        int top = bottom ? y + h : y;
+        if (size.x < left || size.y < top || size.x + size.width > left + w || size.y + size.height > top + h) {
+            return null;
         }
+
+        if (bottom) {
+            if (right) {
+                if (child2 == null) child2 = new QuadTree<>(left, top, w, h);
+                return child2;
+            }
+            if (child3 == null) child3 = new QuadTree<>(left, top, w, h);
+            return child3;
+        }
+        if (right) {
+            if (child1 == null) child1 = new QuadTree<>(left, top, w, h);
+            return child1;
+        }
+        if (child0 == null) child0 = new QuadTree<>(left, top, w, h);
+        return child0;
     }
 
-    private void insert(T item, Rect2i size)
-    {
-        if (tryChildInsert(child0, item, size)) return;
-        if (tryChildInsert(child1, item, size)) return;
-        if (tryChildInsert(child2, item, size)) return;
-        if (tryChildInsert(child3, item, size)) return;
+    private void insert(T item, Rect2i size, int minSize, int depth) {
+        if (depth < MAX_DEPTH && width > minSize && width % 2 == 0) {
+            var child = childFor(size);
+            if (child != null) {
+                child.insert(item, size, minSize, depth + 1);
+                return;
+            }
+        }
 
         if (entries == null) {
-            entries = new ArrayList<>();
+            entries = new ArrayList<>(1);
         }
 
         entries.add(new Entry<>(size, item));
