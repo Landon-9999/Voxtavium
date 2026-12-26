@@ -3,13 +3,11 @@ package org.embeddedt.embeddium.impl.render.chunk;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.embeddedt.embeddium.impl.gl.attribute.GlVertexFormat;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
 import org.embeddedt.embeddium.impl.gl.shader.*;
 import org.embeddedt.embeddium.impl.render.chunk.shader.*;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
-import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.render.shader.ShaderLoader;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,14 +30,16 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
 
     protected GlProgram<ChunkShaderInterface> activeProgram;
 
+    private final ShaderProfile shaderProfile;
     protected final boolean enableLegacyGLPatches;
 
     public ShaderChunkRenderer(RenderDevice device, RenderPassConfiguration<?> renderPassConfiguration) {
         this.device = device;
         this.renderPassConfiguration = renderPassConfiguration;
-        this.enableLegacyGLPatches = !LWJGL.isOpenGLVersionSupported(3, 2);
+        this.shaderProfile = ShaderProfile.current();
+        this.enableLegacyGLPatches = this.shaderProfile != ShaderProfile.MODERN;
         if (this.enableLegacyGLPatches) {
-            LOGGER.warn("System does not support modern GLSL, will attempt to patch terrain shaders");
+            LOGGER.info("Using terrain shader profile {}", this.shaderProfile);
         }
     }
 
@@ -58,31 +58,42 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
         return program;
     }
 
-    private static final Pattern VERSION_DIRECTIVE = Pattern.compile("^#version.*$", Pattern.MULTILINE);
-    private static final Pattern VERTEX_INPUT = Pattern.compile("^in ", Pattern.MULTILINE);
-    private static final Pattern VARYING = Pattern.compile("^(flat )?(?:in|out) ", Pattern.MULTILINE);
-    private static final String LEGACY_PREAMBLE = String.join("\n",
-            "#version 120",
-            "#extension GL_EXT_gpu_shader4 : require",
-            "#define LEGACY",
-            "#define uint unsigned int",
-            "#define texture texture2D"
-    ) + "\n";
+    enum ShaderProfile {
+        MODERN, GLSL_130, GLSL_120;
 
-    private GlShader loadShader(ShaderType type, String path, ShaderConstants constants) {
-        String shaderSource = ShaderParser.parseShader(ShaderLoader.getShaderSource(path), ShaderLoader::getShaderSource, constants);
-        if (this.enableLegacyGLPatches) {
-            if (type != ShaderType.VERTEX && type != ShaderType.FRAGMENT) {
+        private static final Pattern VERSION_DIRECTIVE = Pattern.compile("^#version.*$", Pattern.MULTILINE);
+        private static final Pattern VERTEX_INPUT = Pattern.compile("^in ", Pattern.MULTILINE);
+        private static final Pattern VARYING = Pattern.compile("^(flat )?(?:in|out) ", Pattern.MULTILINE);
+        private static final String LEGACY_PREAMBLE = String.join("\n",
+                "#version 120",
+                "#extension GL_EXT_gpu_shader4 : require",
+                "#define LEGACY",
+                "#define uint unsigned int",
+                "#define texture texture2D"
+        );
+
+        static ShaderProfile current() {
+            if (LWJGL.isOpenGLVersionSupported(3, 2)) return MODERN;
+            return LWJGL.isOpenGLVersionSupported(3, 0) ? GLSL_130 : GLSL_120;
+        }
+
+        String source(ShaderType type, String path, ShaderConstants constants) {
+            String source = ShaderParser.parseShader(ShaderLoader.getShaderSource(path), ShaderLoader::getShaderSource, constants);
+            if (this == MODERN) return source;
+            if (this == GLSL_130) return VERSION_DIRECTIVE.matcher(source).replaceFirst("#version 130");
+
+            source = VERSION_DIRECTIVE.matcher(source).replaceFirst(LEGACY_PREAMBLE);
+            if (type == ShaderType.VERTEX) {
+                source = VERTEX_INPUT.matcher(source).replaceAll("attribute ");
+            } else if (type != ShaderType.FRAGMENT) {
                 throw new IllegalStateException("Cannot load non-vertex/fragment shader on old GL");
             }
-            // Downlevel to GLSL 1.20
-            shaderSource = VERSION_DIRECTIVE.matcher(shaderSource).replaceFirst(LEGACY_PREAMBLE);
-            if (type == ShaderType.VERTEX) {
-                shaderSource = VERTEX_INPUT.matcher(shaderSource).replaceAll("attribute ");
-            }
-            shaderSource = VARYING.matcher(shaderSource).replaceAll("$1varying ");
+            return VARYING.matcher(source).replaceAll("$1varying ");
         }
-        return new GlShader(type, path, shaderSource);
+    }
+
+    private GlShader loadShader(ShaderType type, String path, ShaderConstants constants) {
+        return new GlShader(type, path, this.shaderProfile.source(type, path, constants));
     }
 
     protected GlProgram<ChunkShaderInterface> createShader(String path, ChunkShaderOptions options) {
@@ -103,7 +114,7 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
             for (var attr : options.pass().vertexType().getVertexFormat().getAttributes()) {
                 builder.bindAttribute(attr.getName(), i++);
             }
-            if (!this.enableLegacyGLPatches) {
+            if (this.shaderProfile != ShaderProfile.GLSL_120) {
                 builder.bindFragmentData("fragColor", ChunkShaderBindingPoints.FRAG_COLOR);
             }
             return builder.link((shader) -> new DefaultChunkShaderInterface(shader, options));
