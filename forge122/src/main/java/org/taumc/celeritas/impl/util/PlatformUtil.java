@@ -9,6 +9,7 @@ import org.taumc.celeritas.CeleritasVintage;
 import java.io.File;
 
 public class PlatformUtil {
+    public static final boolean THALLIUM_GAMESCOPE = Boolean.getBoolean("thallium.gamescope");
 
     public static boolean isLoadValid() {
         //TODO Implement. Doesn't seem to be used outside of shaders

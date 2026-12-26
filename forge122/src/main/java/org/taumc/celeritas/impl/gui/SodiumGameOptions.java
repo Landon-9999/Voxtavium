@@ -272,7 +272,8 @@ public class SodiumGameOptions {
         public AsyncOcclusionMode asyncOcclusionMode;
 
         public int applyBackgroundFpsLimit(int currentLimit, boolean focused) {
-            return focused || this.backgroundFpsLimit <= 0 ? currentLimit : Math.min(currentLimit, this.backgroundFpsLimit);
+            if (PlatformUtil.THALLIUM_GAMESCOPE || focused || this.backgroundFpsLimit <= 0) return currentLimit;
+            return Math.min(currentLimit, this.backgroundFpsLimit);
         }
 
         public PerformanceSettings() {

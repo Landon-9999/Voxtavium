@@ -26,6 +26,7 @@ import net.minecraft.client.*;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.impl.render.light.DynamicLightFrame;
 import org.taumc.celeritas.impl.util.ComponentUtil;
+import org.taumc.celeritas.impl.util.PlatformUtil;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -93,10 +94,17 @@ public class SodiumGameOptionPages {
                 .add(OptionImpl.createBuilder(int.class, sodiumOpts)
                         .setId(StandardOptions.Option.BACKGROUND_FRAMERATE)
                         .setName(ComponentUtil.translatable("celeritas.options.background_fps_limit.name"))
-                        .setTooltip(ComponentUtil.translatable("celeritas.options.background_fps_limit.tooltip"))
-                        .setControl(option -> new SliderControl(option, 0, 120, 10,
-                                value -> value == 0 ? ComponentUtil.translatable("options.off")
-                                        : ComponentUtil.translatable("options.framerate", value)))
+                        .setEnabled(!PlatformUtil.THALLIUM_GAMESCOPE)
+                        .setTooltip(ComponentUtil.translatable(PlatformUtil.THALLIUM_GAMESCOPE
+                                ? "celeritas.options.background_fps_limit.gamescope.tooltip"
+                                : "celeritas.options.background_fps_limit.tooltip"))
+                        .setControl(option -> new SliderControl(option, 0, 120, 10, value -> {
+                            if (PlatformUtil.THALLIUM_GAMESCOPE) {
+                                return ComponentUtil.translatable("celeritas.options.background_fps_limit.gamescope");
+                            }
+                            return value == 0 ? ComponentUtil.translatable("options.off")
+                                    : ComponentUtil.translatable("options.framerate", value);
+                        }))
                         .setBinding((opts, value) -> opts.performance.backgroundFpsLimit = value,
                                 opts -> opts.performance.backgroundFpsLimit)
                         .build())
