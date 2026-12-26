@@ -37,23 +37,21 @@ public final class VintageSimplePBRLoader implements PBRTextureLoader<VintageSim
 
     private static MaterialTexture load(ResourceLocation base, IResourceManager resources, PBRType type) {
         ResourceLocation location = new ResourceLocation(base.getNamespace(), type.appendSuffix(base.getPath()));
+        boolean authored = EmissiveTextures.hasTexture(resources, location);
+        String suffix = type == PBRType.SPECULAR && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures()
+                ? EmissiveTextures.suffix() : null;
+        if (!authored && suffix == null) return null;
         boolean directional = VintageDirectionalPBR.isDirectional(location, resources);
-        boolean allowEmission = type.canUseEmission(EmissiveTextures.suffix(), directional)
-                && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures();
-        if (directional && !allowEmission) return null;
+        ResourceLocation overlay = null;
+        if (!authored || directional) {
+            if (!type.canUseEmission(suffix, directional)) return null;
+            overlay = EmissiveTextures.standaloneLocation(base);
+            if (overlay == null || !EmissiveTextures.hasTexture(resources, overlay)) return null;
+        }
         MaterialTexture texture = new MaterialTexture(location);
         try {
-            if (!directional) {
-                try {
-                    texture.loadTexture(resources);
-                    return texture;
-                } catch (FileNotFoundException missing) {
-                    if (!allowEmission) throw missing;
-                }
-            }
-            ResourceLocation overlay = EmissiveTextures.standaloneLocation(base);
-            if (overlay == null) return null;
-            texture.loadEmission(resources, overlay);
+            if (overlay == null) texture.loadTexture(resources);
+            else texture.loadEmission(resources, overlay);
             return texture;
         } catch (FileNotFoundException e) {
             texture.close();

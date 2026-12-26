@@ -37,7 +37,7 @@ public final class CitResources implements IResourcePack {
     private static final Map<ResourceLocation, Optional<Alias>> RESOLVED = new ConcurrentHashMap<>();
     private static final Set<ResourceLocation> REGISTERED = ConcurrentHashMap.newKeySet();
     private static final Set<ResourceLocation> SPRITES = new HashSet<>();
-    private static String emissiveSuffix;
+    private static final Set<String> EXTRA_SPRITE_SUFFIXES = new HashSet<>();
     private static final CitResources ALIASES = new CitResources();
     private static List<IResourcePack> originalPacks = List.of();
     private static boolean rulesPending;
@@ -73,7 +73,7 @@ public final class CitResources implements IResourcePack {
         RESOLVED.clear();
         REGISTERED.clear();
         SPRITES.clear();
-        emissiveSuffix = null;
+        EXTRA_SPRITE_SUFFIXES.clear();
         originalPacks = List.of();
         CitAnimations.clear();
         CitRegistry.discover();
@@ -101,7 +101,7 @@ public final class CitResources implements IResourcePack {
                     String path = name.substring(slash + 1);
                     if (isCtmPath(path)) {
                         ctm |= path.endsWith(".properties");
-                    } else if (!cit && !(path.endsWith(".properties")
+                    } else if (!cit && !CitPackFiles.entityFile(path) && !(path.endsWith(".properties")
                             && (path.startsWith("optifine/sky/") || path.startsWith("mcpatcher/sky/")))) {
                         continue;
                     }
@@ -191,12 +191,11 @@ public final class CitResources implements IResourcePack {
         registerSpriteFile(sprite, "");
         registerSpriteFile(sprite, "_n");
         registerSpriteFile(sprite, "_s");
-        if (emissiveSuffix != null) registerSpriteFile(sprite, emissiveSuffix);
+        for (String suffix : EXTRA_SPRITE_SUFFIXES) registerSpriteFile(sprite, suffix);
     }
 
-    public static void registerEmissiveAliases(String suffix) {
-        if (suffix == null || suffix.equals(emissiveSuffix)) return;
-        emissiveSuffix = suffix;
+    public static void registerSpriteSuffix(String suffix) {
+        if (!EXTRA_SPRITE_SUFFIXES.add(suffix)) return;
         for (ResourceLocation sprite : SPRITES) registerSpriteFile(sprite, suffix);
     }
 

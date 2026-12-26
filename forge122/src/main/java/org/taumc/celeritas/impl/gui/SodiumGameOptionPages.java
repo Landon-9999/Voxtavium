@@ -446,6 +446,16 @@ public class SodiumGameOptionPages {
                                 opts -> opts.advanced.emissiveTextureMode)
                         .setFlags(OptionFlag.REQUIRES_ASSET_RELOAD)
                         .build())
+                .add(OptionImpl.createBuilder(SodiumGameOptions.EntityEmissiveMode.class, sodiumOpts)
+                        .setId(StandardOptions.Option.ENTITY_EMISSIVE_MODE)
+                        .setName(ComponentUtil.translatable("celeritas.options.entity_emissive_mode.name"))
+                        .setTooltip(ComponentUtil.translatable("celeritas.options.entity_emissive_mode.tooltip"))
+                        .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.EntityEmissiveMode.class, new ITextComponent[] {
+                                ComponentUtil.translatable("celeritas.options.entity_emissive_mode.bright"),
+                                ComponentUtil.translatable("celeritas.options.entity_emissive_mode.dull") }))
+                        .setBinding((opts, value) -> opts.advanced.entityEmissiveMode = value,
+                                opts -> opts.advanced.entityEmissiveMode)
+                        .build())
                 .build());
 
         return new OptionPage(StandardOptions.Pages.QUALITY,

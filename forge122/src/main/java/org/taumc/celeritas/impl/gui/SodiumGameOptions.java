@@ -221,6 +221,9 @@ public class SodiumGameOptions {
         this.quality.dynamicLightLimit = DynamicLightFrame.clampLightLimit(this.quality.dynamicLightLimit);
         this.quality.cloudHeightOffset = Math.clamp(this.quality.cloudHeightOffset, -128, 256);
         this.quality.terrainFogDistanceReduction = Math.clamp(this.quality.terrainFogDistanceReduction, 0, 99);
+        if (this.advanced.entityEmissiveMode == null) {
+            this.advanced.entityEmissiveMode = EntityEmissiveMode.BRIGHT;
+        }
         if (this.performance.leafFaceCullingMode == null) {
             this.performance.leafFaceCullingMode = LeafFaceCullingMode.OFF;
         }
@@ -334,6 +337,7 @@ public class SodiumGameOptions {
         public boolean useFastEntityRenderShaders = true;
         public boolean useShaderItemTangents = true;
         public EmissiveTextureMode emissiveTextureMode = EmissiveTextureMode.OFF;
+        public EntityEmissiveMode entityEmissiveMode = EntityEmissiveMode.BRIGHT;
         public boolean useShaderFancyLeaves = true;
         public boolean useShadowBeamSuppression = true;
         public boolean useFlatOcclusionTraversal = true;
@@ -434,6 +438,11 @@ public class SodiumGameOptions {
         public int y(int screenHeight, int overlayHeight) {
             return Math.max(0, this.bottom ? screenHeight - overlayHeight : 0);
         }
+    }
+
+    public enum EntityEmissiveMode {
+        BRIGHT,
+        DULL
     }
 
     public enum EmissiveTextureMode {

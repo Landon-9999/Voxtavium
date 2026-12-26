@@ -15,9 +15,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.skin.EntityTextures;
 import org.taumc.celeritas.impl.render.skin.PlayerSkinTexture;
 import org.taumc.celeritas.impl.shader.pbr.VintageSimpleTexture;
 
@@ -43,6 +45,11 @@ public abstract class MixinTextureManagerPBR {
         if (!(TextureTracker.INSTANCE.getTexture(id) instanceof PlayerSkinTexture skin)) return true;
         ((AbstractTexture) skin.getTexture()).deleteGlTexture();
         return false;
+    }
+
+    @ModifyVariable(method = "bindTexture", at = @At("HEAD"), argsOnly = true)
+    private ResourceLocation celeritas$selectEntityTexture(ResourceLocation location) {
+        return GlStateManager.activeTextureUnit == 0 ? EntityTextures.select(location) : location;
     }
 
     @Inject(method = "bindTexture", at = @At("RETURN"))

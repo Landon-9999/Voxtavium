@@ -83,24 +83,22 @@ public final class VintageAtlasPBRLoader implements PBRTextureLoader<VintageAtla
         String emissiveSuffix = type == PBRType.SPECULAR
                 && CeleritasVintage.options().advanced.emissiveTextureMode.usesLabPbrTextures() ? EmissiveTextures.suffix() : null;
 
+        String basePath = access.celeritas$getBasePath();
         for (Map.Entry<String, TextureAtlasSprite> entry : access.celeritas$getUploadedSprites().entrySet()) {
             ResourceLocation spriteName = new ResourceLocation(entry.getKey());
-            ResourceLocation pbrLocation = new ResourceLocation(spriteName.getNamespace(),
-                    access.celeritas$getBasePath() + "/" + type.appendSuffix(spriteName.getPath()) + ".png");
+            ResourceLocation pbrLocation = EmissiveTextures.spriteFile(basePath, spriteName, type.getSuffix());
             try {
+                boolean authored = EmissiveTextures.hasTexture(resources, pbrLocation);
+                if (!authored && emissiveSuffix == null) continue;
                 boolean directional = VintageDirectionalPBR.isDirectional(pbrLocation, resources);
-                VintagePBRTextureAtlasSprite sprite = null;
-                if (!directional) {
-                    try {
-                        sprite = VintagePBRTextureAtlasSprite.load(resources, pbrLocation,
-                                entry.getValue(), type, width, height, mipmapLevels);
-                    } catch (FileNotFoundException ignored) {
-                    }
-                }
-                if (sprite == null) {
+                VintagePBRTextureAtlasSprite sprite;
+                if (authored && !directional) {
+                    sprite = VintagePBRTextureAtlasSprite.load(resources, pbrLocation,
+                            entry.getValue(), type, width, height, mipmapLevels);
+                } else {
                     if (!type.canUseEmission(emissiveSuffix, directional)) continue;
-                    ResourceLocation emissiveLocation = new ResourceLocation(spriteName.getNamespace(),
-                            access.celeritas$getBasePath() + "/" + spriteName.getPath() + emissiveSuffix + ".png");
+                    ResourceLocation emissiveLocation = EmissiveTextures.spriteFile(basePath, spriteName, emissiveSuffix);
+                    if (!EmissiveTextures.hasTexture(resources, emissiveLocation)) continue;
                     sprite = VintagePBRTextureAtlasSprite.load(resources, emissiveLocation,
                             entry.getValue(), type, width, height, mipmapLevels, true);
                     emissiveCount++;

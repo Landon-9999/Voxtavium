@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.texture.Stitcher;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.resources.IResourceManager;
+import org.taumc.celeritas.impl.render.skin.EntityTextures;
 import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 import org.taumc.celeritas.impl.render.terrain.ctm.ConnectedTextures;
 import org.embeddedt.embeddium.impl.util.collections.quadtree.QuadTree;
@@ -38,7 +39,10 @@ public class TextureAtlasMixin implements TextureMapExtension {
     private void celeritas$registerPackTextures(IResourceManager resources, CallbackInfo ci) {
         this.celeritas$quadTree = QuadTree.empty();
         TextureMap atlas = (TextureMap) (Object) this;
-        if (atlas == Minecraft.getMinecraft().getTextureMapBlocks()) ConnectedTextures.register(atlas, resources);
+        if (atlas == Minecraft.getMinecraft().getTextureMapBlocks()) {
+            ConnectedTextures.register(atlas, resources);
+            EntityTextures.reload(resources);
+        }
         EmissiveTextures.register(atlas, resources, this.mapRegisteredSprites, this.basePath);
     }
 

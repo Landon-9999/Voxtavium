@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.impl.render.entity.EntityDynamicLighting;
 import org.taumc.celeritas.impl.render.entity.SmoothEntityLight;
+import org.taumc.celeritas.impl.render.skin.EntityTextures;
 import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 
 @Mixin(RenderManager.class)
@@ -88,11 +89,19 @@ public abstract class RenderManagerDynamicLightMixin {
     private boolean celeritas$excludeNestedEntityModels(Render<Entity> renderer, Entity entity,
             double x, double y, double z, float yaw, float partialTicks) {
         boolean tileModel = EmissiveTextures.setRenderingTileModel(false);
-        if (!tileModel) return true;
+        if (!tileModel && !EntityTextures.enabled()) return true;
+        Entity previous = EntityTextures.setCurrent(entity);
+        float lightX = OpenGlHelper.lastBrightnessX;
+        float lightY = OpenGlHelper.lastBrightnessY;
         try {
             renderer.doRender(entity, x, y, z, yaw, partialTicks);
         } finally {
+            EntityTextures.setCurrent(previous);
             EmissiveTextures.setRenderingTileModel(tileModel);
+            if (EntityTextures.hasBrightnessOverrides()
+                    && (lightX != OpenGlHelper.lastBrightnessX || lightY != OpenGlHelper.lastBrightnessY)) {
+                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
+            }
         }
         return false;
     }
@@ -108,9 +117,12 @@ public abstract class RenderManagerDynamicLightMixin {
         int previousEyeLight = SmoothEntityLight.capturedEyeLight();
         if (smooth) SmoothEntityLight.setBrightnessCapture(entity, -1);
         boolean tileModel = EmissiveTextures.setRenderingTileModel(false);
+        Entity previousEntity = EntityTextures.setCurrent(EntityTextures.enabled() ? entity : null);
+        restoreLightmap |= EntityTextures.hasBrightnessOverrides();
         try {
             original.call(entity, partialTicks);
         } finally {
+            EntityTextures.setCurrent(previousEntity);
             EmissiveTextures.setRenderingTileModel(tileModel);
             if (smooth) SmoothEntityLight.setBrightnessCapture(previousCaptureEntity, previousEyeLight);
             EntityDynamicLighting.end(previous);
