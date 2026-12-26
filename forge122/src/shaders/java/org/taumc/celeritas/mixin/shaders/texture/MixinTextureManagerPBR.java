@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: LGPL-3.0-only */
 package org.taumc.celeritas.mixin.shaders.texture;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import net.irisshaders.iris.IrisCommon;
 import net.irisshaders.iris.texture.TextureTracker;
 import net.irisshaders.iris.texture.pbr.PBRTextureManager;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.ITextureObject;
 import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
@@ -16,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.taumc.celeritas.CeleritasVintage;
+import org.taumc.celeritas.impl.render.skin.PlayerSkinTexture;
 import org.taumc.celeritas.impl.shader.pbr.VintageSimpleTexture;
 
 @Mixin(TextureManager.class)
@@ -32,6 +35,14 @@ public abstract class MixinTextureManagerPBR {
             ResourceLocation source = ((MixinSimpleTexturePBR) texture).celeritas$getMaterialLocation();
             TextureTracker.INSTANCE.trackTexture(id, new VintageSimpleTexture((SimpleTexture) texture, source));
         }
+    }
+
+    @WrapWithCondition(method = "deleteTexture", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/texture/TextureUtil;deleteTexture(I)V"))
+    private boolean celeritas$releasePlayerSkin(int id) {
+        if (!(TextureTracker.INSTANCE.getTexture(id) instanceof PlayerSkinTexture skin)) return true;
+        ((AbstractTexture) skin.getTexture()).deleteGlTexture();
+        return false;
     }
 
     @Inject(method = "bindTexture", at = @At("RETURN"))

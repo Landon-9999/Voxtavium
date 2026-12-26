@@ -6,6 +6,7 @@ package org.taumc.celeritas.impl.shader.pbr;
 import net.irisshaders.iris.texture.pbr.loader.PBRTextureLoader;
 import net.irisshaders.iris.texture.pbr.loader.PBRTextureLoaderRegistry;
 import org.jetbrains.annotations.Nullable;
+import org.taumc.celeritas.impl.render.skin.PlayerSkinTexture;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -16,6 +17,7 @@ public final class VintagePBRTextureLoaderRegistry implements PBRTextureLoaderRe
     public VintagePBRTextureLoaderRegistry() {
         this.register(VintageAtlasTexture.class, new VintageAtlasPBRLoader());
         this.register(VintageSimpleTexture.class, new VintageSimplePBRLoader());
+        this.register(PlayerSkinTexture.class, PlayerSkinTexture::loadMaterial);
     }
 
     @Override

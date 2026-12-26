@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.impl.render.skin.PlayerSkinTexture;
 
 @Mixin(AbstractTexture.class)
 public abstract class MixinAbstractTexturePBR {
@@ -23,6 +24,7 @@ public abstract class MixinAbstractTexturePBR {
             return;
         }
 
+        if (TextureTracker.INSTANCE.getTexture(this.glTextureId) instanceof PlayerSkinTexture skin) skin.close();
         TextureTracker.INSTANCE.onDeleteTexture(this.glTextureId);
         PBRTextureManager.INSTANCE.onDeleteTexture(this.glTextureId);
     }
