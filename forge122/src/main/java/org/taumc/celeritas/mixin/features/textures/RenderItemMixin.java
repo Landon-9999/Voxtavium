@@ -59,6 +59,9 @@ public abstract class RenderItemMixin {
     private final StandardItemMeshCache celeritas$itemMeshCache = new StandardItemMeshCache();
 
     @Unique
+    private boolean celeritas$drawingRetainedItem;
+
+    @Unique
     private final ArrayList<BakedQuad> celeritas$simpleQuads = new ArrayList<>();
 
     @Unique
@@ -83,6 +86,10 @@ public abstract class RenderItemMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraftforge/client/ForgeHooksClient;renderLitItem(Lnet/minecraft/client/renderer/RenderItem;Lnet/minecraft/client/renderer/block/model/IBakedModel;ILnet/minecraft/item/ItemStack;)V"))
     private void celeritas$renderStandardItem(RenderItem renderer, IBakedModel model, int color,
                                              ItemStack stack, Operation<Void> original) {
+        if (this.celeritas$drawingRetainedItem) {
+            original.call(renderer, model, color, stack);
+            return;
+        }
         if (!CeleritasVintage.options().performance.useItemPerformance) {
             this.celeritas$itemMeshCache.clear();
             original.call(renderer, model, color, stack);
@@ -96,10 +103,10 @@ public abstract class RenderItemMixin {
         BufferBuilder buffer = tessellator.getBuffer();
         if (buffer.getClass() == BufferBuilder.class) {
             var simple = StandardItemModel.simpleGeometry(model);
-            if (simple != null && celeritas$canRetain(renderer, buffer, color, stack)) {
+            if (simple != null && celeritas$canRetain(renderer, buffer, color)) {
                 try {
                     if (StandardItemModel.collectSimpleQuads(simple, this.celeritas$simpleQuads)
-                            && celeritas$drawRetained(model, this.celeritas$simpleQuads)) return;
+                            && celeritas$drawRetained(model, this.celeritas$simpleQuads, stack)) return;
                 } finally {
                     this.celeritas$simpleQuads.clear();
                 }
@@ -111,7 +118,7 @@ public abstract class RenderItemMixin {
             return;
         }
         if (quads.isEmpty()) return;
-        if (celeritas$canRetain(renderer, buffer, color, stack) && celeritas$drawRetained(model, quads)) return;
+        if (celeritas$canRetain(renderer, buffer, color) && celeritas$drawRetained(model, quads, stack)) return;
         float brightnessX = OpenGlHelper.lastBrightnessX;
         float brightnessY = OpenGlHelper.lastBrightnessY;
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.ITEM);
@@ -122,21 +129,28 @@ public abstract class RenderItemMixin {
     }
 
     @Unique
-    private boolean celeritas$canRetain(RenderItem renderer, BufferBuilder buffer, int color, ItemStack stack) {
+    private boolean celeritas$canRetain(RenderItem renderer, BufferBuilder buffer, int color) {
         return color == -1 && renderer.getClass() == RenderItem.class
                 && this.itemColors.getClass() == ItemColors.class
-                && !((ItemColorsAccessor) this.itemColors).celeritas$getItemColorHandlers().containsKey(stack.getItem().delegate)
                 && ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && StandardItemModel.hasGpuFormat(DefaultVertexFormats.ITEM)
                 && !((ModelBufferBuilderAccessor) buffer).celeritas$isModelBufferDrawing()
                 && !DisplayListState.isCompiling() && RetainedItemGlint.canDraw();
     }
 
     @Unique
-    private boolean celeritas$drawRetained(IBakedModel model, List<BakedQuad> quads) {
-        if (!this.celeritas$itemMeshCache.draw(model, quads)) return false;
-        celeritas$markItemSprites(quads);
-        GlStateManager.resetColor();
-        return true;
+    private boolean celeritas$drawRetained(IBakedModel model, List<BakedQuad> quads, ItemStack stack) {
+        boolean tinted = ((ItemColorsAccessor) this.itemColors).celeritas$getItemColorHandlers()
+                .containsKey(stack.getItem().delegate);
+        this.celeritas$drawingRetainedItem = true;
+        try {
+            if (!this.celeritas$itemMeshCache.draw(model, quads, tinted ? this.itemColors : null, stack,
+                    EntityRenderer.anaglyphEnable)) return false;
+            celeritas$markItemSprites(quads);
+            GlStateManager.resetColor();
+            return true;
+        } finally {
+            this.celeritas$drawingRetainedItem = false;
+        }
     }
 
     @WrapOperation(method = "renderQuads", at = @At(value = "INVOKE",

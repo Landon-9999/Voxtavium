@@ -34,19 +34,22 @@ public final class ItemVertexColors {
             this.scratch = new int[data.length];
         }
         System.arraycopy(data, 0, this.scratch, 0, data.length);
+        for (int vertex = 0; vertex < 4; vertex++) {
+            int index = vertex * stride + offset;
+            this.scratch[index] = multiply(data[index], tint);
+        }
+        buffer.addVertexData(this.scratch);
+        return true;
+    }
+
+    static int multiply(int color, int tint) {
         int red = (tint >>> 16) & 255;
         int green = (tint >>> 8) & 255;
         int blue = tint & 255;
         int alpha = tint >>> 24;
-        for (int vertex = 0; vertex < 4; vertex++) {
-            int index = vertex * stride + offset;
-            int color = data[index];
-            this.scratch[index] = ((color & 255) * red / 255)
-                    | ((((color >>> 8) & 255) * green / 255) << 8)
-                    | ((((color >>> 16) & 255) * blue / 255) << 16)
-                    | (((color >>> 24) * alpha / 255) << 24);
-        }
-        buffer.addVertexData(this.scratch);
-        return true;
+        return ((color & 255) * red / 255)
+                | ((((color >>> 8) & 255) * green / 255) << 8)
+                | ((((color >>> 16) & 255) * blue / 255) << 16)
+                | (((color >>> 24) * alpha / 255) << 24);
     }
 }

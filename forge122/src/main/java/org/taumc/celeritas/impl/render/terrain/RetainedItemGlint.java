@@ -54,16 +54,75 @@ public final class RetainedItemGlint {
     }
 
     public void draw() {
+        this.draw(null);
+    }
+
+    void draw(TintRuns runs) {
         BatchGlState state = BatchGlState.current();
         int previousArray = state == null ? GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING)
                 : state.vertexArrayBinding();
         long savedBindings = state == null ? 0 : state.saveClientArrayBindings();
         try {
             GL30.glBindVertexArray(this.vertexArray);
-            GL11.glDrawArrays(GL11.GL_QUADS, 0, this.vertexCount);
+            if (runs == null) GL11.glDrawArrays(GL11.GL_QUADS, 0, this.vertexCount);
+            else runs.draw();
         } finally {
             GL30.glBindVertexArray(previousArray);
             if (state != null) state.restoreClientArrayBindings(savedBindings);
+        }
+    }
+
+    static final class TintRuns {
+        private static final int MAX_RUNS = 16;
+        private final int[] endVertices = new int[MAX_RUNS];
+        private final float[] previousColor = new float[4];
+        final int[] indices = new int[MAX_RUNS];
+        final int[] baseColors = new int[MAX_RUNS];
+        final int[] colors = new int[MAX_RUNS];
+        int size;
+
+        boolean append(int tint, int[] data) {
+            int base = 0;
+            if (tint != -1) {
+                base = data[3];
+                if (data[10] != base || data[17] != base || data[24] != base) return false;
+            }
+            int last = this.size - 1;
+            if (last >= 0 && this.indices[last] == tint && this.baseColors[last] == base) {
+                this.endVertices[last] += 4;
+                return true;
+            }
+            if (this.size == MAX_RUNS) return false;
+            this.endVertices[this.size] = last < 0 ? 4 : this.endVertices[last] + 4;
+            this.indices[this.size] = tint;
+            this.baseColors[this.size] = base;
+            this.size++;
+            return true;
+        }
+
+        private void draw() {
+            GL11.glGetFloatv(GL11.GL_CURRENT_COLOR, this.previousColor);
+            boolean colorArray = true;
+            try {
+                int first = 0;
+                for (int run = 0; run < this.size; run++) {
+                    if (this.indices[run] == -1) {
+                        if (!colorArray) GL11.glEnableClientState(GL11.GL_COLOR_ARRAY);
+                        colorArray = true;
+                    } else {
+                        if (colorArray) GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
+                        colorArray = false;
+                        int color = this.colors[run];
+                        GL11.glColor4ub((byte) color, (byte) (color >>> 8), (byte) (color >>> 16), (byte) (color >>> 24));
+                    }
+                    int end = this.endVertices[run];
+                    GL11.glDrawArrays(GL11.GL_QUADS, first, end - first);
+                    first = end;
+                }
+            } finally {
+                if (!colorArray) GL11.glEnableClientState(GL11.GL_COLOR_ARRAY);
+                GL11.glColor4fv(this.previousColor);
+            }
         }
     }
 

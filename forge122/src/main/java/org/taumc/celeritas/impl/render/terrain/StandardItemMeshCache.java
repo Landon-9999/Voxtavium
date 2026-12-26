@@ -4,6 +4,8 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.IBakedModel;
+import net.minecraft.client.renderer.color.ItemColors;
+import net.minecraft.item.ItemStack;
 
 import java.util.Arrays;
 import java.util.List;
@@ -16,17 +18,23 @@ public final class StandardItemMeshCache {
 
     private final Reference2ObjectLinkedOpenHashMap<IBakedModel, Entry> entries = new Reference2ObjectLinkedOpenHashMap<>();
     private final ReferenceLinkedOpenHashSet<IBakedModel> recentMisses = new ReferenceLinkedOpenHashSet<>();
+    private final RetainedItemGlint.TintRuns tintRuns = new RetainedItemGlint.TintRuns();
     private int retainedBytes;
 
-    public boolean draw(IBakedModel model, List<BakedQuad> quads) {
+    public boolean draw(IBakedModel model, List<BakedQuad> quads, ItemColors colors, ItemStack stack, boolean anaglyph) {
         int count = quads.size();
+        if (count == 0 || count > MAX_BYTES / BYTES_PER_QUAD) return false;
+        RetainedItemGlint.TintRuns runs = null;
+        if (colors != null) {
+            if (!StandardItemModel.collectTintRuns(quads, this.tintRuns)) return false;
+            if (this.tintRuns.size > 1 || this.tintRuns.indices[0] != -1) runs = this.tintRuns;
+        }
         Entry entry = this.entries.getAndMoveToLast(model);
         if (entry != null && !entry.matches(quads, count)) {
             this.discard(this.entries.remove(model));
             entry = null;
         }
         if (entry == null) {
-            if (count > MAX_BYTES / BYTES_PER_QUAD) return false;
             if (!this.recentMisses.remove(model)) {
                 if (this.recentMisses.size() == MAX_ENTRIES) this.recentMisses.removeFirst();
                 this.recentMisses.add(model);
@@ -40,7 +48,14 @@ public final class StandardItemMeshCache {
             this.entries.putAndMoveToLast(model, entry);
             this.retainedBytes += bytes;
         }
-        entry.mesh.draw();
+        if (runs != null) {
+            for (int i = 0; i < runs.size; i++) {
+                if (runs.indices[i] == -1) continue;
+                int tint = ItemQuadWriter.resolveTint(colors, stack, runs.indices[i], anaglyph);
+                runs.colors[i] = ItemVertexColors.multiply(runs.baseColors[i], tint);
+            }
+        }
+        entry.mesh.draw(runs);
         return true;
     }
 

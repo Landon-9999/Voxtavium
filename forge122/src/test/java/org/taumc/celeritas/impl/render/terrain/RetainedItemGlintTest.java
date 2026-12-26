@@ -95,13 +95,83 @@ public final class RetainedItemGlintTest {
         GL20.glUseProgram(0);
         GL20.glDeleteProgram(program);
         checkFullClientStack(mesh, oldArray, oldBuffer);
+        checkTintRuns(oldArray, oldBuffer);
         mesh.delete();
         mesh.delete();
         check(!GL30.glIsVertexArray(vao) && !GL15.glIsBuffer(vbo), "geometry released");
         checkBindingTracking();
         check(GL11.glGetError() == GL11.GL_NO_ERROR, "OpenGL errors");
         System.out.println("PASS: caller VAO " + (defaultArray ? "zero" : "nonzero")
-                + ", 24 pixel comparisons, 1000 retained draws, 16 tracked-binding cases, retained arrays, full client stack, shader fallback and deletion");
+                + ", 24 glint and 3 tinted pixel comparisons, 1000 retained draws, 16 tracked-binding cases, retained arrays, full client stack, shader fallback and deletion");
+    }
+
+    private static void checkTintRuns(int vao, int vbo) throws Exception {
+        var runs = new RetainedItemGlint.TintRuns();
+        check(!runs.append(0, vertices()), "varying tinted vertex colors require the CPU path");
+        int[][] quads = {vertices(), vertices(), vertices(), vertices(), vertices(), vertices()};
+        int[] base = {0x7080a0d0, 0x7080a0d0, 0, 0x9080a0d0, 0x50ffffff, 0x4080a0d0};
+        int[] vertices = new int[quads.length * 28];
+        for (int i = 0; i < quads.length; i++) {
+            for (int v = 0; v < 4; v++) {
+                int offset = v * 7 + 3;
+                quads[i][offset] = i == 2 ? quads[i][offset] & 0x60ffffff : base[i];
+            }
+            System.arraycopy(quads[i], 0, vertices, i * 28, 28);
+        }
+
+        setup(0);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glEnable(GL11.GL_LIGHTING);
+        GL11.glEnable(GL11.GL_LIGHT0);
+        GL11.glEnable(GL11.GL_COLOR_MATERIAL);
+        RetainedItemGlint mesh = new RetainedItemGlint(vertices);
+        try {
+            int[] indices = {0, 0, -1, 1, 1, 0};
+            float[] last = null;
+            for (int pass = 0; pass < 3; pass++) {
+                if (pass == 2) indices[5] = 1;
+                int[] palette = {pass == 0 ? 0x0030c090 : 0x80f06010, 0x105070f0};
+                int[] expectedVertices = vertices.clone();
+                runs.size = 0;
+                for (int i = 0; i < indices.length; i++) {
+                    check(runs.append(indices[i], quads[i]), "eligible tint run");
+                    if (indices[i] == -1) continue;
+                    check(runs.indices[runs.size - 1] == indices[i] && runs.baseColors[runs.size - 1] == base[i],
+                            "item color lookup and baked RGBA for each run");
+                    int tint = palette[indices[i]];
+                    int color = (base[i] & 0xff000000)
+                            | ((base[i] & 255) * (tint >>> 16 & 255) / 255)
+                            | ((base[i] >>> 8 & 255) * (tint >>> 8 & 255) / 255 << 8)
+                            | ((base[i] >>> 16 & 255) * (tint & 255) / 255 << 16);
+                    for (int v = 0; v < 4; v++) expectedVertices[i * 28 + v * 7 + 3] = color;
+                    runs.colors[runs.size - 1] = color;
+                }
+                check(runs.size == 5, "only adjacent identical tint and base colors coalesce");
+                float[] expected = render(() -> clientDraw(expectedVertices));
+                float[] current = {0.125f, 0.5f, 0.25f, 0.75f};
+                GL11.glColor4fv(current);
+                float[] actual = render(() -> mesh.draw(runs));
+                float[] restored = new float[4];
+                GL11.glGetFloatv(GL11.GL_CURRENT_COLOR, restored);
+                check(Arrays.equals(current, restored), "caller color restored");
+                state(vao, vbo);
+                retainedState(handle(mesh, "vertexArray"), handle(mesh, "vertexBuffer"));
+                check(!Arrays.equals(actual, last), "changed item color or index changes the rendered pixels");
+                last = actual;
+                for (int pixel = 0; pixel < actual.length; pixel++) {
+                    check(Math.abs(expected[pixel] - actual[pixel]) < 0.00001f, "tinted pixel parity at " + pass + ":" + pixel);
+                }
+            }
+            check(Arrays.equals(render(() -> clientDraw(vertices)), render(mesh::draw)), "plain draw still uses baked colors");
+            runs.size = 0;
+            for (int i = 0; i < runs.indices.length; i++) check(runs.append(i, quads[0]), "bounded tint run");
+            check(!runs.append(0, quads[0]), "fragmented tints require the CPU path");
+        } finally {
+            GL11.glDisable(GL11.GL_COLOR_MATERIAL);
+            GL11.glDisable(GL11.GL_LIGHT0);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            mesh.delete();
+        }
     }
 
     private static void checkFullClientStack(RetainedItemGlint mesh, int vao, int vbo) {
@@ -280,7 +350,7 @@ public final class RetainedItemGlintTest {
             for (int array : new int[]{GL11.GL_VERTEX_ARRAY, GL11.GL_COLOR_ARRAY, GL11.GL_TEXTURE_COORD_ARRAY, GL11.GL_NORMAL_ARRAY}) {
                 GL11.glEnableClientState(array);
             }
-            GL11.glDrawArrays(GL11.GL_QUADS, 0, 4);
+            GL11.glDrawArrays(GL11.GL_QUADS, 0, vertices.length / 7);
         } finally {
             GL30.glBindVertexArray(vao);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);

@@ -40,24 +40,14 @@ public final class ItemQuadWriter {
                 BakedQuad quad = quads.get(i);
                 int tint = color;
                 if (itemTint && quad.hasTintIndex()) {
-                    tint = itemColors.colorMultiplier(stack, quad.getTintIndex());
-                    if (anaglyph) tint = TextureUtil.anaglyphColor(tint);
-                    tint |= 0xFF000000;
+                    tint = resolveTint(itemColors, stack, quad.getTintIndex(), anaglyph);
                 }
                 int start = i * 28;
                 System.arraycopy(quad.getVertexData(), 0, this.vertices, start, 28);
                 if (tint != -1) {
-                    int red = (tint >>> 16) & 255;
-                    int green = (tint >>> 8) & 255;
-                    int blue = tint & 255;
-                    int alpha = tint >>> 24;
                     for (int vertex = 0; vertex < 4; vertex++) {
                         int index = start + vertex * 7 + 3;
-                        int source = this.vertices[index];
-                        this.vertices[index] = ((source & 255) * red / 255)
-                                | ((((source >>> 8) & 255) * green / 255) << 8)
-                                | ((((source >>> 16) & 255) * blue / 255) << 16)
-                                | (((source >>> 24) * alpha / 255) << 24);
+                        this.vertices[index] = ItemVertexColors.multiply(this.vertices[index], tint);
                     }
                 }
             }
@@ -66,5 +56,11 @@ public final class ItemQuadWriter {
         } finally {
             this.writing = false;
         }
+    }
+
+    static int resolveTint(ItemColors colors, ItemStack stack, int index, boolean anaglyph) {
+        int tint = colors.colorMultiplier(stack, index);
+        if (anaglyph) tint = TextureUtil.anaglyphColor(tint);
+        return tint | 0xFF000000;
     }
 }

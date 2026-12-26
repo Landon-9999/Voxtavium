@@ -56,6 +56,15 @@ public final class StandardItemModel {
                 && quad.getVertexData().length == 28 && quad.shouldApplyDiffuseLighting();
     }
 
+    static boolean collectTintRuns(List<BakedQuad> quads, RetainedItemGlint.TintRuns runs) {
+        runs.size = 0;
+        for (int i = 0; i < quads.size(); i++) {
+            BakedQuad quad = quads.get(i);
+            if (!runs.append(quad.getTintIndex(), quad.getVertexData())) return false;
+        }
+        return true;
+    }
+
     public static List<BakedQuad> getQuads(IBakedModel model) {
         if (model.getClass() != BakedItemModel.class
                 && model.getClass() != BakedItemModel.BakedGuiItemModel.class) return null;
