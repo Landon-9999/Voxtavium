@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.entity.Entity;
+import net.minecraft.network.play.server.SPacketChunkData;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityMobSpawner;
 import net.minecraft.util.BlockRenderLayer;
@@ -30,6 +31,7 @@ import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.impl.gui.SodiumGameOptions.LeafFaceCullingMode;
 import org.taumc.celeritas.impl.render.entity.EntityShadowBatch;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
 import org.taumc.celeritas.mixin.core.terrain.ActiveRenderInfoAccessor;
@@ -125,10 +127,6 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         }
 
         GlStateManager.resetColor();
-    }
-
-    public void restoreViewport(Viewport viewport) {
-        this.currentViewport = viewport;
     }
 
     public static CameraState captureCameraState(float ticks) {
@@ -242,10 +240,81 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
         return this.visibleBlockEntityCount;
     }
 
-    public void onBlockOcclusionChanged(BlockPos pos, boolean becameOpaque) {
-        if (this.renderSectionManager != null) {
-            this.renderSectionManager.onBlockOcclusionChanged(pos, becameOpaque);
+    private static final int NEARBY_CHANGE_RADIUS = 16;
+    private SPacketChunkData chunkUpdate;
+
+    public SPacketChunkData swapChunkUpdate(SPacketChunkData packet) {
+        var previous = this.chunkUpdate;
+        this.chunkUpdate = packet;
+        return previous;
+    }
+
+    public boolean isNearbyBlockChange(BlockPos pos) {
+        var viewport = this.currentViewport;
+        if (viewport == null || CeleritasVintage.options().performance.alwaysDeferChunkUpdates) return false;
+        var camera = viewport.getBlockCoord();
+        return pos.distanceSq(camera.x(), camera.y(), camera.z()) < NEARBY_CHANGE_RADIUS * NEARBY_CHANGE_RADIUS;
+    }
+
+    public void scheduleBlockRange(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean important) {
+        var manager = this.renderSectionManager;
+        if (manager == null) return;
+        if (!Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
+            manager.scheduleAsyncTask(() -> this.scheduleChangedBlocks(manager, minX, minY, minZ, maxX, maxY, maxZ, important, true));
+            return;
         }
+        var packet = this.chunkUpdate;
+        if (packet != null && minX == packet.getChunkX() << 4 && minZ == packet.getChunkZ() << 4
+                && maxX == minX + 15 && maxZ == minZ + 15 && minY == 0 && maxY == 256) {
+            if (!packet.isFullChunk()) {
+                int mask = packet.getExtractedSize() & 0xffff;
+                while (mask != 0) {
+                    int first = Integer.numberOfTrailingZeros(mask);
+                    int end = first + Integer.numberOfTrailingZeros(~(mask >>> first));
+                    this.scheduleChangedBlocks(manager, minX, first << 4, minZ, maxX, (end << 4) - 1, maxZ, important, true);
+                    mask &= -1 << end;
+                }
+                return;
+            }
+            this.scheduleChangedBlocks(manager, minX, minY, minZ, maxX, maxY, maxZ, important, false);
+            return;
+        }
+        this.scheduleChangedBlocks(manager, minX, minY, minZ, maxX, maxY, maxZ, important, true);
+    }
+
+    private void scheduleChangedBlocks(VintageRenderSectionManager manager, int minX, int minY, int minZ,
+                                       int maxX, int maxY, int maxZ, boolean important, boolean prioritizeNearby) {
+        manager.onBlockRangeChanged(minX, minY, minZ, maxX, maxY, maxZ);
+        var options = CeleritasVintage.options().performance;
+        int border = options.leafFaceCullingMode == LeafFaceCullingMode.SMART ? 2 : 1;
+        var viewport = this.currentViewport;
+        var camera = !prioritizeNearby || important || options.alwaysDeferChunkUpdates || viewport == null
+                ? null : viewport.getBlockCoord();
+        int firstY = Math.max(0, (minY - border) >> 4);
+        int lastY = Math.min(15, (maxY + border) >> 4);
+        for (int x = (minX - border) >> 4; x <= (maxX + border) >> 4; x++) {
+            double dx = camera == null ? 0 : distanceToChanges(camera.x(), x, minX, maxX, border);
+            for (int z = (minZ - border) >> 4; z <= (maxZ + border) >> 4; z++) {
+                double horizontal = camera == null ? 0 : dx + distanceToChanges(camera.z(), z, minZ, maxZ, border);
+                for (int y = firstY; y <= lastY; y++) {
+                    boolean nearby = camera != null && horizontal + distanceToChanges(camera.y(), y, minY, maxY, border)
+                            < NEARBY_CHANGE_RADIUS * NEARBY_CHANGE_RADIUS;
+                    manager.scheduleRebuild(x, y, z, important || nearby);
+                }
+            }
+        }
+    }
+
+    private static double distanceToChanges(int camera, int section, int min, int max, int border) {
+        int start = Math.max(min, (section << 4) - border);
+        int end = Math.min(max, (section << 4) + 15 + border);
+        double distance = Math.max(0, Math.max(start - camera, camera - end));
+        return distance * distance;
+    }
+
+    public void onBlockOcclusionChanged(BlockPos pos, boolean becameOpaque) {
+        var manager = this.renderSectionManager;
+        if (manager != null) manager.onBlockOcclusionChanged(pos, becameOpaque);
     }
 
     private void prepareBlockEntityLightmapCoordinates(TileEntity tileEntity) {

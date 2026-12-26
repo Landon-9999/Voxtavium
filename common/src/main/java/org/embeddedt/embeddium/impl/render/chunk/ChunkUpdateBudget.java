@@ -12,7 +12,7 @@ public final class ChunkUpdateBudget {
     private long uploadNanos;
     private long preparationEstimate = 250_000L;
     private long uploadEstimate = 250_000L;
-    private int preparations;
+    private int deferredPreparations;
 
     public void beginFrame(long now) {
         if (this.initialized) {
@@ -35,18 +35,20 @@ public final class ChunkUpdateBudget {
         this.previousFrameStart = now;
         this.preparationNanos = 0L;
         this.uploadNanos = 0L;
-        this.preparations = 0;
+        this.deferredPreparations = 0;
     }
 
     public boolean canPrepare() {
-        return this.preparations == 0 || this.preparationNanos + this.preparationEstimate <= this.budgetNanos / 2;
+        return this.deferredPreparations == 0 || this.preparationNanos + this.preparationEstimate <= this.budgetNanos / 2;
     }
 
-    public void recordPreparation(long durationNanos) {
+    public void recordPreparation(long durationNanos, boolean immediate) {
         long duration = Math.max(1L, durationNanos);
         this.preparationNanos += duration;
-        this.preparationEstimate = estimate(this.preparationEstimate, duration);
-        this.preparations++;
+        if (!immediate) {
+            this.preparationEstimate = estimate(this.preparationEstimate, duration);
+            this.deferredPreparations++;
+        }
     }
 
     public int uploadLimit(int available) {

@@ -4,6 +4,7 @@ import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.RenderDevice;
 import org.embeddedt.embeddium.impl.render.chunk.ChunkRenderMatrices;
 import org.embeddedt.embeddium.impl.render.chunk.ChunkRenderer;
+import org.embeddedt.embeddium.impl.render.chunk.ChunkUpdateType;
 import org.embeddedt.embeddium.impl.render.chunk.RenderPassConfiguration;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSectionManager;
@@ -27,9 +28,13 @@ public final class ShadowFrameOrderCheck {
         for (var selected : AsyncOcclusionMode.values()) {
             mode = selected;
             checkTerrainFirst();
+            checkOverlappingSearches();
             checkShadowFirst();
+            checkTranslucentSort(false, false);
+            checkTranslucentSort(false, true);
+            checkTranslucentSort(true, true);
         }
-        System.out.println("Shadow frame order checks passed: " + AsyncOcclusionMode.values().length * 2);
+        System.out.println("Shadow frame order checks passed: " + AsyncOcclusionMode.values().length * 6);
     }
 
     private static Viewport player(int x) {
@@ -63,6 +68,59 @@ public final class ShadowFrameOrderCheck {
             manager.terrain(8);
             manager.expect(4, false, false);
             manager.expect(8, true, true);
+        }
+    }
+
+    private static void checkOverlappingSearches() {
+        try (var manager = new Manager(false)) {
+            manager.add(0);
+            manager.add(4);
+            manager.terrain(0);
+            manager.update(player(4), false);
+            manager.updateForShadowPass(player(4), player(4), false);
+            if (mode == AsyncOcclusionMode.EVERYTHING) manager.expect(0, true, true);
+            manager.finishTerrainGraphUpdate();
+            manager.expect(4, true, true);
+            manager.expect(0, false, false);
+            manager.finishAllGraphUpdates();
+            manager.update(player(0), false);
+            manager.updateForShadowPass(player(0), player(64), false);
+            manager.expect(0, true, true);
+            manager.finishAllGraphUpdates();
+        }
+    }
+
+    private static void checkTranslucentSort(boolean shadowFirst, boolean important) {
+        try (var manager = new Manager(shadowFirst)) {
+            manager.add(0);
+            var section = manager.getRenderSection(0, 8, 0);
+            section.getRegion().createStorage(BenchRenderPasses.TRANSLUCENT, manager.getRenderPassConfiguration());
+            manager.terrain(0);
+            section.setNeedsDynamicTranslucencySorting(true);
+            manager.important = important;
+            manager.markGraphDirty();
+
+            var moved = new Viewport((a, b, c, d, e, f) -> true, new Vector3d(10.5, 136.5, 8.5));
+            if (shadowFirst) manager.updateForShadowPass(moved, moved, false);
+            manager.update(moved, false);
+            if (!shadowFirst) manager.updateForShadowPass(moved, moved, false);
+            manager.finishAllGraphUpdates();
+
+            manager.expectSort(section, important ? ChunkUpdateType.IMPORTANT_SORT : ChunkUpdateType.SORT);
+            if (!important) {
+                manager.updateChunks(false);
+                var previous = section.getBuildCancellationToken();
+                require(previous != null, "Ordinary sort should be awaiting upload");
+                int sequence = section.getLastSubmittedFrame();
+                manager.important = true;
+                manager.terrain(0);
+                manager.expectSort(section, ChunkUpdateType.IMPORTANT_SORT);
+                manager.updateChunks(false);
+                manager.uploadChunks();
+                require(previous.isCancelled() && section.getLastBuiltFrame() > sequence
+                                && section.getPendingUpdate() == null && section.getBuildCancellationToken() == null,
+                        "Urgent sort must replace the older camera sort before upload");
+            }
         }
     }
 
@@ -104,6 +162,7 @@ public final class ShadowFrameOrderCheck {
         private final boolean shadowFirst;
         private final ChunkBuildContext context;
         private boolean shadow;
+        private boolean important;
 
         Manager(boolean shadowFirst) {
             this(shadowFirst, new ChunkBuildContext(BenchRenderPasses.configuration()));
@@ -147,6 +206,12 @@ public final class ShadowFrameOrderCheck {
             }
         }
 
+        void expectSort(RenderSection section, ChunkUpdateType type) {
+            var queue = this.renderListManager.getRebuildLists().byUpdateType().get(type);
+            require(section.getPendingUpdate() == type && queue.size() == 1 && queue.peek() == section,
+                    "Expected one " + type + " in the published terrain queue, shadowFirst=" + this.shadowFirst);
+        }
+
         void expect(int x, boolean visible, boolean geometry) {
             require(this.renderListManager.isSectionVisible(x, 8, 0) == visible,
                     "Unexpected player visibility at " + x);
@@ -164,6 +229,8 @@ public final class ShadowFrameOrderCheck {
 
         @Override
         protected AsyncOcclusionMode getAsyncOcclusionMode() { return mode; }
+        @Override
+        protected boolean allowImportantRebuilds() { return this.important; }
         @Override
         protected boolean isShadowPassBeforeTerrain() { return this.shadowFirst; }
         @Override

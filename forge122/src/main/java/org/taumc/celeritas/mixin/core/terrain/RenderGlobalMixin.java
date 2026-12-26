@@ -49,6 +49,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.CeleritasVintage;
@@ -172,10 +173,24 @@ public abstract class RenderGlobalMixin implements SimpleWorldRenderer.Provider<
         DynamicLighting.invalidateSources();
     }
 
+    @ModifyArg(method = "notifyBlockUpdate", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;markBlocksForUpdate(IIIIIIZ)V"), index = 6)
+    private boolean celeritas$prioritizeNearbyBlockChange(boolean important, @Local(argsOnly = true) BlockPos pos) {
+        return important || this.renderer.isNearbyBlockChange(pos);
+    }
+
+    @Redirect(method = "markBlockRangeForRenderUpdate", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;markBlocksForUpdate(IIIIIIZ)V"))
+    private void celeritas$rebuildChangedRange(RenderGlobal instance, int minX, int minY, int minZ,
+            int maxX, int maxY, int maxZ, boolean important) {
+        this.renderer.scheduleBlockRange(minX + 1, minY + 1, minZ + 1, maxX - 1, maxY - 1, maxZ - 1, important);
+    }
+
     @Inject(method = "notifyBlockUpdate", at = @At("HEAD"))
     private void celeritas$invalidateOnBlockChange(World world, BlockPos pos, IBlockState oldState, IBlockState newState, int flags, CallbackInfo ci) {
         if (CeleritasVintage.options().performance.leafFaceCullingMode == LeafFaceCullingMode.SMART) {
-            LeafFaceCulling.rebuildSecondLayer(this.renderer, world, pos, oldState, newState, (flags & 8) != 0);
+            LeafFaceCulling.rebuildSecondLayer(this.renderer, world, pos, oldState, newState,
+                    (flags & 8) != 0 || this.renderer.isNearbyBlockChange(pos));
         }
         if (oldState == null || newState == null) {
             this.renderer.onBlockOcclusionChanged(pos, true);

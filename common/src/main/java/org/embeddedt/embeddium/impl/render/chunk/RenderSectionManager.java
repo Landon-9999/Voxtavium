@@ -73,9 +73,14 @@ public abstract class RenderSectionManager {
     private final Long2ReferenceMap<RenderSection> sectionByPosition = new Long2ReferenceOpenHashMap<>();
 
     private final ConcurrentLinkedDeque<ChunkJobResult<? extends ChunkTaskOutput>> buildResults = new ConcurrentLinkedDeque<>();
+    private final ConcurrentLinkedDeque<ChunkJobResult<? extends ChunkTaskOutput>> blockingResults = new ConcurrentLinkedDeque<>();
     private final ChunkUploadQueue pendingUploads = new ChunkUploadQueue();
     private final ChunkUpdateBudget updateBudget = new ChunkUpdateBudget();
-    private boolean forceUploads;
+    private static final ChunkUpdateType[] DEFERRED_TYPES = {
+            ChunkUpdateType.REBUILD, ChunkUpdateType.INITIAL_BUILD, ChunkUpdateType.SORT
+    };
+    private int nextDeferredType;
+    private boolean uploadImmediately;
     private final ConcurrentLinkedDeque<Runnable> asyncSubmittedTasks = new ConcurrentLinkedDeque<>();
 
     private final ChunkRenderer chunkRenderer;
@@ -243,7 +248,12 @@ public abstract class RenderSectionManager {
             this.createTerrainRenderList(playerViewport, null, spectator);
         }
 
-        this.renderListManager.finishPreviousGraphUpdate();
+        float searchDistance = this.getSearchDistance(null);
+        if (shadowFirst) {
+            this.finishTerrainGraphUpdate();
+        } else {
+            this.renderListManager.finishIfWindowChanges(shadowViewport, searchDistance);
+        }
 
         Vector3fc lightVector = null;
 
@@ -254,7 +264,7 @@ public abstract class RenderSectionManager {
         }
 
         this.shadowRenderListManager.startShadowGraphUpdate(shadowViewport, this.regions.getRegionIdsLength(),
-                this.getSearchDistance(null), lightVector, this.getTargetQueueSize());
+                searchDistance, lightVector, this.getTargetQueueSize());
     }
 
     protected boolean shouldUseShadowOcclusionCulling(Viewport playerViewport, boolean spectator) {
@@ -292,7 +302,6 @@ public abstract class RenderSectionManager {
 
     private void scheduleTranslucencyUpdates(int camSectionX, int camSectionY, int camSectionZ) {
         var renderListManager = this.getCurrentRenderListManager();
-        var rebuildLists = renderListManager.getRebuildLists().byUpdateType();
         var allowImportant = allowImportantRebuilds();
         var translucentPass = this.renderPassConfiguration.defaultTranslucentMaterial().pass;
         if (!this.hasTranslucencySortedSections()) {
@@ -339,8 +348,7 @@ public abstract class RenderSectionManager {
 
                 if (cameraChangedSection || section.isAlignedWithSectionOnGrid(camSectionX, camSectionY, camSectionZ)) {
                     section.setPendingUpdate(update);
-                    // Inject it into the appropriate list
-                    rebuildLists.get(update).add(section);
+                    renderListManager.enqueueInterimUpdate(section, update);
 
                     section.lastCameraX = cameraPosition.x;
                     section.lastCameraY = cameraPosition.y;
@@ -536,15 +544,14 @@ public abstract class RenderSectionManager {
         this.regions.update();
         this.jobMetricsTracker.tick();
         this.collectChunkBuildResults();
-        this.builder.tickSchedulingBudget(this.pendingUploads.size());
+        int ready = this.pendingUploads.ordinarySize();
+        this.builder.tickSchedulingBudget(ready - this.updateBudget.uploadLimit(ready));
         this.promoteInterimRebuildList();
         this.renderListManager.getRebuildLists().prioritize(this.cameraPosition.x, this.cameraPosition.y, this.cameraPosition.z);
         if (this.shadowRenderListManager != null) {
             this.shadowRenderListManager.getRebuildLists().prioritize(this.cameraPosition.x, this.cameraPosition.y, this.cameraPosition.z);
         }
-        this.forceUploads = updateImmediately
-                || this.nextRebuildQueue(ChunkUpdateType.IMPORTANT_REBUILD) != null
-                || this.nextRebuildQueue(ChunkUpdateType.IMPORTANT_SORT) != null;
+        this.uploadImmediately = updateImmediately;
 
         if (!this.rebuildListHasUpdates()
                 && (this.shadowRenderListManager == null || this.shadowRenderListManager.getRebuildLists().isEmpty())) {
@@ -555,19 +562,17 @@ public abstract class RenderSectionManager {
             return;
         }
 
-        var blockingRebuilds = new ChunkJobCollector(Integer.MAX_VALUE, this.buildResults::add);
-        this.submitRebuildTasks(blockingRebuilds, true, ChunkUpdateType.IMPORTANT_REBUILD, null);
-        this.submitRebuildTasks(blockingRebuilds, true, ChunkUpdateType.IMPORTANT_SORT, null);
-        var deferredRebuilds = new ChunkJobCollector(this.builder.getSchedulingBudget(), this.buildResults::add);
-        boolean budgetLimited = this.submitRebuildTasks(
-                updateImmediately ? blockingRebuilds : deferredRebuilds, updateImmediately,
-                ChunkUpdateType.REBUILD, ChunkUpdateType.INITIAL_BUILD);
+        var blockingRebuilds = new ChunkJobCollector(Integer.MAX_VALUE, this.blockingResults::add);
+        var deferredRebuilds = updateImmediately ? blockingRebuilds
+                : new ChunkJobCollector(this.builder.getSchedulingBudget(), this.buildResults::add);
+        this.submitRebuildTasks(blockingRebuilds, true, ChunkUpdateType.IMPORTANT_REBUILD);
+        this.submitRebuildTasks(blockingRebuilds, true, ChunkUpdateType.IMPORTANT_SORT);
+        boolean budgetLimited = this.submitRebuildTasks(deferredRebuilds, updateImmediately, null);
         budgetLimited |= this.renderListManager.getRebuildLists().hasAdditionalUpdates();
         if (this.shadowRenderListManager != null) {
             budgetLimited |= this.shadowRenderListManager.getRebuildLists().hasAdditionalUpdates();
         }
         this.builder.setDispatchBudgetLimited(budgetLimited);
-        this.submitRebuildTasks(updateImmediately ? blockingRebuilds : deferredRebuilds, updateImmediately, ChunkUpdateType.SORT, null);
         blockingRebuilds.awaitCompletion(this.builder);
         this.builder.tick();
     }
@@ -576,10 +581,11 @@ public abstract class RenderSectionManager {
         this.collectChunkBuildResults();
         int pending = this.pendingUploads.size();
         if (pending == 0) return;
-        var results = this.pendingUploads.take(this.forceUploads ? pending : this.updateBudget.uploadLimit(pending),
+        long start = System.nanoTime();
+        int ordinary = this.pendingUploads.ordinarySize();
+        var results = this.pendingUploads.take(this.uploadImmediately ? ordinary : this.updateBudget.uploadLimit(ordinary),
                 this.cameraPosition.x, this.cameraPosition.y, this.cameraPosition.z);
         if (results.isEmpty()) return;
-        long start = System.nanoTime();
         try {
             this.finishAllGraphUpdates();
             this.processChunkBuildResults(results);
@@ -658,12 +664,22 @@ public abstract class RenderSectionManager {
 
 
     private void collectChunkBuildResults() {
-        RuntimeException firstFailure = null;
+        var failure = this.drainResults(this.blockingResults, null);
+        failure = this.drainResults(this.buildResults, failure);
+        if (failure != null) {
+            this.pendingUploads.clear();
+            throw failure;
+        }
+    }
+
+    private @Nullable RuntimeException drainResults(Queue<ChunkJobResult<? extends ChunkTaskOutput>> results,
+                                                     @Nullable RuntimeException firstFailure) {
         ChunkJobResult<? extends ChunkTaskOutput> result;
-        while ((result = this.buildResults.poll()) != null) {
+        while ((result = results.poll()) != null) {
             if (result instanceof ChunkJobResult.Success<? extends ChunkTaskOutput> successfulResult) {
                 this.jobMetricsTracker.collectMetrics(successfulResult);
-                this.pendingUploads.add(successfulResult);
+                if (results == this.blockingResults) this.pendingUploads.addUrgent(successfulResult);
+                else this.pendingUploads.add(successfulResult);
                 if (successfulResult.executionTimeNanos() >= 0) this.builder.releaseJob();
             } else if (result instanceof ChunkJobResult.Failure<? extends ChunkTaskOutput> failure) {
                 if (firstFailure == null) {
@@ -675,46 +691,58 @@ public abstract class RenderSectionManager {
                 throw new AssertionError();
             }
         }
-        if (firstFailure != null) {
-            this.pendingUploads.clear();
-            throw firstFailure;
-        }
+        return firstFailure;
     }
 
     private int getPendingUploadCount() {
-        return this.buildResults.size() + this.pendingUploads.size();
+        return this.blockingResults.size() + this.buildResults.size() + this.pendingUploads.size();
     }
 
-    private boolean submitRebuildTasks(ChunkJobCollector collector, boolean immediate,
-                                       ChunkUpdateType first, @Nullable ChunkUpdateType second) {
-        while (collector.canOffer()) {
-            Queue<RenderSection> queue = this.nextRebuildQueue(first);
-            ChunkUpdateType type = first;
-            if (second != null) {
-                var candidate = this.nextRebuildQueue(second);
-                if (candidate != null && (queue == null || this.compareSectionDistance(candidate.peek(), queue.peek()) < 0)) {
-                    queue = candidate;
-                    type = second;
-                }
+    private ChunkUpdateType nextDeferredUpdate(boolean reserveSlot) {
+        if (reserveSlot) {
+            for (int i = 0; i < DEFERRED_TYPES.length; i++) {
+                var type = DEFERRED_TYPES[this.nextDeferredType];
+                this.nextDeferredType = (this.nextDeferredType + 1) % DEFERRED_TYPES.length;
+                if (this.nextRebuildQueue(type) != null) return type;
             }
+            return null;
+        }
+
+        var rebuilds = this.nextRebuildQueue(ChunkUpdateType.REBUILD);
+        var initial = this.nextRebuildQueue(ChunkUpdateType.INITIAL_BUILD);
+        if (initial != null && (rebuilds == null || this.compareSectionDistance(initial.peek(), rebuilds.peek()) < 0)) {
+            return ChunkUpdateType.INITIAL_BUILD;
+        }
+        if (rebuilds != null) return ChunkUpdateType.REBUILD;
+        return this.nextRebuildQueue(ChunkUpdateType.SORT) != null ? ChunkUpdateType.SORT : null;
+    }
+
+    private boolean submitRebuildTasks(ChunkJobCollector collector, boolean immediate, @Nullable ChunkUpdateType urgent) {
+        boolean reserveSlot = !immediate;
+        while (collector.canOffer() && (immediate || this.updateBudget.canPrepare())) {
+            var type = urgent != null ? urgent : this.nextDeferredUpdate(reserveSlot);
+            if (type == null) return false;
+            var queue = this.nextRebuildQueue(type);
             if (queue == null) return false;
-            if (!immediate && !this.updateBudget.canPrepare()) return true;
             RenderSection section = queue.remove();
-            if (section.isDisposed() || section.getPendingUpdate() != type || section.getBuildCancellationToken() != null) {
+            if (section.isDisposed() || section.getPendingUpdate() != type) {
                 continue;
             }
+            CancellationToken previous = section.getBuildCancellationToken();
+            if (previous != null && !type.isImportant()) continue;
             int buildSequence = section.getLastSubmittedFrame() + 1;
             long start = System.nanoTime();
             ChunkBuilderTask<? extends ChunkTaskOutput> task;
             try {
                 task = type.isSort() ? this.createSortTask(section, buildSequence) : this.createRebuildTask(section, buildSequence);
             } finally {
-                this.updateBudget.recordPreparation(System.nanoTime() - start);
+                this.updateBudget.recordPreparation(System.nanoTime() - start, immediate);
             }
             if (task == null && type.isSort()) {
                 section.setPendingUpdate(null);
                 continue;
             }
+            if (previous != null) previous.setCancelled();
             CancellationToken token = null;
             if (task != null) {
                 var job = this.builder.scheduleTask(task, type.isImportant(), collector::onJobFinished);
@@ -726,8 +754,9 @@ public abstract class RenderSectionManager {
                 collector.addImmediateResult(result);
             }
             section.onBuildSubmitted(buildSequence, token, type.isSort());
+            reserveSlot = false;
         }
-        return this.nextRebuildQueue(first) != null || second != null && this.nextRebuildQueue(second) != null;
+        return urgent == null && this.nextDeferredUpdate(false) != null;
     }
 
     private Queue<RenderSection> nextRebuildQueue(ChunkUpdateType type) {
@@ -779,8 +808,12 @@ public abstract class RenderSectionManager {
         }
     }
 
-    public void finishAllGraphUpdates() {
+    public void finishTerrainGraphUpdate() {
         this.renderListManager.finishPreviousGraphUpdate();
+    }
+
+    public void finishAllGraphUpdates() {
+        this.finishTerrainGraphUpdate();
         if (this.shadowRenderListManager != null) {
             this.shadowRenderListManager.finishPreviousGraphUpdate();
         }

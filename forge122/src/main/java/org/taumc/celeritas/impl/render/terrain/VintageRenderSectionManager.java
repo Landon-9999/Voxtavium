@@ -11,6 +11,7 @@ import org.embeddedt.embeddium.impl.render.viewport.frustum.ShadowCoverage;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import lombok.Getter;
@@ -66,11 +67,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.List;
 
 public class VintageRenderSectionManager extends RenderSectionManager {
-    private static final int CAMERA_REGION_BLOCK_LIMIT = 524288;
-    private static final int CAMERA_REGION_RETAINED_BLOCK_LIMIT = 32768;
-    private static final int CAMERA_REGION_RETAINED_SECTION_LIMIT = 4096;
-    private static final int BLOCK_UNAVAILABLE = -1;
-    private static final int BLOCK_OUT_OF_WORLD = -2;
+    private static final int CAMERA_REGION_BLOCK_LIMIT = 8192;
+    private static final int CAMERA_REGION_CHECK_LIMIT = 16384;
+    private static final int CAMERA_REGION_EXPENSIVE_CHECKS = 4096;
+    private static final long CAMERA_REGION_RETRY_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
     private final WorldClient world;
     private final int cameraRegionRenderRadius;
     @Getter
@@ -80,12 +80,13 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     private int cachedCameraBlockZ = Integer.MIN_VALUE;
     private int cachedCameraDirections = GraphDirectionSet.ALL;
     private boolean cameraDirectionsDirty = true;
-    private LongOpenHashSet cachedCameraRegionBlocks = new LongOpenHashSet();
-    private LongOpenHashSet cachedCameraRegionSections = new LongOpenHashSet();
-    private LongOpenHashSet cameraRegionOcclusionSections = new LongOpenHashSet();
-    private LongArrayFIFOQueue cameraRegionQueue = new LongArrayFIFOQueue();
-    private @Nullable LongSet cachedCameraOcclusionSections;
+    private final LongOpenHashSet cachedCameraRegionBlocks = new LongOpenHashSet();
+    private final LongArrayList cachedCameraRegionSections = new LongArrayList();
+    private final LongOpenHashSet cameraRegionOcclusionSections = new LongOpenHashSet();
+    private final LongArrayFIFOQueue cameraRegionQueue = new LongArrayFIFOQueue();
     private boolean cameraRegionDirty = true;
+    private boolean cameraRegionRetryPending;
+    private long cameraRegionLastScanNanos;
     private long cameraRegionRecomputeCount;
     private long cameraRegionFailOpenCount;
     private long cameraRegionBlockLimitCount;
@@ -97,7 +98,6 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     private int cameraRegionLastOpenBlocks;
     private int cameraRegionLastSections;
     private int cameraRegionLastOcclusionSections;
-    private int cameraRegionQueuePeak;
     private CameraRegionResult cameraRegionLastResult = CameraRegionResult.COMPLETE;
 
     @Override
@@ -234,18 +234,26 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         long cameraBlockKey = packBlock(cameraBlock.x(), cameraBlock.y(), cameraBlock.z());
         if (this.cameraRegionDirty || !this.cachedCameraRegionBlocks.contains(cameraBlockKey)) {
             long startNanos = System.nanoTime();
-            this.prepareCameraRegionContainers();
-            this.cachedCameraOcclusionSections = null;
+            if (this.cameraRegionLastBlockChecks >= CAMERA_REGION_EXPENSIVE_CHECKS
+                    && startNanos - this.cameraRegionLastScanNanos < CAMERA_REGION_RETRY_NANOS) {
+                this.cameraRegionDirty = true;
+                this.cameraRegionRetryPending = true;
+                return null;
+            }
+
+            this.cameraRegionRetryPending = false;
+            this.cachedCameraRegionBlocks.clear();
+            this.cachedCameraRegionSections.clear();
+            this.cameraRegionOcclusionSections.clear();
+            this.cameraRegionQueue.clear();
             CameraRegionResult result = this.computeCameraRegion(
                     cameraBlock.x(), cameraBlock.y(), cameraBlock.z());
-            this.cachedCameraOcclusionSections = result == CameraRegionResult.COMPLETE
-                    ? this.cameraRegionOcclusionSections
-                    : null;
             this.cameraRegionDirty = false;
-            this.recordCameraRegionResult(result, System.nanoTime() - startNanos);
+            this.cameraRegionLastScanNanos = System.nanoTime();
+            this.recordCameraRegionResult(result, this.cameraRegionLastScanNanos - startNanos);
         }
 
-        return this.cachedCameraOcclusionSections;
+        return this.cameraRegionLastResult == CameraRegionResult.COMPLETE ? this.cameraRegionOcclusionSections : null;
     }
 
     private int computeCameraSectionDirections(int blockX, int blockY, int blockZ) {
@@ -278,30 +286,17 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     private CameraRegionResult computeCameraRegion(int blockX, int blockY, int blockZ) {
         Long2ObjectMap<Chunk> loadedChunks = ((ChunkProviderClientAccessor) this.world.getChunkProvider()).celeritas$getLoadedChunks();
         LongOpenHashSet blocks = this.cachedCameraRegionBlocks;
-        LongOpenHashSet sections = this.cachedCameraRegionSections;
-        LongOpenHashSet occlusionSections = this.cameraRegionOcclusionSections;
         LongArrayFIFOQueue queue = this.cameraRegionQueue;
         long start = packBlock(blockX, blockY, blockZ);
 
         blocks.add(start);
-        queue.enqueue(start);
-        this.cameraRegionQueuePeak = 1;
-        long startSection = PositionUtil.packSection(blockX >> 4, blockY >> 4, blockZ >> 4);
-        sections.add(startSection);
-        occlusionSections.add(startSection);
-
+        this.trackCameraRegionSection(blockX >> 4, blockY >> 4, blockZ >> 4);
         this.cameraRegionCurrentBlockChecks = 1;
-        int cameraOcclusion = this.getBlockOcclusion(loadedChunks, blockX, blockY, blockZ);
-        if (cameraOcclusion != 0) {
-            return cameraOcclusion == BLOCK_OUT_OF_WORLD
-                    ? CameraRegionResult.OUT_OF_WORLD
-                    : cameraOcclusion == BLOCK_UNAVAILABLE
-                            ? CameraRegionResult.UNLOADED_CHUNK
-                            : CameraRegionResult.CAMERA_BLOCKED;
+        CameraRegionResult boundary = this.getCameraRegionBoundary(loadedChunks, blockX, blockY, blockZ);
+        if (boundary != null) {
+            return boundary;
         }
-        if (this.isOpenToSky(loadedChunks, blockX, blockY, blockZ)) {
-            return CameraRegionResult.OPEN_SKY;
-        }
+        queue.enqueue(start);
 
         while (!queue.isEmpty()) {
             long packed = queue.dequeueLong();
@@ -318,47 +313,39 @@ public class VintageRenderSectionManager extends RenderSectionManager {
                     continue;
                 }
 
-                this.cameraRegionCurrentBlockChecks++;
-                int occlusion = this.getBlockOcclusion(loadedChunks, adjacentX, adjacentY, adjacentZ);
-                if (occlusion < 0) {
-                    return occlusion == BLOCK_OUT_OF_WORLD
-                            ? CameraRegionResult.OUT_OF_WORLD
-                            : CameraRegionResult.UNLOADED_CHUNK;
+                if (this.cameraRegionCurrentBlockChecks >= CAMERA_REGION_CHECK_LIMIT) {
+                    return CameraRegionResult.BLOCK_LIMIT;
                 }
-
-                long section = PositionUtil.packSection(adjacentX >> 4, adjacentY >> 4, adjacentZ >> 4);
-                sections.add(section);
-                if (occlusion > 0) {
-                    occlusionSections.add(section);
+                this.cameraRegionCurrentBlockChecks++;
+                if ((x >> 4) != (adjacentX >> 4) || (y >> 4) != (adjacentY >> 4) || (z >> 4) != (adjacentZ >> 4)) {
+                    this.trackCameraRegionSection(adjacentX >> 4, adjacentY >> 4, adjacentZ >> 4);
+                }
+                boundary = this.getCameraRegionBoundary(loadedChunks, adjacentX, adjacentY, adjacentZ);
+                if (boundary == CameraRegionResult.OPAQUE) {
                     continue;
                 }
-                if (this.isOpenToSky(loadedChunks, adjacentX, adjacentY, adjacentZ)) {
-                    return CameraRegionResult.OPEN_SKY;
+                if (boundary != null) {
+                    return boundary;
                 }
                 if (this.isOutsideCameraRegionBounds(adjacentX, adjacentZ)) {
                     return CameraRegionResult.RENDER_BOUNDARY;
                 }
 
                 blocks.add(adjacent);
-                occlusionSections.add(section);
-                if (blocks.size() > CAMERA_REGION_BLOCK_LIMIT) {
+                if (blocks.size() >= CAMERA_REGION_BLOCK_LIMIT) {
                     return CameraRegionResult.BLOCK_LIMIT;
                 }
                 queue.enqueue(adjacent);
-                this.cameraRegionQueuePeak = Math.max(this.cameraRegionQueuePeak, queue.size());
             }
         }
 
         return CameraRegionResult.COMPLETE;
     }
 
-    private boolean isOpenToSky(Long2ObjectMap<Chunk> loadedChunks, int blockX, int blockY, int blockZ) {
-        if (!this.world.provider.hasSkyLight()) {
-            return false;
+    private void trackCameraRegionSection(int x, int y, int z) {
+        if (this.cameraRegionOcclusionSections.add(PositionUtil.packSection(x, y, z))) {
+            this.cachedCameraRegionSections.add(PositionUtil.packBlock(x, y, z));
         }
-
-        Chunk chunk = loadedChunks.get(PositionUtil.packChunk(blockX >> 4, blockZ >> 4));
-        return chunk != null && blockY >= chunk.getHeightValue(blockX & 15, blockZ & 15);
     }
 
     private boolean isOutsideCameraRegionBounds(int blockX, int blockZ) {
@@ -366,29 +353,6 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         long deltaZ = blockZ - (long) this.cachedCameraBlockZ;
         long radius = this.cameraRegionRenderRadius;
         return deltaX * deltaX + deltaZ * deltaZ >= radius * radius;
-    }
-
-    private void prepareCameraRegionContainers() {
-        this.cachedCameraRegionBlocks = clearOrReplace(
-                this.cachedCameraRegionBlocks, CAMERA_REGION_RETAINED_BLOCK_LIMIT);
-        this.cachedCameraRegionSections = clearOrReplace(
-                this.cachedCameraRegionSections, CAMERA_REGION_RETAINED_SECTION_LIMIT);
-        this.cameraRegionOcclusionSections = clearOrReplace(
-                this.cameraRegionOcclusionSections, CAMERA_REGION_RETAINED_SECTION_LIMIT);
-        if (this.cameraRegionQueuePeak > CAMERA_REGION_RETAINED_BLOCK_LIMIT) {
-            this.cameraRegionQueue = new LongArrayFIFOQueue();
-        } else {
-            this.cameraRegionQueue.clear();
-        }
-        this.cameraRegionQueuePeak = 0;
-    }
-
-    private static LongOpenHashSet clearOrReplace(LongOpenHashSet set, int retainedSizeLimit) {
-        if (set.size() > retainedSizeLimit) {
-            return new LongOpenHashSet();
-        }
-        set.clear();
-        return set;
     }
 
     private void recordCameraRegionResult(CameraRegionResult result, long elapsedNanos) {
@@ -409,25 +373,28 @@ public class VintageRenderSectionManager extends RenderSectionManager {
         }
     }
 
-    private int getBlockOcclusion(Long2ObjectMap<Chunk> loadedChunks, int blockX, int blockY, int blockZ) {
+    private @Nullable CameraRegionResult getCameraRegionBoundary(Long2ObjectMap<Chunk> loadedChunks, int blockX, int blockY, int blockZ) {
         if (blockY < 0) {
-            return 1;
+            return CameraRegionResult.OPAQUE;
         }
         if (blockY >= 256) {
-            return BLOCK_OUT_OF_WORLD;
+            return CameraRegionResult.OUT_OF_WORLD;
         }
 
         Chunk chunk = loadedChunks.get(PositionUtil.packChunk(blockX >> 4, blockZ >> 4));
         if (chunk == null) {
-            return BLOCK_UNAVAILABLE;
+            return CameraRegionResult.UNLOADED_CHUNK;
         }
 
         ExtendedBlockStorage section = chunk.getBlockStorageArray()[blockY >> 4];
-        if (section == Chunk.NULL_BLOCK_STORAGE || section.isEmpty()) {
-            return 0;
+        if (section != Chunk.NULL_BLOCK_STORAGE && !section.isEmpty()
+                && section.get(blockX & 15, blockY & 15, blockZ & 15).isOpaqueCube()) {
+            return CameraRegionResult.OPAQUE;
         }
-
-        return section.get(blockX & 15, blockY & 15, blockZ & 15).isOpaqueCube() ? 1 : 0;
+        if (this.world.provider.hasSkyLight() && blockY >= chunk.getHeightValue(blockX & 15, blockZ & 15)) {
+            return CameraRegionResult.OPEN_SKY;
+        }
+        return null;
     }
 
     private static long packBlock(int x, int y, int z) {
@@ -484,7 +451,7 @@ public class VintageRenderSectionManager extends RenderSectionManager {
 
     private enum CameraRegionResult {
         COMPLETE("complete"),
-        CAMERA_BLOCKED("camera-blocked"),
+        OPAQUE("camera-blocked"),
         UNLOADED_CHUNK("unloaded-chunk"),
         OUT_OF_WORLD("out-of-world"),
         OPEN_SKY("open-sky"),
@@ -499,26 +466,92 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     }
 
     public void onBlockOcclusionChanged(BlockPos pos, boolean becameOpaque) {
-        int sectionX = pos.getX() >> 4;
-        int sectionY = pos.getY() >> 4;
-        int sectionZ = pos.getZ() >> 4;
-        if (sectionX == (this.cachedCameraBlockX >> 4)
-                && sectionY == (this.cachedCameraBlockY >> 4)
-                && sectionZ == (this.cachedCameraBlockZ >> 4)) {
-            this.cameraDirectionsDirty = true;
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        if (!Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
+            this.scheduleAsyncTask(() -> this.invalidateCameraBlock(x, y, z, becameOpaque));
+            return;
         }
-        long block = packBlock(pos.getX(), pos.getY(), pos.getZ());
-        boolean affectsCameraRegion = becameOpaque && this.cachedCameraRegionBlocks.contains(block);
-        for (int direction = 0; direction < GraphDirection.COUNT && !affectsCameraRegion; direction++) {
-            long adjacent = packBlock(
-                    pos.getX() + GraphDirection.x(direction),
-                    pos.getY() + GraphDirection.y(direction),
-                    pos.getZ() + GraphDirection.z(direction));
-            affectsCameraRegion = this.cachedCameraRegionBlocks.contains(adjacent);
+        this.invalidateCameraBlock(x, y, z, becameOpaque);
+    }
+
+    private void invalidateCameraBlock(int x, int y, int z, boolean becameOpaque) {
+        boolean directions = !this.cameraDirectionsDirty && this.isCameraSection(x >> 4, y >> 4, z >> 4);
+        boolean region = !this.cameraRegionDirty
+                && this.cameraRegionOcclusionSections.contains(PositionUtil.packSection(x >> 4, y >> 4, z >> 4))
+                && this.touchesCameraRegion(x, y, z, becameOpaque);
+        this.invalidateCameraOcclusion(directions, region);
+    }
+
+    private boolean touchesCameraRegion(int x, int y, int z, boolean becameOpaque) {
+        if ((becameOpaque || this.cameraRegionLastResult != CameraRegionResult.COMPLETE)
+                && this.cachedCameraRegionBlocks.contains(packBlock(x, y, z))) {
+            return true;
         }
-        if (affectsCameraRegion) {
-            this.cameraRegionDirty = true;
+        for (int direction = 0; direction < GraphDirection.COUNT; direction++) {
+            long adjacent = packBlock(x + GraphDirection.x(direction), y + GraphDirection.y(direction), z + GraphDirection.z(direction));
+            if (this.cachedCameraRegionBlocks.contains(adjacent)) {
+                return true;
+            }
         }
+        return false;
+    }
+
+    void onBlockRangeChanged(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        this.invalidateCameraRange(minX >> 4, minY >> 4, minZ >> 4, maxX >> 4, maxY >> 4, maxZ >> 4);
+    }
+
+    private void invalidateCameraRange(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        if (this.cameraDirectionsDirty && this.cameraRegionDirty) {
+            return;
+        }
+        if (minX == maxX && minY == maxY && minZ == maxZ) {
+            this.invalidateCameraSection(minX, minY, minZ);
+            return;
+        }
+
+        int cameraX = this.cachedCameraBlockX >> 4, cameraY = this.cachedCameraBlockY >> 4, cameraZ = this.cachedCameraBlockZ >> 4;
+        boolean directions = !this.cameraDirectionsDirty
+                && cameraX >= minX && cameraX <= maxX && cameraY >= minY && cameraY <= maxY && cameraZ >= minZ && cameraZ <= maxZ;
+        if (!this.cameraRegionDirty) {
+            for (int i = 0; i < this.cachedCameraRegionSections.size(); i++) {
+                long section = this.cachedCameraRegionSections.getLong(i);
+                int x = PositionUtil.unpackBlockX(section), y = PositionUtil.unpackBlockY(section), z = PositionUtil.unpackBlockZ(section);
+                if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) {
+                    this.invalidateCameraOcclusion(directions, true);
+                    return;
+                }
+            }
+        }
+        this.invalidateCameraOcclusion(directions, false);
+    }
+
+    private boolean isCameraSection(int x, int y, int z) {
+        return x == (this.cachedCameraBlockX >> 4) && y == (this.cachedCameraBlockY >> 4) && z == (this.cachedCameraBlockZ >> 4);
+    }
+
+    private void invalidateCameraSection(int x, int y, int z) {
+        this.invalidateCameraOcclusion(!this.cameraDirectionsDirty && this.isCameraSection(x, y, z),
+                !this.cameraRegionDirty && this.cameraRegionOcclusionSections.contains(PositionUtil.packSection(x, y, z)));
+    }
+
+    private void invalidateCameraOcclusion(boolean directions, boolean region) {
+        if (directions || region) {
+            this.cameraDirectionsDirty |= directions;
+            this.cameraRegionDirty |= region;
+            this.markGraphDirty();
+        }
+    }
+
+    @Override
+    public void onSectionAdded(int x, int y, int z) {
+        this.invalidateCameraSection(x, y, z);
+        super.onSectionAdded(x, y, z);
+    }
+
+    @Override
+    public void onSectionRemoved(int x, int y, int z) {
+        this.invalidateCameraSection(x, y, z);
+        super.onSectionRemoved(x, y, z);
     }
 
     @Override
@@ -566,6 +599,10 @@ public class VintageRenderSectionManager extends RenderSectionManager {
     @Override
     public void updateChunks(boolean updateImmediately) {
         this.sectionCache.cleanup();
+        if (this.cameraRegionRetryPending && System.nanoTime() - this.cameraRegionLastScanNanos >= CAMERA_REGION_RETRY_NANOS) {
+            this.cameraRegionRetryPending = false;
+            this.markGraphDirty();
+        }
         super.updateChunks(updateImmediately);
     }
 

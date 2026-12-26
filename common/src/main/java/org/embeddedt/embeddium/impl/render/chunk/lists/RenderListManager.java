@@ -4,6 +4,8 @@ import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import lombok.Getter;
 import lombok.Setter;
+import org.embeddedt.embeddium.impl.render.chunk.ChunkUpdateType;
+import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.SectionLattice;
 import org.embeddedt.embeddium.impl.render.chunk.sorting.TranslucentQuadAnalyzer;
@@ -29,11 +31,13 @@ public class RenderListManager {
     @Getter
     @NotNull
     private ChunkRebuildLists rebuildLists;
+    private final ArrayList<RenderSection> interimUpdates = new ArrayList<>();
 
     @Getter
     @Nullable
     private Viewport searchViewport;
     private Viewport pendingSearchViewport;
+    private float pendingSearchDistance;
 
     private final SectionGraph graph;
     private final SectionLattice lattice;
@@ -126,6 +130,7 @@ public class RenderListManager {
         }
 
         this.lattice.ensureWindowCovers(viewport.getChunkCoord(), searchDistance);
+        this.pendingSearchDistance = searchDistance;
         int searchGeneration = this.graph.nextSearchGeneration();
 
         this.submitSearch(searchGeneration, viewport, regionIdsLength, targetQueueSize, visitor ->
@@ -191,9 +196,33 @@ public class RenderListManager {
         this.needsUpdate = false;
     }
 
+    public void enqueueInterimUpdate(RenderSection section, ChunkUpdateType type) {
+        if (this.currentOcclusionFuture != null) {
+            this.interimUpdates.add(section);
+        } else {
+            this.rebuildLists.byUpdateType().get(type).add(section);
+        }
+    }
+
+    public void finishIfWindowChanges(Viewport viewport, float searchDistance) {
+        if (this.pendingSearchViewport != null) {
+            var pending = this.pendingSearchViewport.getChunkCoord();
+            var next = viewport.getChunkCoord();
+            if (pending.x() != next.x() || pending.z() != next.z() || searchDistance > this.pendingSearchDistance) {
+                this.finishPreviousGraphUpdate();
+            }
+        }
+    }
+
     public void finishPreviousGraphUpdate() {
         if (currentOcclusionFuture != null) {
             VisibleChunkCollector visitor = currentOcclusionFuture.join();
+            for (int i = 0; i < this.interimUpdates.size(); i++) {
+                var section = this.interimUpdates.get(i);
+                var type = section.getPendingUpdate();
+                if (type != null) visitor.addToRebuildLists(section, type);
+            }
+            this.interimUpdates.clear();
 
             this.renderLists = visitor.createRenderLists();
             this.rebuildLists = visitor.getRebuildLists();

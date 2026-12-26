@@ -25,7 +25,6 @@ import net.irisshaders.iris.shadows.frustum.fallback.NonCullingFrustum;
 import net.irisshaders.iris.uniforms.CameraUniforms;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.uniforms.CelestialUniforms;
-import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
@@ -101,15 +100,15 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
                 : (int) ((this.halfPlaneLength * this.renderDistanceMultiplier) / 16.0F);
 
         Minecraft client = Minecraft.getMinecraft();
-        renderer.getRenderSectionManager().finishAllGraphUpdates();
+        var sections = renderer.getRenderSectionManager();
         this.terrainFrustumHolder = this.createShadowFrustum(
                 this.renderDistanceMultiplier,
                 this.terrainFrustumHolder,
                 this.terrainFrustumCache);
         this.terrainFrustumHolder.getFrustum().prepare(camera.x, camera.y, camera.z);
         Viewport normalViewport = renderer.getLastViewport();
-        int normalVisibleSections = renderer.getVisibleChunkCount();
-        int renderListFrame = ++this.renderListFrames;
+        boolean logLists = !this.renderListLogged && ++this.renderListFrames >= 60;
+        int shadowVisibleSections = 0;
         ACTIVE = true;
         try {
             RENDER_SYSTEM.glViewport(0, 0, this.resolution, this.resolution);
@@ -119,22 +118,10 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
             RenderDevice.enterManagedCode();
             try {
                 org.taumc.celeritas.impl.shaders.FbpPlacementRenderer.prepareShadowTerrain(renderer);
-                renderer.getRenderSectionManager().markShadowGraphDirty();
-                renderer.setupShadowTerrain(
-                        normalViewport,
-                        this.terrainFrustumHolder.getFrustum().sodium$createViewport(),
-                        CeleritasWorldRenderer.captureCameraState(CapturedRenderingState.INSTANCE.getTickDelta()),
-                        SystemTimeUniforms.COUNTER.getAsInt(),
+                sections.updateForShadowPass(normalViewport, this.terrainFrustumHolder.getFrustum().sodium$createViewport(),
                         client.player != null && client.player.isSpectator());
-                if (!this.renderListLogged && renderListFrame >= 60) {
-                    this.renderListLogged = true;
-                    IRIS_LOGGER.info("Shadow render list: normalVisible={}, shadowVisible={}, total={}, shadowRenderDistance={}, halfPlane={}",
-                            normalVisibleSections,
-                            renderer.getVisibleChunkCount(),
-                            renderer.getRenderSectionManager().getTotalSections(),
-                            renderDistance,
-                            this.halfPlaneLength);
-                }
+                sections.tickVisibleRenders();
+                if (logLists) shadowVisibleSections = renderer.getVisibleChunkCount();
 
                 if (this.shouldRenderTerrain) {
                     renderer.drawChunkLayer(BlockRenderLayer.SOLID, camera.x, camera.y, camera.z);
@@ -176,12 +163,18 @@ public class VintageShadowRenderer extends CommonShadowRenderer {
             this.compositeRenderer.renderAll();
             this.debugStringTerrain = "terrain and legacy entity compatibility path";
         } finally {
-            renderer.restoreViewport(normalViewport);
             RENDER_SYSTEM.enableCullFace();
             IrisRenderSystem.restorePlayerProjection();
             MINECRAFT_SHIM.bindMainFramebuffer();
             RENDER_SYSTEM.glViewport(0, 0, MINECRAFT_SHIM.getMainFramebufferWidth(), MINECRAFT_SHIM.getMainFramebufferHeight());
             ACTIVE = false;
+        }
+        sections.finishTerrainGraphUpdate();
+        if (logLists) {
+            this.renderListLogged = true;
+            IRIS_LOGGER.info("Shadow render list: normalVisible={}, shadowVisible={}, total={}, shadowRenderDistance={}, halfPlane={}",
+                    renderer.getVisibleChunkCount(), shadowVisibleSections, sections.getTotalSections(),
+                    renderDistance, this.halfPlaneLength);
         }
     }
 

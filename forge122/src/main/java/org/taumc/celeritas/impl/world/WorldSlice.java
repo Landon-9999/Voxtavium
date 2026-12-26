@@ -478,7 +478,7 @@ public class WorldSlice implements CeleritasBlockAccess {
         ClonedChunkSection section;
 
         if (chunkX >= 0 && chunkX < SECTION_LENGTH && chunkZ >= 0 && chunkZ < SECTION_LENGTH) {
-            section = this.sections[getLocalChunkIndex(chunkX, chunkZ)];
+            section = this.sections[getLocalSectionIndex(chunkX, NEIGHBOR_CHUNK_RADIUS, chunkZ)];
         } else if (Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
             this.fallbackPos.setPos(x, y, z);
             return this.world.getBiome(this.fallbackPos);
@@ -584,9 +584,5 @@ public class WorldSlice implements CeleritasBlockAccess {
 
     public static int getLocalSectionIndex(int x, int y, int z) {
         return y << TABLE_BITS << TABLE_BITS | z << TABLE_BITS | x;
-    }
-
-    public static int getLocalChunkIndex(int x, int z) {
-        return z << TABLE_BITS | x;
     }
 }
