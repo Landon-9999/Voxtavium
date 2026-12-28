@@ -9,6 +9,7 @@ public final class SpriteMipmapsTest {
     public static void main(String[] args) {
         checkBlend();
         checkCutoutAnimation();
+        checkComplementaryMasks();
         checkAuthoredLevels();
         checkNonCutouts();
         checkEmission();
@@ -57,6 +58,34 @@ public final class SpriteMipmapsTest {
         }
         if (sparse[3][0] >>> 24 != 64 || dense[3][0] >>> 24 != 191) {
             throw new AssertionError("A corrected mip must not bias the next level's filter");
+        }
+    }
+
+    private static void checkComplementaryMasks() {
+        for (int covered = 1; covered < 64; covered++) {
+            int[][] side = new int[4][], overlay = new int[4][];
+            side[0] = new int[64];
+            overlay[0] = new int[64];
+            for (int i = 0; i < 64; i++) {
+                int index = i * 29 % 64;
+                if (i < covered) side[0][index] = 0xFF805020;
+                else overlay[0][index] = 0xFF80C050;
+            }
+            SpriteMipmaps.prepare(List.<int[][]>of(side), 8, 3, true, false);
+            SpriteMipmaps.prepare(List.<int[][]>of(overlay), 8, 3, true, false);
+            for (int mip = 1; mip <= 3; mip++) {
+                int size = side[mip].length;
+                int baseCount = 0, overlayCount = 0;
+                for (int i = 0; i < size; i++) {
+                    int a = side[mip][i] >>> 24, b = overlay[mip][i] >>> 24;
+                    if (a + b < 255) throw new AssertionError("Gap between complementary masks at mip " + mip);
+                    if (a >= 128) baseCount++;
+                    if (b >= 128) overlayCount++;
+                }
+                if (baseCount != (covered * size + 32) / 64 || overlayCount != ((64 - covered) * size + 32) / 64) {
+                    throw new AssertionError("Changed cutout coverage at mip " + mip + " for " + covered + " texels");
+                }
+            }
         }
     }
 

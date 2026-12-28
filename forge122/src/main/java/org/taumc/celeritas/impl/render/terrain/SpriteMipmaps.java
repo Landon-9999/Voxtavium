@@ -43,10 +43,13 @@ public final class SpriteMipmaps {
                     int level = Integer.numberOfTrailingZeros(generated);
                     generated &= generated - 1;
                     int[] pixels = frame[level];
-                    int target = (int) (((long) covered * pixels.length + frame[0].length / 2) / frame[0].length);
+                    int total = frame[0].length;
+                    long scaled = (long) covered * pixels.length;
+                    int target = (int) ((scaled + total / 2) / total);
+                    boolean halfTexel = ((long) target * total - scaled) * 2 == total;
                     if (histogram == null) histogram = new int[256];
                     else Arrays.fill(histogram, 0);
-                    preserveCoverage(pixels, width >> level, target, histogram);
+                    preserveCoverage(pixels, width >> level, target, halfTexel, histogram);
                 }
             }
         }
@@ -96,7 +99,8 @@ public final class SpriteMipmaps {
                     if (filter == Filter.LAB_PBR_EMISSION) {
                         pixels[index++] = averageAlpha(a, b, c, d) << 24;
                     } else {
-                        int color = blend(a, b, c, d);
+                        int bias = filter == Filter.CUTOUT ? 1 + (a >>> 31) : 2;
+                        int color = blend(a, b, c, d, bias);
                         pixels[index++] = filter == Filter.EMISSIVE && (color >>> 24) == 0 ? 0 : color;
                     }
                 }
@@ -105,7 +109,7 @@ public final class SpriteMipmaps {
         return generated;
     }
 
-    private static void preserveCoverage(int[] pixels, int width, int target, int[] histogram) {
+    private static void preserveCoverage(int[] pixels, int width, int target, boolean halfTexel, int[] histogram) {
         int visible = 0;
         for (int pixel : pixels) {
             int alpha = pixel >>> 24;
@@ -124,6 +128,7 @@ public final class SpriteMipmaps {
         }
 
         int ties = histogram[boundary];
+        int step = !promote && halfTexel ? Math.min(remaining + 1, ties) : remaining;
         int error = ties / 2;
         int corrected = (promote ? CUTOFF : CUTOFF - 1) << 24;
         for (int row = 0; row < pixels.length; row += width) {
@@ -134,9 +139,11 @@ public final class SpriteMipmaps {
                 if (alpha == 0 || alpha == 255) continue;
                 if (promote ? alpha < boundary || alpha >= CUTOFF : alpha > boundary || alpha < CUTOFF) continue;
                 if (alpha == boundary) {
-                    error += remaining;
+                    if (remaining == 0) continue;
+                    error += step;
                     if (error < ties) continue;
                     error -= ties;
+                    remaining--;
                 }
                 pixels[i] = pixels[i] & 0xFFFFFF | corrected;
             }
@@ -148,13 +155,17 @@ public final class SpriteMipmaps {
     }
 
     public static int blend(int a, int b, int c, int d) {
+        return blend(a, b, c, d, 2);
+    }
+
+    private static int blend(int a, int b, int c, int d, int alphaBias) {
         if (a == b && a == c && a == d) return a;
         int weight = (a >>> 24) + (b >>> 24) + (c >>> 24) + (d >>> 24);
         if (weight == 0) return 0;
         return ColorSRGB.linearToSrgb(
                 channel(a, b, c, d, 16) / weight,
                 channel(a, b, c, d, 8) / weight,
-                channel(a, b, c, d, 0) / weight, (weight + 2) >> 2);
+                channel(a, b, c, d, 0) / weight, (weight + alphaBias) >> 2);
     }
 
     private static float channel(int a, int b, int c, int d, int shift) {
