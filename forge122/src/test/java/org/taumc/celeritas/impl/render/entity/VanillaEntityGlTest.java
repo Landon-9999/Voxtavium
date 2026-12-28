@@ -23,6 +23,7 @@ public final class VanillaEntityGlTest {
         GL.createCapabilities();
         try {
             portal();
+            heldBlock();
             check(GL11.glGetError() == GL11.GL_NO_ERROR, "OpenGL errors");
         } finally {
             GLFW.glfwDestroyWindow(window);
@@ -109,6 +110,50 @@ public final class VanillaEntityGlTest {
                 "portal color for " + sky + ", " + star + ": " + Arrays.toString(actual));
         GL11.glReadPixels(0, 0, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, actual);
         check((actual[0] < 1) == depth, "portal depth for " + sky + ", " + star);
+    }
+
+    private static void heldBlock() {
+        float[] ambient = {0.125f, 0.25f, 0.5f, 1};
+        float[] first = {1, 0.25f, 0, 1};
+        float[] second = {0, 0.75f, 1, 1};
+        GL11.glLightModelfv(GL11.GL_LIGHT_MODEL_AMBIENT, ambient);
+        GL11.glLightfv(GL11.GL_LIGHT0, GL11.GL_DIFFUSE, first);
+        GL11.glLightfv(GL11.GL_LIGHT1, GL11.GL_DIFFUSE, second);
+        var failure = new IllegalStateException();
+        try {
+            VanillaHeldBlockLighting.render(null, null, null, null, false, args -> {
+                float[] black = {0, 0, 0, 1};
+                lights(new float[]{1, 1, 1, 1}, black, black);
+                GlStateManager.enableLighting();
+                GlStateManager.enableColorMaterial();
+                GlStateManager.shadeModel(GL11.GL_FLAT);
+                VanillaHeldBlockLighting.render(null, null, null, null, false, nested -> null);
+                throw failure;
+            });
+            throw new AssertionError("renderer failure lost");
+        } catch (IllegalStateException e) {
+            if (e != failure) throw e;
+        }
+        lights(ambient, first, second);
+        GlStateManager.enableLighting();
+        GlStateManager.enableColorMaterial();
+        GlStateManager.shadeModel(GL11.GL_FLAT);
+        check(GL11.glIsEnabled(GL11.GL_LIGHTING), "cached lighting");
+        check(GL11.glIsEnabled(GL11.GL_COLOR_MATERIAL), "cached color material");
+        check(GL11.glGetInteger(GL11.GL_SHADE_MODEL) == GL11.GL_FLAT, "cached shade model");
+        GlStateManager.disableLighting();
+        GlStateManager.disableColorMaterial();
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+    }
+
+    private static void lights(float[] ambient, float[] first, float[] second) {
+        float[] actual = new float[4];
+        GL11.glGetFloatv(GL11.GL_LIGHT_MODEL_AMBIENT, actual);
+        check(Arrays.equals(ambient, actual), "ambient light");
+        GL11.glGetLightfv(GL11.GL_LIGHT0, GL11.GL_DIFFUSE, actual);
+        check(Arrays.equals(first, actual), "first diffuse light");
+        GL11.glGetLightfv(GL11.GL_LIGHT1, GL11.GL_DIFFUSE, actual);
+        check(Arrays.equals(second, actual), "second diffuse light");
     }
 
     private static void check(boolean value, String message) {
