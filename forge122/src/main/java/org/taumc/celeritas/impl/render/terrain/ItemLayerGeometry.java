@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nullable;
 import javax.vecmath.Vector3f;
 import javax.vecmath.Vector4f;
 import java.nio.ByteOrder;
+import java.util.BitSet;
 import java.util.Optional;
 
 public final class ItemLayerGeometry {
@@ -25,6 +26,7 @@ public final class ItemLayerGeometry {
     private final TextureAtlasSprite sprite;
     private final int tint, width, height;
     private final int[] pixels;
+    private final BitSet columnCuts;
     private final float minU, minV, stepU, stepV;
     private final TRSRTransformation transform;
     private final Vector4f position;
@@ -32,7 +34,7 @@ public final class ItemLayerGeometry {
     private int quadCount;
 
     public static @Nullable ImmutableList<BakedQuad> bake(int tint, TextureAtlasSprite sprite, VertexFormat format,
-                                                          Optional<TRSRTransformation> transform) {
+                                                          Optional<TRSRTransformation> transform, boolean rectangularUvs) {
         if (format != DefaultVertexFormats.ITEM || !StandardItemModel.hasGpuFormat(format)
                 || ByteOrder.nativeOrder() != ByteOrder.LITTLE_ENDIAN || sprite.getClass() != TextureAtlasSprite.class
                 || sprite.hasAnimationMetadata() || sprite.getFrameCount() != 1) return null;
@@ -40,16 +42,17 @@ public final class ItemLayerGeometry {
         int[][] frame = sprite.getFrameTextureData(0);
         if (width <= 0 || height <= 0 || frame == null || frame.length == 0 || frame[0] == null
                 || frame[0].length != (long) width * height) return null;
-        return new ItemLayerGeometry(tint, sprite, width, height, frame[0], transform.orElse(null)).build();
+        return new ItemLayerGeometry(tint, sprite, width, height, frame[0], transform.orElse(null), rectangularUvs).build();
     }
 
     private ItemLayerGeometry(int tint, TextureAtlasSprite sprite, int width, int height, int[] pixels,
-                              TRSRTransformation transform) {
+                              TRSRTransformation transform, boolean rectangularUvs) {
         this.sprite = sprite;
         this.tint = tint;
         this.width = width;
         this.height = height;
         this.pixels = pixels;
+        this.columnCuts = rectangularUvs ? columnCuts() : null;
         this.minU = sprite.getMinU();
         this.minV = sprite.getMinV();
         this.stepU = (sprite.getMaxU() - this.minU) / width;
@@ -83,6 +86,20 @@ public final class ItemLayerGeometry {
         return (pixels[y * width + x] >>> 24) > 25;
     }
 
+    private BitSet columnCuts() {
+        BitSet cuts = new BitSet(width + 1);
+        for (int x = 1; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                if (solid(x - 1, y) != solid(x, y)) {
+                    cuts.set(x);
+                    break;
+                }
+            }
+        }
+        cuts.set(width);
+        return cuts;
+    }
+
     private boolean sameRun(int left, int right, int y) {
         if (left > 0 && solid(left - 1, y) || right < width && solid(right, y)) return false;
         for (int x = left; x < right; x++) {
@@ -104,8 +121,13 @@ public final class ItemLayerGeometry {
         int upper = left, lower = left;
         while (upper < right || lower < right) {
             if (quadCount > MAX_QUADS - 4) return false;
-            int nextUpper = nextBreak(upper, right, top - 1);
-            int nextLower = nextBreak(lower, right, bottom);
+            int nextUpper, nextLower;
+            if (columnCuts != null) {
+                nextUpper = nextLower = columnCuts.nextSetBit(upper + 1);
+            } else {
+                nextUpper = nextBreak(upper, right, top - 1);
+                nextLower = nextBreak(lower, right, bottom);
+            }
             if (upper < right && (top == 0 || !solid(upper, top - 1))) {
                 wall(EnumFacing.UP, nextUpper, top, upper, top);
             }

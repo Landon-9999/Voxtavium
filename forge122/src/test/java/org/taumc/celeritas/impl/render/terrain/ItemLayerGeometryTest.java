@@ -36,6 +36,8 @@ public final class ItemLayerGeometryTest extends TextureAtlasSprite {
         threshold.getFrameTextureData(0)[0][1] = 0x1affffff;
         checkMesh(threshold, bake(threshold));
         checkTransform(small, quads);
+        checkRectangularUvs(small);
+        checkRectangularUvs(sprite(1, "###....", "####...", "#######", ".######", "...####"));
         checkFallbacks();
     }
 
@@ -54,7 +56,22 @@ public final class ItemLayerGeometryTest extends TextureAtlasSprite {
     }
 
     private static List<BakedQuad> bake(TextureAtlasSprite sprite) {
-        return ItemLayerGeometry.bake(3, sprite, DefaultVertexFormats.ITEM, Optional.empty());
+        return ItemLayerGeometry.bake(3, sprite, DefaultVertexFormats.ITEM, Optional.empty(), false);
+    }
+
+    private static void checkRectangularUvs(TextureAtlasSprite sprite) {
+        var quads = ItemLayerGeometry.bake(3, sprite, DefaultVertexFormats.ITEM, Optional.empty(), true);
+        checkMesh(sprite, quads);
+        for (var quad : quads) {
+            int[] data = quad.getVertexData();
+            for (int axis = 4; axis <= 5; axis++) {
+                int a = data[axis], b = data[14 + axis];
+                int c = data[7 + axis], d = data[21 + axis];
+                if (a == b || !(a == c && b == d || a == d && b == c)) {
+                    throw new AssertionError("CTM would stretch an intermediate UV on " + quad.getFace());
+                }
+            }
+        }
     }
 
     private record Point(float x, float y, float z) {
@@ -114,7 +131,7 @@ public final class ItemLayerGeometryTest extends TextureAtlasSprite {
         matrix.m02 = 1;
         matrix.m20 = -1;
         matrix.m03 = 0.25f;
-        var rotated = ItemLayerGeometry.bake(3, sprite, DefaultVertexFormats.ITEM, Optional.of(new TRSRTransformation(matrix)));
+        var rotated = ItemLayerGeometry.bake(3, sprite, DefaultVertexFormats.ITEM, Optional.of(new TRSRTransformation(matrix)), false);
         for (int i = 0; i < original.size(); i++) {
             var quad = rotated.get(i);
             for (int offset = 0; offset < 28; offset += 7) {
@@ -142,7 +159,7 @@ public final class ItemLayerGeometryTest extends TextureAtlasSprite {
             if (((i + i / 64) & 1) == 0) pixels[i] = 0;
         }
         if (bake(animated) != null || bake(custom) != null || bake(noisy) != null || bake(sprite(1, ".")) != null
-                || ItemLayerGeometry.bake(0, sprite(1, "#"), DefaultVertexFormats.BLOCK, Optional.empty()) != null) {
+                || ItemLayerGeometry.bake(0, sprite(1, "#"), DefaultVertexFormats.BLOCK, Optional.empty(), false) != null) {
             throw new AssertionError("Unsupported layers must keep Forge's original bake");
         }
     }
