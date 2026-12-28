@@ -172,16 +172,22 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
             return;
         }
 
+        int x = pos.getX() - this.offX, y = pos.getY() - this.offY, z = pos.getZ() - this.offZ;
+        short renderType = shaderRenderType(materialState);
+        QuadMetadata underlay = null;
+        if (layer == BlockRenderLayer.TRANSLUCENT && overrideMaterial == null && renderType == 0) {
+            var solids = this.quadMetadataByLayer[BlockRenderLayer.SOLID.ordinal()];
+            if (!solids.isEmpty()) {
+                var last = solids.get(solids.size() - 1);
+                if (last.localX == x && last.localY == y && last.localZ == z && last.overrideMaterial == null) {
+                    underlay = last;
+                }
+            }
+        }
         this.quadMetadataByLayer[layer.ordinal()].add(new QuadMetadata(
-                startQuad,
-                endQuad,
-                shaderBlockId(materialState),
-                shaderRenderType(materialState),
+                startQuad, endQuad, shaderBlockId(materialState), renderType,
                 materialState.getBlock() == Blocks.WATER || materialState.getBlock() == Blocks.FLOWING_WATER,
-                pos.getX() - this.offX,
-                pos.getY() - this.offY,
-                pos.getZ() - this.offZ,
-                (byte) sourceState.getLightValue(), overrideMaterial));
+                x, y, z, (byte) sourceState.getLightValue(), overrideMaterial, underlay));
     }
 
     public void convertVanillaDataToCeleritasData(ChunkBuildBuffers buffers) {
@@ -217,7 +223,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     }
 
     private Material selectMaterial(Material material, TextureAtlasSprite sprite) {
-        if (material == this.renderPassConfiguration.defaultTranslucentMaterial()) {
+        if (material.pass == this.renderPassConfiguration.defaultTranslucentMaterial().pass) {
             return material;
         }
 
@@ -279,9 +285,16 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                     metadataIndex++;
                 }
             }
+            Material quadMaterial = material;
+            if (metadata != null && metadata.underlay != null && facing.isDirection()) {
+                var base = metadata.underlay;
+                var solid = this.worldRenderers[BlockRenderLayer.SOLID.ordinal()].getByteBuffer();
+                quadMaterial = CoplanarOverlay.select(quad, solid, vsize, base.startQuad, base.endQuad, q - metadata.startQuad,
+                        material, overlayMaterial(BlockRenderLayer.TRANSLUCENT));
+            }
             int count = this.ctm == null ? 0 : this.ctm.apply(layer, q, facing, sprite, quad);
             if (count == 0) {
-                pushQuad(buffers, animatedSpritesList, material, metadata, quad, sprite, null, facing, trueNormal, uSum, vSum);
+                pushQuad(buffers, animatedSpritesList, quadMaterial, metadata, quad, sprite, null, facing, trueNormal, uSum, vSum);
             } else {
                 for (int i = count - 1; i >= 0; i--) {
                     var part = this.ctm.part(i);
@@ -292,7 +305,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
                             vSum += v.v;
                         }
                     }
-                    pushQuad(buffers, animatedSpritesList, material, metadata, part.vertices, part.sprite, part.layer,
+                    pushQuad(buffers, animatedSpritesList, quadMaterial, metadata, part.vertices, part.sprite, part.layer,
                             facing, trueNormal, uSum, vSum);
                 }
             }
@@ -517,6 +530,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     }
 
     private record QuadMetadata(int startQuad, int endQuad, int blockId, short renderType, boolean vanillaWater,
-                                int localX, int localY, int localZ, byte lightValue, Material overrideMaterial) {
+                                int localX, int localY, int localZ, byte lightValue, Material overrideMaterial,
+                                QuadMetadata underlay) {
     }
 }
