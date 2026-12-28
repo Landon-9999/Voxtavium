@@ -265,6 +265,14 @@ public class MixinRenderGlobal_Shaders {
     }
 
     @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/RenderGlobal;renderSkyEnd()V"))
+    private void celeritas$beginTexturedEndSky(float partialTicks, int pass, CallbackInfo ci) {
+        if (!this.celeritas$skyShaderBridgeActive) return;
+        VintageIrisRenderingPipeline pipeline = this.celeritas$getVintagePipeline();
+        if (pipeline != null) pipeline.beginVintageSkyTexturedRendering(WorldRenderingPhase.SKY);
+    }
+
+    @Inject(method = "renderSky(FI)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/RenderGlobal;renderSkyEnd()V", shift = At.Shift.AFTER))
     private void celeritas$renderCustomEndSky(float partialTicks, int pass, CallbackInfo ci) {
         this.celeritas$renderStandaloneSky();
