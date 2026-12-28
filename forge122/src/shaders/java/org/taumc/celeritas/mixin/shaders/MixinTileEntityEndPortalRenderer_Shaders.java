@@ -1,6 +1,7 @@
 package org.taumc.celeritas.mixin.shaders;
 
 import net.irisshaders.iris.IrisCommon;
+import net.irisshaders.iris.pipeline.VanillaRenderingPipeline;
 import net.irisshaders.iris.pipeline.VintageIrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
@@ -22,6 +23,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.taumc.celeritas.impl.render.entity.VanillaEndPortalRenderer;
 
 @Mixin(TileEntityEndPortalRenderer.class)
 public abstract class MixinTileEntityEndPortalRenderer_Shaders {
@@ -40,10 +42,19 @@ public abstract class MixinTileEntityEndPortalRenderer_Shaders {
     @Shadow
     protected abstract float getOffset();
 
+    @Shadow
+    protected abstract int getPasses(double distanceSquared);
+
     @Inject(method = "render(Lnet/minecraft/tileentity/TileEntityEndPortal;DDDFIF)V", at = @At("HEAD"), cancellable = true)
     private void celeritas$renderShaderPortal(TileEntityEndPortal portal, double x, double y, double z,
             float partialTicks, int destroyStage, float alpha, CallbackInfo ci) {
         WorldRenderingPipeline current = IrisCommon.getPipelineManager().getPipelineNullable();
+        if (current instanceof VanillaRenderingPipeline) {
+            if (VanillaEndPortalRenderer.render(portal, x, y, z, getOffset(), getPasses(x * x + y * y + z * z))) {
+                ci.cancel();
+            }
+            return;
+        }
         int previousBlockEntityId = CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
         if (!(current instanceof VintageIrisRenderingPipeline pipeline)
                 || !pipeline.beginVintageEndPortalRendering(portal)) {
