@@ -10,11 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class ShaderPackBlacklistTest {
     @TempDir
@@ -31,13 +29,15 @@ class ShaderPackBlacklistTest {
     }
 
     @Test
-    void blocksKnownPackNamesAndAllowsUnrelatedPacks() throws IOException {
-        assertTrue(ShaderPackBlacklist.getPackBlockReason(zip("Noble v1.9.6.zip",
-                "shaders/programs/post/anti_aliasing.glsl", "void main() {}\n")).isPresent());
-        assertTrue(ShaderPackBlacklist.getPackBlockReason(zip("other.zip",
-                "shaders/final.fsh", "void main() {}\n")).isEmpty());
-        Files.createDirectories(root.resolve("folder/shaders"));
-        assertTrue(ShaderPackBlacklist.getPackBlockReason(root.resolve("folder")).isEmpty());
+    void allowsDelistedPacksWithoutBypass() throws IOException {
+        for (String name : new String[]{"Aurora's Shaders", "Insanity-Shader-Universal-v1.650", "Noble v1.9.9",
+                "Glimmer-v1.5.2", "MakeUp-UltraFast-9.6a", "Pixel-Perfect-1-5-2a", "RedHat_v34.3.1",
+                "RenderPearl v2.7.2", "Reverie Beta v0.9", "Stereo's_Default+_v2.4"}) {
+            Path pack = zip(name + ".zip", name + "/shaders/shaders.properties", "clouds=off\n");
+            assertTrue(ShaderPackBlacklist.getPackBlockReason(pack).isEmpty(), name);
+            Path shaders = Files.createDirectories(root.resolve(name).resolve("shaders"));
+            assertTrue(ShaderPackBlacklist.getShaderDirectoryBlockReason(shaders).isEmpty(), name);
+        }
     }
 
     @Test
@@ -48,68 +48,30 @@ class ShaderPackBlacklistTest {
     }
 
     @Test
-    void blocksPackIdentityInRenamedNestedAndExtractedPacks() throws IOException {
-        String pack = System.getenv("NOBLE_TEST_PACK");
-        assumeTrue(pack != null, "Set NOBLE_TEST_PACK to validate against the external Noble v1.9.6 ZIP");
-        String source;
-        try (var archive = new ZipFile(pack)) {
-            try (var input = archive.getInputStream(archive.getEntry("shaders/shaders.properties"))) {
-                source = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            }
-        }
-        String entry = "shaders/shaders.properties";
-        var expected = ShaderPackBlacklist.getPackBlockReason(Path.of(pack));
-        assertEquals("celeritas.shaders.blocked_noble", expected.orElseThrow());
-        assertEquals(expected, ShaderPackBlacklist.getPackBlockReason(zip("renamed.zip", entry, source)));
-        assertEquals(expected, ShaderPackBlacklist.getPackBlockReason(zip("nested.zip", "outer/" + entry,
-                source.replace("\r\n", "\n"))));
-        Path folder = root.resolve("extracted");
-        Files.createDirectories(folder.resolve(entry).getParent());
-        Files.writeString(folder.resolve(entry), source);
-        assertEquals(expected, ShaderPackBlacklist.getPackBlockReason(folder));
-        assertEquals(expected, ShaderPackBlacklist.getShaderDirectoryBlockReason(folder.resolve("shaders")));
-        Files.writeString(folder.resolve(entry), source + "\n#define CHANGED_SOURCE 1\n");
-        assertEquals(expected, ShaderPackBlacklist.getPackBlockReason(folder));
+    void allowsRenamedAndExtractedNoblePacks() throws IOException {
+        String header = "# Noble Shaders #\n";
+        assertTrue(ShaderPackBlacklist.getPackBlockReason(zip("renamed.zip", "shaders/shaders.properties", header)).isEmpty());
+        assertTrue(ShaderPackBlacklist.getPackBlockReason(zip("nested.zip", "outer/shaders/settings.glsl",
+                "/* Noble Shaders */\n")).isEmpty());
+        Path shaders = Files.createDirectories(root.resolve("extracted/shaders"));
+        Files.writeString(shaders.resolve("shaders.properties"), header);
+        assertTrue(ShaderPackBlacklist.getPackBlockReason(shaders.getParent()).isEmpty());
+        assertTrue(ShaderPackBlacklist.getShaderDirectoryBlockReason(shaders).isEmpty());
     }
 
     @Test
-    void detectsIdentityWithoutTaaAndDoesNotMatchCredits() throws IOException {
-        assertTrue(ShaderPackBlacklist.getPackBlockReason(zip("future.zip", "shaders/shaders.properties",
-                "# Noble Shaders #\nversion=99\n")).isPresent());
-        assertTrue(ShaderPackBlacklist.getPackBlockReason(zip("fork.zip", "shaders/settings.glsl",
-                "/* Noble Shaders */\n#define REWRITTEN_TAA 1\n")).isPresent());
-        assertTrue(ShaderPackBlacklist.getPackBlockReason(zip("credits.zip", "shaders/shaders.properties",
-                "# Thanks to Noble Shaders for inspiration\n")).isEmpty());
-    }
-
-    @Test
-    void blocksNewerUpstreamPack() throws IOException {
-        String pack = System.getenv("NOBLE_UPSTREAM_TEST_PACK");
-        assumeTrue(pack != null, "Set NOBLE_UPSTREAM_TEST_PACK to validate the external upstream ZIP");
-        assertEquals("celeritas.shaders.blocked_noble",
-                ShaderPackBlacklist.getPackBlockReason(Path.of(pack)).orElseThrow());
-    }
-
-    @Test
-    void recognizesEveryRequestedFamilyAndSupportsConfigBypass() throws IOException {
+    void blocksRemainingFamiliesAndSupportsConfigBypass() throws IOException {
         var names = Map.ofEntries(
-                Map.entry("Noble v1.7.zip", "noble"),
-                Map.entry("MakeUp-UltraFast-9.5e.zip", "makeup"),
                 Map.entry("Shrimple_v0.12.zip", "shrimple"),
                 Map.entry("Just Colored Lighting (1.0.1).zip", "just_colored_lighting"),
                 Map.entry("Arc_v0.15.2.zip", "arc"),
-                Map.entry("Aurora's Shaders.zip", "aurora"),
                 Map.entry("Ebin-Resurrected-v1.5.6.zip", "ebin"),
-                Map.entry("Glimmer-v1.5.2.zip", "glimmer"),
-                Map.entry("Insanity-Shader-Universal-v1.650.zip", "insanity"),
+                Map.entry("I Like Vanilla v1.5.0 (Optifine, Vanilla Style).zip", "i_like_vanilla"),
+                Map.entry("iLikeVanilla.zip", "i_like_vanilla"),
                 Map.entry("Pegasus (v0.3.9a).zip", "pegasus"),
-                Map.entry("Pixel-Perfect-1-5-2a.zip", "pixel_perfect"),
-                Map.entry("RedHat_v34.3.1.zip", "redhat"),
-                Map.entry("RenderPearl v2.8.0-beta.4.zip", "renderpearl"),
                 Map.entry("ReShaded [v.1.4.2] 26.1.zip", "reshaded"),
-                Map.entry("Reverie Beta v0.9.zip", "reverie_beta"),
+                Map.entry("Skygleam Shaders V3.1.zip", "skygleam"),
                 Map.entry("SoftVoxelsLite_v2.0.zip", "softvoxelslite"),
-                Map.entry("Stereo's_Default+_v2.4.zip", "stereos_default"),
                 Map.entry("Visual-Vibrance-v0.3.5a.zip", "visual_vibrance"),
                 Map.entry("Voyager shader 2.0.8.zip", "voyager"));
         for (var entry : names.entrySet()) {
@@ -121,11 +83,11 @@ class ShaderPackBlacklistTest {
             assertEquals(reason, ShaderPackBlacklist.getPackBlockReason(pack).orElseThrow());
             assertTrue(ShaderPackBlacklist.getPackBlockReason(pack, true).isEmpty());
         }
-        Path source = root.resolve("identity/shaders/shaders.properties");
-        Files.createDirectories(source.getParent());
-        Files.writeString(source, "# Noble Shaders #\n");
-        assertTrue(ShaderPackBlacklist.getShaderDirectoryBlockReason(source.getParent(), true).isEmpty());
-        assertTrue(ShaderPackBlacklist.getPackBlockReason(source.getParent().getParent(), true).isEmpty());
+        Path shaders = Files.createDirectories(root.resolve("Shrimple-main/shaders"));
+        assertEquals("celeritas.shaders.blocked_shrimple",
+                ShaderPackBlacklist.getShaderDirectoryBlockReason(shaders).orElseThrow());
+        assertTrue(ShaderPackBlacklist.getShaderDirectoryBlockReason(shaders, true).isEmpty());
+        assertTrue(ShaderPackBlacklist.getPackBlockReason(shaders.getParent(), true).isEmpty());
     }
 
     @Test
