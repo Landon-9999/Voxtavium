@@ -26,8 +26,12 @@ public final class CitRegistry {
         return enabled;
     }
 
-    static void discover() {
-        enabled = CitRegistry.class.getClassLoader().getResource("com/sabrepotato/citnbt/CITNBT.class") != null;
+    static void beginReload(boolean active) {
+        enabled = active;
+        rules = List.of();
+        BY_ITEM.clear();
+        enchantments = List.of();
+        useGlint = true;
     }
 
     public static List<CitRule> rules() {
@@ -36,7 +40,6 @@ public final class CitRegistry {
 
     static void replace(List<CitRule> replacement, boolean defaultGlint) {
         rules = List.copyOf(replacement);
-        BY_ITEM.clear();
         List<CitRule> effects = new ArrayList<>();
         for (CitRule rule : replacement) {
             if (rule.type == CitRule.Type.ENCHANTMENT) effects.add(rule);

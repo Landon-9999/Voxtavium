@@ -68,9 +68,10 @@ public final class CitModels {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void stitch(TextureStitchEvent.Pre event) {
-        if (!registriesReady || !CitRegistry.enabled() || event.getMap() != Minecraft.getMinecraft().getTextureMapBlocks()) return;
-        CitResources.resolveRules();
+        if (!registriesReady || event.getMap() != Minecraft.getMinecraft().getTextureMapBlocks()) return;
         clearModels();
+        if (!CitRegistry.enabled()) return;
+        CitResources.resolveRules();
         TextureMap atlas = event.getMap();
         for (CitRule rule : CitRegistry.rules()) {
             if (rule.type != CitRule.Type.ITEM) continue;

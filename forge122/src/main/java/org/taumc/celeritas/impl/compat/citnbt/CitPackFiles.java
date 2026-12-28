@@ -25,7 +25,9 @@ public final class CitPackFiles {
             if (!Files.isDirectory(root)) return result;
             try (var namespaces = Files.list(root)) {
                 for (Path namespace : namespaces.filter(Files::isDirectory).toList()) {
-                    String textures = namespace.endsWith("minecraft") ? "textures/entity" : "textures";
+                    String domain = namespace.getFileName().toString();
+                    if (!NAMESPACE.matcher(domain).matches()) continue;
+                    String textures = domain.equals("minecraft") ? "textures/entity" : "textures";
                     for (String directory : new String[]{"optifine", "mcpatcher", "etf/random/entity", "random/entity", textures}) {
                         Path base = namespace.resolve(directory);
                         if (!Files.isDirectory(base)) continue;
@@ -56,7 +58,7 @@ public final class CitPackFiles {
         return result;
     }
 
-    static boolean entityFile(String path) {
+    private static boolean entityFile(String path) {
         if (path.startsWith("optifine/random/entity/") || path.startsWith("optifine/mob/")
                 || path.startsWith("mcpatcher/mob/") || path.startsWith("etf/random/entity/")
                 || path.startsWith("random/entity/")) {
@@ -69,7 +71,7 @@ public final class CitPackFiles {
 
     private static boolean valid(String name) {
         int slash = name.indexOf('/');
-        if (slash <= 0) return false;
+        if (slash <= 0 || name.startsWith("./") || name.startsWith("../")) return false;
         String path = name.substring(slash + 1);
         if (!path.startsWith("optifine/") && !path.startsWith("mcpatcher/")) {
             if (name.startsWith("minecraft/textures/") && !path.startsWith("textures/entity/")) return false;

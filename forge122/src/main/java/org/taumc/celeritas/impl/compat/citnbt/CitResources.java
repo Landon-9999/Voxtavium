@@ -4,11 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.AbstractResourcePack;
 import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.client.resources.data.IMetadataSection;
 import net.minecraft.client.resources.data.MetadataSerializer;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.Loader;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.mixin.compat.citnbt.CitResourcePackAccessor;
 
@@ -67,6 +67,23 @@ public final class CitResources implements IResourcePack {
         return path.startsWith("optifine/ctm/", offset) || path.startsWith("mcpatcher/ctm/", offset);
     }
 
+    private static String looseDirectory(IResourcePack pack) {
+        return switch (pack.getClass().getName()) {
+            case "com.sabrepotato.citnbt.resources.FlattenedResourcePack",
+                    "lumien.resourceloader.loader.NormalResourceLoader" -> "resources";
+            case "lumien.resourceloader.loader.OverridingResourceLoader" -> "oresources";
+            default -> null;
+        };
+    }
+
+    private static boolean citDefinition(String path) {
+        if (path.endsWith(".properties")) {
+            return path.startsWith("optifine/cit/") || path.startsWith("mcpatcher/cit/")
+                    || path.equals("optifine/cit.properties") || path.equals("mcpatcher/cit.properties");
+        }
+        return path.endsWith(".png") && (path.startsWith("optifine/cit/potion/") || path.startsWith("mcpatcher/cit/potion/"));
+    }
+
     public static List<IResourcePack> prepare(List<IResourcePack> packs) {
         SOURCES.clear();
         MODELS.clear();
@@ -76,8 +93,7 @@ public final class CitResources implements IResourcePack {
         EXTRA_SPRITE_SUFFIXES.clear();
         originalPacks = List.of();
         CitAnimations.clear();
-        CitRegistry.discover();
-        boolean cit = CitRegistry.enabled();
+        boolean cit = false;
         boolean ctm = false;
         List<IResourcePack> result = new ArrayList<>(packs.size() + 1);
         for (IResourcePack pack : packs) {
@@ -85,32 +101,29 @@ public final class CitResources implements IResourcePack {
             int priority = result.size();
             result.add(pack);
             File root;
-            boolean flattened = false;
-            if (pack instanceof AbstractResourcePack) {
-                root = ((CitResourcePackAccessor) pack).celeritas$citPackFile();
-            } else if (pack.getClass().getName().equals("com.sabrepotato.citnbt.resources.FlattenedResourcePack")) {
-                root = new File(Minecraft.getMinecraft().gameDir, "resources");
-                flattened = true;
+            String loose = looseDirectory(pack);
+            if (loose != null) {
+                root = new File(Minecraft.getMinecraft().gameDir, loose);
+            } else if (pack instanceof CitResourcePackAccessor accessor) {
+                root = accessor.celeritas$citPackFile();
             } else {
                 continue;
             }
             try {
                 Source source = new Source(pack, priority);
-                for (String name : CitPackFiles.scan(root, flattened)) {
+                for (String name : CitPackFiles.scan(root, loose != null)) {
                     int slash = name.indexOf('/');
                     String path = name.substring(slash + 1);
-                    if (isCtmPath(path)) {
-                        ctm |= path.endsWith(".properties");
-                    } else if (!cit && !CitPackFiles.entityFile(path) && !(path.endsWith(".properties")
-                            && (path.startsWith("optifine/sky/") || path.startsWith("mcpatcher/sky/")))) {
-                        continue;
-                    }
-                    SOURCES.put(new ResourceLocation(name.substring(0, slash), path), source);
+                    ResourceLocation id = new ResourceLocation(name.substring(0, slash), path);
+                    if (!cit && citDefinition(path)) cit = true;
+                    if (!ctm && isCtmPath(path) && path.endsWith(".properties")) ctm = true;
+                    SOURCES.put(id, source);
                 }
             } catch (IOException exception) {
                 CeleritasVintage.logger().warn("Unable to scan resource pack {}", root, exception);
             }
         }
+        CitRegistry.beginReload(cit);
         rulesPending = cit;
         if (!cit && !ctm) return result;
         originalPacks = List.copyOf(result);
@@ -126,17 +139,17 @@ public final class CitResources implements IResourcePack {
         for (var entry : SOURCES.entrySet()) {
             ResourceLocation id = entry.getKey();
             String path = id.getPath();
+            if (!citDefinition(path)) continue;
             if (path.endsWith(".png")) {
                 try {
                     rules.addAll(CitPotionRules.create(id));
                 } catch (IllegalArgumentException exception) {
                     CeleritasVintage.logger().warn("Unable to load CIT potion texture {}", id, exception);
                 }
+                continue;
             }
-            if (!path.endsWith(".properties")) continue;
             boolean global = path.equals("optifine/cit.properties") || path.equals("mcpatcher/cit.properties")
                     || path.equals("optifine/cit/cit.properties") || path.equals("mcpatcher/cit/cit.properties");
-            if (!global && !(path.startsWith("optifine/cit/") || path.startsWith("mcpatcher/cit/"))) continue;
             try (InputStream stream = entry.getValue().pack.getInputStream(id)) {
                 Properties properties = new Properties();
                 properties.load(stream);
@@ -146,6 +159,8 @@ public final class CitResources implements IResourcePack {
                         globalPriority = entry.getValue().priority;
                     }
                 } else {
+                    if (path.endsWith(".cit.properties") && "resources".equals(looseDirectory(entry.getValue().pack))
+                            && properties.getProperty("type", "item").equals("item") && Loader.isModLoaded("citnbt")) continue;
                     rules.add(CitRule.parse(id, properties));
                 }
             } catch (IOException | IllegalArgumentException exception) {

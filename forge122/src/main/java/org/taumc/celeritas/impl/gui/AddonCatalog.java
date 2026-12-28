@@ -27,9 +27,10 @@ public final class AddonCatalog {
         boolean zumeInstalled = Loader.isModLoaded("zume");
         OptionPage zumePage = zumeInstalled ? settingsPage(addonPages, "zume") : null;
         add(entries, "zume", "Zume", zumeInstalled, zumePage != null, zumePage, CURSEFORGE + "zume", OptionImpact.LOW);
-        boolean citPresent = classPresent("com.sabrepotato.citnbt.CITNBT");
-        add(entries, "citnbt", "CIT for NBT", Loader.isModLoaded("citnbt") || citPresent,
-                citPresent, null, CURSEFORGE + "cit-for-nbt", OptionImpact.VARIES);
+        if (Loader.isModLoaded("citnbt")) {
+            add(entries, "citnbt", "CIT for NBT", true, classPresent("com.sabrepotato.citnbt.CITNBT"),
+                    null, CURSEFORGE + "cit-for-nbt", OptionImpact.VARIES);
+        }
         boolean distantHorizonsPresent = classPresent("com.seibel.distanthorizons.api.DhApi");
         add(entries, "distanthorizons", "Distant Horizons", Loader.isModLoaded("distanthorizons") || distantHorizonsPresent,
                 distantHorizonsPresent, null, CURSEFORGE + "distant-horizons", OptionImpact.HIGH);
