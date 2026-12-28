@@ -17,6 +17,7 @@ public final class BatchGlState {
             COLOR_MATERIAL = 18, END_LIST = 19, CALL_LIST = 20, DELETE_LISTS = 21, GEN_LISTS = 22,
             INDEXED_BUFFER = 23, INDEXED_BUFFERS = 24, BUFFER_STORAGE = 25, NAMED_BUFFER_STORAGE = 26,
             DELETE_BUFFERS = 27, DELETE_VAOS = 28, MATRIX_MODE = 29, BIND_SAMPLERS = 30, DELETE_SAMPLERS = 31;
+    private static final int SHADE_MODEL = 32;
     private static final AtomicLong LIST_REVISION = new AtomicLong();
     private static final int[] CAPS = {GL11.GL_LIGHTING, GL11.GL_COLOR_MATERIAL, GL11.GL_LIGHT0,
             GL11.GL_LIGHT1, GL11.GL_NORMALIZE, 0x803A, GL11.GL_FOG, GL14.GL_COLOR_SUM,
@@ -68,6 +69,7 @@ public final class BatchGlState {
             slotDirty = true;
     private boolean samplerZeroDirty = true;
     private int samplerZero;
+    private boolean standardLights;
     private boolean colorMaterialDirty = true;
     private boolean matrixModeDirty = true;
     private int matrixMode;
@@ -194,8 +196,10 @@ public final class BatchGlState {
         }
         switch (operation) {
             case ENABLE, DISABLE -> {
-                if (enablesDirty) return;
                 boolean value = operation == ENABLE;
+                if (!value && (first == GL11.GL_LIGHTING || first == GL11.GL_LIGHT0
+                        || first == GL11.GL_LIGHT1 || first == GL11.GL_COLOR_MATERIAL)) standardLights = false;
+                if (enablesDirty) return;
                 int index = indexOf(CAPS, first);
                 if (index >= 0) {
                     enabled = value ? enabled | (1 << index) : enabled & ~(1 << index);
@@ -249,6 +253,7 @@ public final class BatchGlState {
                     if ((mask & (GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_LIGHTING_BIT
                             | GL11.GL_FOG_BIT | GL11.GL_TRANSFORM_BIT)) != 0) enablesDirty = true;
                     if ((mask & GL11.GL_LIGHTING_BIT) != 0) lightingDirty = colorMaterialDirty = true;
+                    if ((mask & (GL11.GL_ENABLE_BIT | GL11.GL_LIGHTING_BIT)) != 0) standardLights = false;
                     if ((mask & GL11.GL_FOG_BIT) != 0) fogDirty = true;
                     if ((mask & GL11.GL_TRANSFORM_BIT) != 0) matrixModeDirty = true;
                 }
@@ -266,15 +271,16 @@ public final class BatchGlState {
             case FOG -> {
                 if (first == GL14.GL_FOG_COORDINATE_SOURCE) fogDirty = true;
             }
-            case LIGHT -> {
-            }
+            case LIGHT, SHADE_MODEL -> standardLights = false;
             case MATERIAL -> {
                 if (second == GL11.GL_SPECULAR) lightingDirty = true;
             }
             case LIGHT_MODEL -> {
+                standardLights = false;
                 if (first == GL11.GL_LIGHT_MODEL_TWO_SIDE) lightingDirty = true;
             }
             case COLOR_MATERIAL -> {
+                standardLights = false;
                 if ((first == GL11.GL_FRONT || first == GL11.GL_BACK || first == GL11.GL_FRONT_AND_BACK)
                         && (second == GL11.GL_AMBIENT || second == GL11.GL_DIFFUSE
                         || second == GL11.GL_AMBIENT_AND_DIFFUSE || second == GL11.GL_SPECULAR
@@ -342,26 +348,27 @@ public final class BatchGlState {
     }
 
     private void invalidateServerState() {
+        standardLights = false;
         enablesDirty = lightingDirty = colorMaterialDirty = fogDirty = stackDirty = true;
         uniformBufferDirty = slotDirty = true;
         matrixModeDirty = true;
+    }
+
+    private void refreshAttribStack() {
+        if (!stackDirty) return;
+        if (attribMasks == null) attribMasks = new int[GL11.glGetInteger(GL11.GL_MAX_ATTRIB_STACK_DEPTH)];
+        attribDepth = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
+        Arrays.fill(attribMasks, 0, attribDepth, GL11.GL_ALL_ATTRIB_BITS);
+        stackDirty = false;
     }
 
     public boolean shaderModelViewCompatible() {
         if (querying || pending != 0 || insideBegin) return false;
         querying = true;
         try {
-            if (listDirty) {
-                compiling = GL11.glGetInteger(GL11.GL_LIST_INDEX) != 0;
-                listDirty = false;
-            }
+            refreshListState();
             if (compiling) return false;
-            if (attribMasks == null) attribMasks = new int[GL11.glGetInteger(GL11.GL_MAX_ATTRIB_STACK_DEPTH)];
-            if (stackDirty) {
-                attribDepth = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
-                Arrays.fill(attribMasks, GL11.GL_ALL_ATTRIB_BITS);
-                stackDirty = false;
-            }
+            refreshAttribStack();
             if (matrixModeDirty) {
                 matrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
                 matrixModeDirty = false;
@@ -382,10 +389,7 @@ public final class BatchGlState {
                 || GL11.glGetInteger(GL11.GL_MATRIX_MODE) != GL11.GL_MODELVIEW) return false;
         querying = true;
         try {
-            if (listDirty) {
-                compiling = GL11.glGetInteger(GL11.GL_LIST_INDEX) != 0;
-                listDirty = false;
-            }
+            refreshListState();
             if (compiling) return false;
             if (targets == null) {
                 maxTextureUnits = GL11.glGetInteger(GL13.GL_MAX_TEXTURE_UNITS);
@@ -393,18 +397,13 @@ public final class BatchGlState {
                 if (maxTextureUnits < 1 || combined > 1024) return false;
                 targets = new int[combined];
                 texgen = new int[combined];
-                if (attribMasks == null) attribMasks = new int[GL11.glGetInteger(GL11.GL_MAX_ATTRIB_STACK_DEPTH)];
             }
             if (renderModeDirty) {
                 renderModeCompatible = GL11.glGetInteger(GL11.GL_RENDER_MODE) == GL11.GL_RENDER;
                 renderModeDirty = false;
             }
             if (!renderModeCompatible) return false;
-            if (stackDirty) {
-                attribDepth = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
-                Arrays.fill(attribMasks, GL11.GL_ALL_ATTRIB_BITS);
-                stackDirty = false;
-            }
+            refreshAttribStack();
             if (attribDepth < 0 || attribDepth >= attribMasks.length) return false;
             if (enablesDirty && !refreshEnables()) return false;
             if ((enabled & ((1 << 7) | (0x3f << 14))) != 0) return false;
@@ -501,6 +500,22 @@ public final class BatchGlState {
     public void samplerZeroRestored(int sampler) {
         samplerZero = sampler;
         samplerZeroDirty = false;
+    }
+
+    private void refreshListState() {
+        if (listDirty) {
+            compiling = GL11.glGetInteger(GL11.GL_LIST_INDEX) != 0;
+            listDirty = false;
+        }
+    }
+
+    public boolean hasStandardLights() {
+        return standardLights && pending == 0 && !insideBegin && !compiling && !listDirty;
+    }
+
+    public void setStandardLights(boolean enabled) {
+        if (enabled && pending == 0 && !insideBegin) refreshListState();
+        standardLights = enabled && pending == 0 && !insideBegin && !compiling && !listDirty;
     }
 
     public int vertexArrayBinding() {

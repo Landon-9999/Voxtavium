@@ -2,6 +2,7 @@ package org.taumc.celeritas.mixin.features.render.tileentity;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
@@ -12,6 +13,7 @@ import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
+import org.taumc.celeritas.impl.render.terrain.BlockEntityLighting;
 import org.taumc.celeritas.impl.render.terrain.EmissiveTextures;
 
 @Mixin(TileEntityRendererDispatcher.class)
@@ -29,6 +31,12 @@ public class TileEntityRenderDispatcherMixin {
             return false;
         }
         return original.call(te);
+    }
+
+    @WrapOperation(method = "render(Lnet/minecraft/tileentity/TileEntity;FI)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderHelper;enableStandardItemLighting()V"))
+    private void celeritas$enableBlockEntityLights(Operation<Void> original, @Local(argsOnly = true) TileEntity entity) {
+        BlockEntityLighting.enable(entity, original);
     }
 
     @WrapOperation(method = "render(Lnet/minecraft/tileentity/TileEntity;FI)V",

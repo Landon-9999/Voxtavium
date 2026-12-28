@@ -47,6 +47,46 @@ public final class BatchStateCheck {
         GL11.glEndList();
     }
 
+    private static void blockEntityLights(BatchGlState state, int geometry) {
+        GL11.glPushAttrib(GL11.GL_LIGHTING_BIT);
+        try {
+            GL11.glEnable(GL11.GL_LIGHTING);
+            GL11.glEnable(GL11.GL_LIGHT0);
+            GL11.glEnable(GL11.GL_LIGHT1);
+            GL11.glEnable(GL11.GL_COLOR_MATERIAL);
+            state.setStandardLights(true);
+            int before = queries;
+            for (int i = 0; i < 1000; i++) {
+                GL11.glPushMatrix();
+                GL11.glTranslatef(i, 0, 0);
+                GL11.glCallList(geometry);
+                GL11.glPopMatrix();
+                require(state.hasStandardLights(), "Geometry invalidated unchanged lighting");
+            }
+            require(queries == before, "Warm lighting queried GL");
+            GL11.glLightfv(GL11.GL_LIGHT0, GL11.GL_DIFFUSE, new float[]{0, 0, 0, 1});
+            require(!state.hasStandardLights(), "Raw light mutation missed");
+            state.setStandardLights(true);
+            GL11.glLightModelfv(GL11.GL_LIGHT_MODEL_AMBIENT, new float[]{1, 1, 1, 1});
+            require(!state.hasStandardLights(), "Ambient mutation missed");
+            state.setStandardLights(true);
+            GL11.glDisable(GL11.GL_LIGHT1);
+            require(!state.hasStandardLights(), "Light disable missed");
+            state.setStandardLights(true);
+            GL11.glShadeModel(GL11.GL_SMOOTH);
+            require(!state.hasStandardLights(), "Shade model mutation missed");
+            state.setStandardLights(true);
+            GL11.glColorMaterial(GL11.GL_FRONT, GL11.GL_DIFFUSE);
+            require(!state.hasStandardLights(), "Color material mutation missed");
+            state.setStandardLights(true);
+        } finally {
+            GL11.glPopAttrib();
+        }
+        require(!state.hasStandardLights(), "Popped lighting state reused");
+        error(GL11.GL_NO_ERROR);
+        System.out.println("PASS 1000 geometry draws with reusable lighting; raw lights, ambient, shade, material and attribute changes invalidate");
+    }
+
     private static void shaderAdmission(BatchGlState state) {
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         require(state.shaderModelViewCompatible(), "Initial shader state rejected");
@@ -687,6 +727,7 @@ public final class BatchStateCheck {
             BatchGlState state = BatchGlState.current();
             require(state != null, "Batch tracking did not activate");
             shaderAdmission(state);
+            blockEntityLights(state, earlyList);
             require(state.compatible(), "Initial state incompatible");
             state.bindings();
             require(queries > 0, "Query counter did not activate");

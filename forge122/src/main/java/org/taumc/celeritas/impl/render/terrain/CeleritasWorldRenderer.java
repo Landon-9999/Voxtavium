@@ -33,6 +33,7 @@ import net.irisshaders.iris.shadows.CommonShadowRenderer;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.taumc.celeritas.CeleritasVintage;
 import org.taumc.celeritas.api.v0.CeleritasShadersApi;
+import org.taumc.celeritas.core.rfb.state.BatchGlState;
 import org.taumc.celeritas.impl.gui.SodiumGameOptions.LeafFaceCullingMode;
 import org.taumc.celeritas.impl.render.entity.EntityShadowBatch;
 import org.taumc.celeritas.impl.render.light.DynamicLighting;
@@ -236,7 +237,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
                         || tileEntity.getWorld() != TileEntityRendererDispatcher.instance.world) {
                     this.prepareBlockEntityLightmapCoordinates(tileEntity);
                 }
-                TileEntityRendererDispatcher.instance.render(tileEntity, partialTicks, -1);
+                BlockEntityLighting.render(tileEntity, partialTicks, reuseDispatcherLightmap && !shadowPass);
                 if (GpuProfiler.isProfiling()) {
                     GpuProfiler.Counter counter = shadowPass
                             ? GpuProfiler.Counter.SHADOW_BLOCK_ENTITIES
@@ -265,7 +266,14 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Vin
     public int renderBlockEntities(TileEntityRenderContext tileEntityRenderContext) {
         int pass = MinecraftForgeClient.getRenderPass();
         TileEntityRendererDispatcher.instance.preDrawBatch();
-        int rendered = super.renderBlockEntities(tileEntityRenderContext);
+        var state = BatchGlState.current();
+        if (state != null) state.setStandardLights(false);
+        int rendered;
+        try {
+            rendered = super.renderBlockEntities(tileEntityRenderContext);
+        } finally {
+            if (state != null) state.setStandardLights(false);
+        }
         tileEntityRenderContext.forcePrepareRenderState.run();
         TileEntityRendererDispatcher.instance.drawBatch(pass);
         if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
