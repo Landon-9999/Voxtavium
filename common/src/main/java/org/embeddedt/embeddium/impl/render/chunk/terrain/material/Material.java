@@ -26,15 +26,23 @@ public final class Material {
      * @param mipped whether mipmapping should be enabled on geometry rendered with this material
      */
     public Material(TerrainRenderPass pass, AlphaCutoffParameter alphaCutoff, boolean mipped) {
+        this(pass, alphaCutoff, mipped, MaterialParameters.pack(alphaCutoff, mipped));
+    }
+
+    private Material(TerrainRenderPass pass, AlphaCutoffParameter alphaCutoff, boolean mipped, int packed) {
         if (alphaCutoff != AlphaCutoffParameter.ZERO && !pass.supportsFragmentDiscard()) {
             throw new IllegalArgumentException("Pass does not support fragment discard");
         }
 
         this.pass = pass;
-        this.packed = MaterialParameters.pack(alphaCutoff, mipped);
+        this.packed = packed;
 
         this.alphaCutoff = alphaCutoff;
         this.mipped = mipped;
+    }
+
+    public Material asOverlay() {
+        return new Material(pass, alphaCutoff, mipped, packed | MaterialParameters.OVERLAY_MASK);
     }
 
     /**

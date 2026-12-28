@@ -2,7 +2,6 @@ package org.taumc.celeritas.impl.render.terrain.ctm;
 
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.BlockRenderLayer;
-import net.minecraft.util.EnumFacing;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexEncoder.Vertex;
 
 public final class CtmQuad {
@@ -11,7 +10,7 @@ public final class CtmQuad {
     public BlockRenderLayer layer;
 
     void remap(Vertex[] source, TextureAtlasSprite original, TextureAtlasSprite tile, int quadrant,
-               EnumFacing face, BlockRenderLayer layer, int tint) {
+               BlockRenderLayer layer, int tint) {
         this.sprite = tile;
         this.layer = layer;
         float u0 = original.getMinU(), v0 = original.getMinV();
@@ -48,12 +47,7 @@ public final class CtmQuad {
             }
             vertex.u = targetU + u * spanU;
             vertex.v = targetV + v * spanV;
-            if (layer != null) {
-                vertex.x += face.getXOffset() / 1024.0f;
-                vertex.y += face.getYOffset() / 1024.0f;
-                vertex.z += face.getZOffset() / 1024.0f;
-                if (tint != -1) vertex.color = tint(vertex.color, tint);
-            }
+            if (tint != -1) vertex.color = tint(vertex.color, tint);
         }
     }
 

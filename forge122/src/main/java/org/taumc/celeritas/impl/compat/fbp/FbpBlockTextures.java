@@ -77,7 +77,8 @@ public final class FbpBlockTextures {
             }
             var sprite = atlas.celeritas$findFromUV(u * 0.25f, v * 0.25f);
             if (sprite == null) continue;
-            int count = mesher == null ? 0 : mesher.apply(state, pos, QuadUtil.findNormalFace(QuadUtil.calculateNormal(quad)), sprite, quad);
+            var face = mesher == null ? null : QuadUtil.findNormalFace(QuadUtil.calculateNormal(quad));
+            int count = mesher == null ? 0 : mesher.apply(state, pos, face, sprite, quad);
             if (count == 0) {
                 if (emissive) appendEmissive(buffer, quad, sprite);
                 continue;
@@ -88,6 +89,13 @@ public final class FbpBlockTextures {
                         && (baseLayer == BlockRenderLayer.TRANSLUCENT) != (part.layer == BlockRenderLayer.TRANSLUCENT)) {
                     if (oppositePass == null) oppositePass = new BitSet();
                     oppositePass.set((i == count - 1 ? first : buffer.getVertexCount()) / 4);
+                }
+                if (part.layer != null) {
+                    for (var vertex : part.vertices) {
+                        vertex.x += face.getStepX() / 1024.0f;
+                        vertex.y += face.getStepY() / 1024.0f;
+                        vertex.z += face.getStepZ() / 1024.0f;
+                    }
                 }
                 pack(part.vertices, null);
                 if (i == count - 1) {

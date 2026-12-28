@@ -156,7 +156,7 @@ public final class CtmMesher {
         } else {
             if (base != sprite) base = chained(base, sprite);
             if (count == 0 && base == sprite) return 0;
-            next().remap(quad, sprite, base, -1, face, null, -1);
+            next().remap(quad, sprite, base, -1, null, -1);
         }
         return count;
     }
@@ -188,7 +188,7 @@ public final class CtmMesher {
             var state = rule.filters.tintBlock() == null ? source.state : rule.filters.tintBlock();
             tint = Minecraft.getMinecraft().getBlockColors().colorMultiplier(state, source.world, source.pos, rule.tintIndex);
         }
-        next().remap(quad, sprite, tile, -1, neighbors.face, rule.overlayLayer, tint);
+        next().remap(quad, sprite, tile, -1, rule.overlayLayer, tint);
     }
 
     private void compact(CtmRule rule, int mask, TextureAtlasSprite sprite, Vertex[] quad) {
@@ -203,7 +203,7 @@ public final class CtmMesher {
             rectangle &= (a.u == b.u) != (a.v == b.v);
         }
         if (!rectangle) {
-            next().remap(quad, sprite, sprite, -1, neighbors.face, null, -1);
+            next().remap(quad, sprite, sprite, -1, null, -1);
             return;
         }
         boolean uniform = mask == 0 || mask == 3 || mask == 12 || mask == 15 || mask == 255;
@@ -211,7 +211,7 @@ public final class CtmMesher {
             if (!uniform && (((i & 1) == 0 ? u0 >= midU : u1 <= midU) || ((i & 2) == 0 ? v0 >= midV : v1 <= midV))) continue;
             TextureAtlasSprite tile = rule.tiles[CtmLayout.compact(mask, i)];
             if (tile == null) tile = sprite;
-            next().remap(quad, sprite, tile, uniform ? -1 : i, neighbors.face, null, -1);
+            next().remap(quad, sprite, tile, uniform ? -1 : i, null, -1);
             if (uniform) break;
         }
     }

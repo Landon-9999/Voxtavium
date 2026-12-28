@@ -71,6 +71,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
     public final BetterFoliageCompat.Capture foliageCapture;
     public final boolean extended;
     private CtmMesher ctm;
+    private final Material[] overlayMaterials = new Material[LAYERS.length];
     private final boolean emissive;
     private final EmissiveTextures.TerrainUsage terrainProbe;
     private final TextureMapExtension textureAtlas;
@@ -299,6 +300,16 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         if (this.extended) ChunkVertexExtendedData.clear();
     }
 
+    private Material overlayMaterial(BlockRenderLayer layer) {
+        int index = layer.ordinal();
+        Material material = this.overlayMaterials[index];
+        if (material == null) {
+            material = this.renderPassConfiguration.getMaterialForRenderType(layer).asOverlay();
+            this.overlayMaterials[index] = material;
+        }
+        return material;
+    }
+
     private void pushQuad(ChunkBuildBuffers buffers, Collection<TextureAtlasSprite> animatedSprites, Material material,
                           QuadMetadata metadata, ChunkVertexEncoder.Vertex[] quad, TextureAtlasSprite sprite,
                           BlockRenderLayer overlayLayer, ModelQuadFacing facing, int trueNormal, float uSum, float vSum) {
@@ -315,7 +326,7 @@ public class VintageChunkBuildContext extends ChunkBuildContext {
         if (sprite != null && (sprite.hasAnimationMetadata() || overlay != null && overlay.sprite().hasAnimationMetadata())) {
             animatedSprites.add(sprite);
         }
-        Material selected = overlayLayer != null ? this.renderPassConfiguration.getMaterialForRenderType(overlayLayer)
+        Material selected = overlayLayer != null ? overlayMaterial(overlayLayer)
                 : metadata != null && metadata.overrideMaterial != null ? metadata.overrideMaterial : selectMaterial(material, sprite);
         if (this.extended) {
             int midTexCoord = ChunkVertexExtendedData.encodeMidTexCoord(uSum * 0.25f, vSum * 0.25f);

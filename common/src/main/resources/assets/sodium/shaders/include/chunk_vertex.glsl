@@ -19,6 +19,15 @@ uint _draw_id;
 // The material bits for the primitive
 uint _material_params;
 
+const uint MATERIAL_OVERLAY_MASK = 8u;
+
+float celeritas_overlayDepthScale(mat4 projection) {
+    if ((_material_params & MATERIAL_OVERLAY_MASK) == 0u) return 0.0;
+    const float texelSeparation = 1.0 / 16.0;
+    float depthDeterminant = projection[2].z * projection[3].w - projection[2].w * projection[3].z;
+    return abs(depthDeterminant) * texelSeparation;
+}
+
 uvec3 _get_relative_chunk_coord(uint pos) {
     // Packing scheme is defined by LocalSectionIndex
     return uvec3(pos) >> uvec3(5u, 0u, 2u) & uvec3(7u, 3u, 7u);

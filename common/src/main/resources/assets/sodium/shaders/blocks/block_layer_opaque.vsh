@@ -2,6 +2,7 @@
 
 #import <sodium:include/fog.glsl>
 #import <sodium:include/chunk_vertex.glsl>
+#import <sodium:include/chunk_overlay.glsl>
 #import <sodium:include/chunk_matrices.glsl>
 #import <sodium:include/chunk_material.glsl>
 
@@ -112,6 +113,7 @@ void main() {
 
     // Transform the vertex position into model-view-projection space
     gl_Position = u_ProjectionMatrix * viewPosition;
+    gl_Position.z -= celeritas_overlayClipBias(celeritas_overlayDepthScale(u_ProjectionMatrix), gl_Position.w);
 
     // Add the light color to the vertex color, and pass the texture coordinates to the fragment shader
     v_RdhFactor = _vert_rdh_factor * 2.0;
