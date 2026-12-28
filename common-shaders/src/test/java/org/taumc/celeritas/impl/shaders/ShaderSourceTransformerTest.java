@@ -4,6 +4,8 @@ package org.taumc.celeritas.impl.shaders;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.gl.blending.AlphaTestFunction;
+import net.irisshaders.iris.gl.texture.TextureType;
+import net.irisshaders.iris.helpers.Tri;
 import net.irisshaders.iris.pipeline.foss_transform.CompositeTransformer;
 import net.irisshaders.iris.pipeline.foss_transform.CompTransformer;
 import net.irisshaders.iris.pipeline.foss_transform.ShaderTransformer;
@@ -240,6 +242,30 @@ class ShaderSourceTransformerTest {
     }
 
     @Test
+    void legacySkyUsesTheGbufferNoiseVolumeWithoutReplacingOrdinaryNoise(@TempDir Path directory) throws Exception {
+        var textures = Map.of(
+                new Tri<>("noisetex", TextureType.TEXTURE_3D, TextureStage.GBUFFERS_AND_SHADOW), "customtex0",
+                new Tri<>("noisetex", TextureType.TEXTURE_3D, TextureStage.DEFERRED), "customtex1");
+        String vertex = "#version 330 core\nin vec3 vaPosition; uniform sampler3D noisetex; "
+                + "void main(){gl_Position=vec4(vaPosition,1.0)+texture(noisetex,vaPosition);}";
+        String fragment = "#version 330 core\nuniform sampler3D noisetex; out vec4 color; "
+                + "void main(){color=texture(noisetex,vec3(0.5));}";
+        Path vsh = directory.resolve("sky.vert");
+        Path fsh = directory.resolve("sky.frag");
+        Files.writeString(vsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(vertex, ShaderType.VERTEX, false, textures));
+        Files.writeString(fsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(fragment, ShaderType.FRAGMENT, false, textures));
+        String reflection = validateShader(vsh, fsh);
+        assertTrue(reflection.contains("customtex0: offset -1, type 8b5f"), reflection);
+        assertFalse(reflection.contains("customtex1:"), reflection);
+        assertFalse(reflection.contains("noisetex:"), reflection);
+
+        String ordinary = fragment.replace("sampler3D", "sampler2D").replace("vec3", "vec2");
+        Files.writeString(fsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(ordinary, ShaderType.FRAGMENT, false, textures));
+        reflection = validateShader(fsh);
+        assertTrue(reflection.contains("noisetex: offset -1, type 8b5e"), reflection);
+    }
+
+    @Test
     void legacyLineColorReplacementPreservesOtherInputs(@TempDir Path directory) throws Exception {
         for (String declaration : List.of(
                 "in vec4 vaColor; in vec4 offset;",
@@ -250,7 +276,7 @@ class ShaderSourceTransformerTest {
                     + "flat out vec4 tint; void main(){tint=vaColor;gl_Position=gl_Vertex+offset;}";
             Path vertex = directory.resolve("line.vert");
             Path fragment = directory.resolve("line.frag");
-            Files.writeString(vertex, TransformPatcherBridge.patchLegacyFixedFunctionInputs(source, ShaderType.VERTEX));
+            Files.writeString(vertex, TransformPatcherBridge.patchLegacyFixedFunctionInputs(source, ShaderType.VERTEX, false, Map.of()));
             Files.writeString(fragment, "#version 400 compatibility\n"
                     + "flat in vec4 tint;void main(){gl_FragColor=tint;}");
             validateShader(vertex, fragment);
@@ -266,27 +292,27 @@ class ShaderSourceTransformerTest {
                     + "gl_Position=projectionMatrix*modelViewMatrix*vec4(vaPosition+vaNormal*(gl_VertexID&1),1);}";
             Path vsh = directory.resolve("outline.vert");
             Path fsh = directory.resolve("outline.frag");
-            Files.writeString(vsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(vertex, ShaderType.VERTEX));
+            Files.writeString(vsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(vertex, ShaderType.VERTEX, false, Map.of()));
             Files.writeString(fsh, TransformPatcherBridge.patchLegacyFixedFunctionInputs(
-                    "#version 400 core\nflat in vec4 tint;out vec4 color;void main(){color=tint;}", ShaderType.FRAGMENT));
+                    "#version 400 core\nflat in vec4 tint;out vec4 color;void main(){color=tint;}", ShaderType.FRAGMENT, false, Map.of()));
             validateShader(vsh, fsh);
         }
     }
 
-    private static void validateShader(Path... files) throws Exception {
+    private static String validateShader(Path... files) throws Exception {
         Process validator;
         try {
-            List<String> command = new ArrayList<>(List.of("glslangValidator", "-l"));
+            List<String> command = new ArrayList<>(List.of("glslangValidator", "-l", "-q"));
             for (Path file : files) {
                 command.add(file.toString());
             }
             validator = new ProcessBuilder(command).redirectErrorStream(true).start();
         } catch (IOException unavailable) {
-            assumeTrue(false, "glslangValidator is not installed");
-            return;
+            return org.junit.jupiter.api.Assumptions.abort("glslangValidator is not installed");
         }
-        String errors = new String(validator.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertEquals(0, validator.waitFor(), errors);
+        String output = new String(validator.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, validator.waitFor(), output);
+        return output;
     }
 
     private static String patchCompositeVertex(String source) {

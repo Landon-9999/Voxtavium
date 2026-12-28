@@ -941,12 +941,12 @@ public class VintageIrisRenderingPipeline extends CommonIrisRenderingPipeline {
     private String celeritas$stageSource(ProgramId id, ProgramSource source, ShaderType stage) {
         boolean entityShadow = id == ProgramId.ShadowEntities || id == ProgramId.ShadowBlock || id == ProgramId.ShadowLightning;
         return TransformPatcherBridge.patchLegacyFixedFunctionInputs(
-                celeritas$normalizeVintageShaderSource(source.getSourceNullable(stage), stage), stage, entityShadow);
+                celeritas$normalizeVintageShaderSource(source.getSourceNullable(stage), stage), stage, entityShadow, this.customTextureMap);
     }
 
     private String celeritas$fixedFunctionSource(ProgramSource source, ShaderType stage) {
         return TransformPatcherBridge.patchLegacyFixedFunctionInputs(
-                celeritas$normalizeVintageShaderSource(source.getSourceNullable(stage), stage), stage);
+                celeritas$normalizeVintageShaderSource(source.getSourceNullable(stage), stage), stage, false, this.customTextureMap);
     }
 
     public boolean usesExpandedSelectionLines() {

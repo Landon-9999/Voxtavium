@@ -1,7 +1,6 @@
 package net.irisshaders.iris.pipeline.foss_transform;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import net.irisshaders.iris.gl.blending.AlphaTest;
 import net.irisshaders.iris.pipeline.transform.Patch;
 import net.irisshaders.iris.pipeline.transform.parameter.DHParameters;
@@ -373,7 +372,7 @@ public class ShaderTransformer {
                     }
                 }
             }
-            patchCustomTextures(transformer, parameters);
+            patchCustomTextures(transformer, parameters.getTextureMap(), parameters.getTextureStage());
             CompTransformer.transformEach(transformer, parameters);
             types.put(type, transformer);
 
@@ -469,13 +468,12 @@ public class ShaderTransformer {
 
     }
 
-    private static void patchCustomTextures(Transformer translationUnit, Parameters parameters) {
-        Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap = parameters.getTextureMap();
+    static void patchCustomTextures(Transformer translationUnit, Map<Tri<String, TextureType, TextureStage>, String> textureMap,
+                                    TextureStage stage) {
         if (textureMap == null || textureMap.isEmpty()) {
             return;
         }
 
-        TextureStage stage = parameters.getTextureStage();
         textureMap.forEach((texture, replacement) -> {
             if (texture.third() == stage && isSamplerType(translationUnit.findType(texture.first()), texture.second())) {
                 translationUnit.rename(texture.first(), replacement);

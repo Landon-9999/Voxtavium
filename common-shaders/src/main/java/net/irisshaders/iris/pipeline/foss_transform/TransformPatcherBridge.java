@@ -89,18 +89,29 @@ public class TransformPatcherBridge {
                 ? version.replaceFirst("#version $1 compatibility") : source;
     }
 
-    public static String patchLegacyFixedFunctionInputs(String source, ShaderType stage) {
-        return patchLegacyFixedFunctionInputs(source, stage, false);
-    }
-
-    public static String patchLegacyFixedFunctionInputs(String source, ShaderType stage, boolean entityShadow) {
+    public static String patchLegacyFixedFunctionInputs(String source, ShaderType stage, boolean entityShadow,
+            Map<Tri<String, TextureType, TextureStage>, String> textureMap) {
         if (source == null) return null;
         source = compatibilityProfile(source);
-        if (stage != ShaderType.VERTEX || FIXED_FUNCTION_VERTEX_INPUTS.keySet().stream().noneMatch(source::contains)) {
-            return source;
+        boolean vertexInputs = stage == ShaderType.VERTEX && FIXED_FUNCTION_VERTEX_INPUTS.keySet().stream().anyMatch(source::contains);
+        boolean customTextures = false;
+        for (var texture : textureMap.keySet()) {
+            if (texture.third() == TextureStage.GBUFFERS_AND_SHADOW && source.contains(texture.first())) {
+                customTextures = true;
+                break;
+            }
         }
+        if (!vertexInputs && !customTextures) return source;
+
         var parsed = ShaderParser.parseShader(source);
         var transformer = new ShaderSourceTransformer(parsed.full());
+        if (vertexInputs) patchVertexInputs(transformer, source, entityShadow);
+        if (customTextures) ShaderTransformer.patchCustomTextures(transformer, textureMap, TextureStage.GBUFFERS_AND_SHADOW);
+        String header = ShaderTransformer.getFormattedShader(parsed.pre(), "").trim();
+        return ShaderTransformer.getFormattedShader(parsed.full(), header);
+    }
+
+    private static void patchVertexInputs(Transformer transformer, String source, boolean entityShadow) {
         boolean posedPosition = entityShadow && source.contains("vaPosition");
         for (var input : FIXED_FUNCTION_VERTEX_INPUTS.entrySet()) {
             if (source.contains(input.getKey())) {
@@ -116,10 +127,6 @@ public class TransformPatcherBridge {
                 transformer.replaceExpression(input.getKey(), replacement);
             }
         }
-        String header = ShaderTransformer.getFormattedShader(parsed.pre(), "").trim();
-        String[] result = new String[1];
-        transformer.mutateTree(tree -> result[0] = ShaderTransformer.getFormattedShader(tree, header));
-        return result[0];
     }
 
     public static String patchLegacyEntityOutlineFragment(String source) {
